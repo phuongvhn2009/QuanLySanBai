@@ -349,7 +349,7 @@
                         }
                         <div class="col-sm-4">
                             <label class="form-label small mb-1">Số tiền (đ)</label>
-                            <input type="number" name="Amount" min="1" max="100000000" step="1000"
+                            <input type="number" name="Amount" min="1" max="100000000" step="1"
                                    value="@((r.TienChiaMoiNguoi > 0m ? r.TienChiaMoiNguoi : 10000m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))"
                                    class="form-control form-control-sm" required />
                         </div>

@@ -38,10 +38,10 @@
                 }
             </select>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-2">
             <label class="form-label mb-1">Thể loại</label>
             <select name="RoomType" class="form-select">
-                <option value="">Tất cả thể loại</option>
+                <option value="">Tất cả</option>
                 <option value="GHEP_NGUOI" selected="@(Model.Filter.RoomType == "GHEP_NGUOI")">Ghép người lẻ</option>
                 <option value="TIM_DOI" selected="@(Model.Filter.RoomType == "TIM_DOI")">Tìm đội giao hữu</option>
             </select>
@@ -57,16 +57,16 @@
                 <option value="DA_HUY" selected="@(Model.Filter.Status == "DA_HUY")">Đã hủy</option>
             </select>
         </div>
-        <div class="col-md-3 d-flex gap-2 align-items-center flex-wrap">
+        <div class="col-md-4 d-flex gap-2 align-items-center flex-wrap flex-lg-nowrap">
             @if (Model.IsSignedIn)
             {
-                <div class="form-check me-2">
+                <div class="form-check mb-0 me-1 text-nowrap">
                     <input class="form-check-input" type="checkbox" id="onlyMine" name="OnlyMine" value="true" checked="@Model.Filter.OnlyMine" />
                     <label class="form-check-label small" for="onlyMine">Phòng của tôi</label>
                 </div>
             }
-            <button type="submit" class="btn btn-primary btn-sm">Lọc</button>
-            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+            <button type="submit" class="btn btn-primary btn-sm mt-0 text-nowrap">Lọc</button>
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm mt-0 text-nowrap">Đặt lại</a>
         </div>
     </div>
 </form>
