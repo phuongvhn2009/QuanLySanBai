@@ -2,12 +2,17 @@
     if (!window.signalR) return;
     const courtId = location.pathname.match(/^\/Courts\/Details\/(\d+)/i)?.[1]
         || (/^\/Courts\/Details$/i.test(location.pathname) ? new URLSearchParams(location.search).get('id') : null);
+    const watchCourtsAttr = document.querySelector('[data-watch-courts]')?.dataset.watchCourts;
+    const courtIds = Array.from(new Set([
+        ...(courtId ? [Number(courtId)] : []),
+        ...(watchCourtsAttr ? watchCourtsAttr.split(',').map(Number).filter(n => Number.isInteger(n) && n > 0) : [])
+    ]));
     const qrOrderId = document.getElementById('qrCard')?.dataset.orderId;
     const orderId = qrOrderId
         || location.pathname.match(/^\/(?:Bookings|CoSo\/Orders)\/Details\/(\d+)/i)?.[1]
         || (/^\/(?:Bookings|CoSo\/Orders)\/Details$/i.test(location.pathname) ? new URLSearchParams(location.search).get('id') : null);
     const signedIn = document.body.dataset.signedIn === 'true';
-    if (!signedIn && !courtId) return;
+    if (!signedIn && courtIds.length === 0) return;
     const connection = new signalR.HubConnectionBuilder().withUrl('/updates').withAutomaticReconnect().build();
     let timer;
     let dirty = false;
@@ -40,7 +45,7 @@
     async function start() {
         try {
             await connection.start();
-            if (courtId) await connection.invoke('WatchCourt', Number(courtId));
+            for (const id of courtIds) await connection.invoke('WatchCourt', id);
             if (signedIn && orderId) await connection.invoke('WatchOrder', Number(orderId));
             if (connectedBefore) refresh();
             connectedBefore = true;

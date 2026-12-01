@@ -10,7 +10,7 @@ namespace QuanLySanBai.Areas.CoSo.Controllers;
 public class OrdersController(QuanLySanBaiContext db,OperationService service) : Controller
 {
     private long Actor=>AccessService.UserId(User);
-    public async Task<IActionResult> Index(long facilityId,DateOnly? date,string? status,string? phone,int page=1)
+    public async Task<IActionResult> Index([FromServices] BookingService bookingService,long facilityId,DateOnly? date,string? status,string? phone,int page=1)
     {
         if(!ModelState.IsValid) return BadRequest();await service.Require(Actor,facilityId,"XEM_LICH");
         var q=db.DonDatSans.AsNoTracking().Where(d=>d.CoSoId==facilityId);
@@ -21,6 +21,7 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
         var access = new AccessService(db);
         ViewBag.CanCreate = await db.CoSos.AnyAsync(c => c.Id == facilityId && c.ChuSoHuuId == Actor) || await access.HasPermission(Actor, facilityId, "TAO_DON");
         ViewBag.CanCheckIn = await access.HasPermission(Actor, facilityId, "CHECK_IN");
+        ViewBag.CourtIds = await bookingService.PublicCourts.Where(s => s.CoSoId == facilityId).Select(s => s.Id).ToListAsync();
         return View(new OperationList(await q.Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.San).OrderByDescending(d=>d.Id).Skip((page-1)*20).Take(20).ToListAsync(),facilityId,page,pages,date,status,phone));
     }
     public async Task<IActionResult> Details([FromServices] RefundService refunds, long id)

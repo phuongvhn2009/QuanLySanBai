@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Data.SqlClient;
 using System.Data;
@@ -41,21 +41,61 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         d.ThoiGianHetHanGiuCho=null;
         Transition(d,"DA_XAC_NHAN","DA_XAC_NHAN",now); await Task.CompletedTask;
     }
-    public Task Collect(long actor,CollectForm f) => Locked(async()=>
+    public async Task Collect(long actor,CollectForm f)
     {
-        var d=await Load(f.Id);await Require(actor,d.CoSoId,"THU_TIEN");
-        if(f.Amount<=0 || f.Amount>999999999999.99m || decimal.Round(f.Amount,2)!=f.Amount || f.Method is not("TIEN_MAT" or "CHUYEN_KHOAN_TAI_QUAY") || f.Purpose is not("COC" or "THANH_TOAN" or "BO_SUNG") || string.IsNullOrWhiteSpace(f.Key) || f.Key.Length>100 || f.Reference?.Length>100) throw new BusinessException("Thông tin khoản thu không hợp lệ.");
-        var prior=await db.ThanhToanDons.SingleOrDefaultAsync(p=>p.KhoaChongLap==f.Key);
-        if(prior!=null) { if(prior.DonDatSanId!=d.Id || prior.NhanVienThuId!=actor || prior.SoTien!=f.Amount || prior.PhuongThuc!=f.Method || prior.MucDich!=f.Purpose || prior.MaThamChieuNgoai!=f.Reference) throw new BusinessException("Khóa thu tiền đã được dùng cho yêu cầu khác.");return; }
-        Version(d,f.Version);
-        if(d.TrangThai is not("CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG")) throw new BusinessException("Không thể thu tiền ở trạng thái hiện tại.");
-        var paid=await Paid(d.Id);if(paid+f.Amount>d.TongTienPhaiTra) throw new BusinessException("Khoản thu vượt số tiền còn phải trả.");
-        var now=await db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync();
-        if(d.TrangThai=="CHO_THANH_TOAN") await ConfirmPending(d,paid+f.Amount,now);
-        else { d.NgayCapNhat=now;db.Entry(d).Property(x=>x.NgayCapNhat).IsModified=true; }
-        db.ThanhToanDons.Add(new ThanhToanDon { MaThanhToan=Guid.NewGuid().ToString("N"),DonDatSanId=d.Id,NguoiThanhToanId=d.NguoiDungId,NhanVienThuId=actor,PhuongThuc=f.Method,MucDich=f.Purpose,SoTien=f.Amount,MaThamChieuNgoai=f.Reference,KhoaChongLap=f.Key,TrangThai="THANH_CONG",NgayTao=now,NgayThanhToan=now });
-    });
-    public Task Confirm(long actor,OrderActionForm f) => Locked(async()=> { var d=await Load(f.Id);await Require(actor,d.CoSoId,"THU_TIEN");Version(d,f.Version);var now=await db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync(); await ConfirmPending(d,await Paid(d.Id),now); });
+        long orderId = 0;
+        long? customerId = null;
+        long? courtId = null;
+        var recorded = false;
+        await Locked(async()=>
+        {
+            var d=await Load(f.Id);await Require(actor,d.CoSoId,"THU_TIEN");
+            if(f.Amount<=0 || f.Amount>999999999999.99m || decimal.Round(f.Amount,2)!=f.Amount || f.Method is not("TIEN_MAT" or "CHUYEN_KHOAN_TAI_QUAY") || f.Purpose is not("COC" or "THANH_TOAN" or "BO_SUNG") || string.IsNullOrWhiteSpace(f.Key) || f.Key.Length>100 || f.Reference?.Length>100) throw new BusinessException("Thông tin khoản thu không hợp lệ.");
+            var prior=await db.ThanhToanDons.SingleOrDefaultAsync(p=>p.KhoaChongLap==f.Key);
+            if(prior!=null) { if(prior.DonDatSanId!=d.Id || prior.NhanVienThuId!=actor || prior.SoTien!=f.Amount || prior.PhuongThuc!=f.Method || prior.MucDich!=f.Purpose || prior.MaThamChieuNgoai!=f.Reference) throw new BusinessException("Khóa thu tiền đã được dùng cho yêu cầu khác.");return; }
+            Version(d,f.Version);
+            if(d.TrangThai is not("CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG")) throw new BusinessException("Không thể thu tiền ở trạng thái hiện tại.");
+            var paid=await Paid(d.Id);if(paid+f.Amount>d.TongTienPhaiTra) throw new BusinessException("Khoản thu vượt số tiền còn phải trả.");
+            var now=await db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync();
+            if(d.TrangThai=="CHO_THANH_TOAN")
+            {
+                await ConfirmPending(d,paid+f.Amount,now);
+                courtId = ActiveSlots(d).FirstOrDefault()?.SanId;
+            }
+            else { d.NgayCapNhat=now;db.Entry(d).Property(x=>x.NgayCapNhat).IsModified=true; }
+            db.ThanhToanDons.Add(new ThanhToanDon { MaThanhToan=Guid.NewGuid().ToString("N"),DonDatSanId=d.Id,NguoiThanhToanId=d.NguoiDungId,NhanVienThuId=actor,PhuongThuc=f.Method,MucDich=f.Purpose,SoTien=f.Amount,MaThamChieuNgoai=f.Reference,KhoaChongLap=f.Key,TrangThai="THANH_CONG",NgayTao=now,NgayThanhToan=now });
+            orderId = d.Id;
+            customerId = d.NguoiDungId;
+            recorded = true;
+        });
+        if (updates is not null && recorded)
+        {
+            if (courtId.HasValue)
+                await updates.Calendar(courtId.Value);
+            await updates.PaymentChanged(orderId, customerId);
+        }
+    }
+    public async Task Confirm(long actor,OrderActionForm f)
+    {
+        long orderId = 0;
+        long? customerId = null;
+        long? courtId = null;
+        await Locked(async()=>
+        {
+            var d=await Load(f.Id);await Require(actor,d.CoSoId,"THU_TIEN");Version(d,f.Version);
+            var now=await db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync();
+            await ConfirmPending(d,await Paid(d.Id),now);
+            orderId = d.Id;
+            customerId = d.NguoiDungId;
+            courtId = ActiveSlots(d).FirstOrDefault()?.SanId;
+        });
+        if (updates is not null)
+        {
+            if (courtId.HasValue)
+                await updates.Calendar(courtId.Value);
+            await updates.PaymentChanged(orderId, customerId);
+        }
+    }
     private void ApplyCheckIn(DonDatSan d, long actor, string? code)
     {
         var trimmed = code?.Trim();

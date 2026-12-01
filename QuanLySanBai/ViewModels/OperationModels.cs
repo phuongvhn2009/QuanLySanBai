@@ -1,11 +1,57 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using QuanLySanBai.Models.Entities;
 namespace QuanLySanBai.ViewModels;
+/// <summary>Parses dot-decimal inputs from HTML5 number fields reliably regardless of OS locale.</summary>
+public sealed class InvariantDecimalModelBinder : IModelBinder
+{
+    public Task BindModelAsync(ModelBindingContext bindingContext)
+    {
+        ArgumentNullException.ThrowIfNull(bindingContext);
+        var valueResult = bindingContext.ValueProvider.GetValue(bindingContext.ModelName);
+        if (valueResult == ValueProviderResult.None)
+            return Task.CompletedTask;
+
+        bindingContext.ModelState.SetModelValue(bindingContext.ModelName, valueResult);
+        var raw = valueResult.FirstValue?.Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, "Số tiền không hợp lệ.");
+            return Task.CompletedTask;
+        }
+
+        if (!raw.Contains(',') && decimal.TryParse(raw, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed))
+        {
+            bindingContext.Result = ModelBindingResult.Success(parsed);
+            return Task.CompletedTask;
+        }
+
+        if (raw.Contains(',') && !raw.Contains('.') && Regex.IsMatch(raw, @"^-?\d+,\d{1,2}$")
+            && decimal.TryParse(raw.Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out parsed))
+        {
+            bindingContext.Result = ModelBindingResult.Success(parsed);
+            return Task.CompletedTask;
+        }
+
+        if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.CurrentCulture, out parsed))
+        {
+            bindingContext.Result = ModelBindingResult.Success(parsed);
+            return Task.CompletedTask;
+        }
+
+        bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, "Số tiền không hợp lệ.");
+        return Task.CompletedTask;
+    }
+}
 public class CollectForm
 {
     public long Id { get; set; }
     public string Version { get; set; }="";
     [Required] public string Key { get; set; }=Guid.NewGuid().ToString("N");
+    [ModelBinder(BinderType = typeof(InvariantDecimalModelBinder))]
     public decimal Amount { get; set; }
     public string Method { get; set; }="TIEN_MAT";
     public string Purpose { get; set; }="COC";
