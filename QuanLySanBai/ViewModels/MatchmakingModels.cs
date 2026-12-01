@@ -1,0 +1,129 @@
+using System.ComponentModel.DataAnnotations;
+using QuanLySanBai.Models.Entities;
+
+namespace QuanLySanBai.ViewModels;
+
+public class SkillProfileForm
+{
+    [Range(1, int.MaxValue)]
+    public int SportId { get; set; }
+
+    [Required, StringLength(50)]
+    public string SelfLevel { get; set; } = "Phong trào";
+}
+
+public class SkillProfilePageVM
+{
+    public NguoiDung Account { get; set; } = null!;
+    public DateTime ServerNow { get; set; }
+    public bool IsMatchmakingBlocked { get; set; }
+    public string? BlockReason { get; set; }
+    public List<MonTheThao> Sports { get; set; } = [];
+    public List<HoSoTrinhDo> Profiles { get; set; } = [];
+    public List<LichSuElo> RecentEloHistory { get; set; } = [];
+}
+
+public class RoomFilterForm
+{
+    public int? SportId { get; set; }
+    [StringLength(30)] public string? RoomType { get; set; }
+    [StringLength(30)] public string? Status { get; set; }
+    public bool OnlyMine { get; set; }
+}
+
+public class RoomCardVM
+{
+    public PhongGhepTran Room { get; set; } = null!;
+    public int ActiveMemberCount { get; set; }
+    public bool ViewerJoined { get; set; }
+    public bool ViewerIsHost { get; set; }
+}
+
+public class RoomListVM
+{
+    public RoomFilterForm Filter { get; set; } = new();
+    public List<MonTheThao> Sports { get; set; } = [];
+    public List<RoomCardVM> Rooms { get; set; } = [];
+    public bool IsSignedIn { get; set; }
+    public bool IsMatchmakingBlocked { get; set; }
+    public string? BlockReason { get; set; }
+}
+
+public class EligibleBookingOption
+{
+    public long SlotId { get; set; }
+    public long OrderId { get; set; }
+    public string OrderCode { get; set; } = "";
+    public string FacilityName { get; set; } = "";
+    public string CourtName { get; set; } = "";
+    public int SportId { get; set; }
+    public string SportName { get; set; } = "";
+    public int CourtCapacity { get; set; }
+    public DateOnly Date { get; set; }
+    public TimeOnly Start { get; set; }
+    public TimeOnly End { get; set; }
+    public decimal SlotPrice { get; set; }
+}
+
+public class CreateRoomForm
+{
+    [Range(1, long.MaxValue)]
+    public long ChiTietDatSanId { get; set; }
+
+    [Range(1, int.MaxValue)]
+    public int MonTheThaoId { get; set; }
+
+    [Required, StringLength(150)]
+    public string TieuDe { get; set; } = "";
+
+    [Required, StringLength(30)]
+    public string TheLoai { get; set; } = "GHEP_NGUOI";
+
+    [Range(0, 3000)]
+    public int DiemEloToiThieu { get; set; } = 0;
+
+    [Range(0, 3000)]
+    public int DiemEloToiDa { get; set; } = 3000;
+
+    [Range(2, 50)]
+    public int SoLuongToiDa { get; set; } = 4;
+
+    [Range(0, 100000000)]
+    public decimal TienChiaMoiNguoi { get; set; } = 0m;
+
+    [StringLength(1000)]
+    public string? GhiChu { get; set; }
+}
+
+public class CreateRoomVM
+{
+    public CreateRoomForm Form { get; set; } = new();
+    public List<EligibleBookingOption> EligibleBookings { get; set; } = [];
+    public bool IsMatchmakingBlocked { get; set; }
+    public string? BlockReason { get; set; }
+}
+
+public class RoomMemberRow
+{
+    public ThanhVienPhong Member { get; set; } = null!;
+    public int Elo { get; set; } = 1000;
+    public string RankLabel { get; set; } = "Phong trào";
+    public decimal WalletNetContributed { get; set; }
+    public decimal ExternalReconciled { get; set; }
+    public decimal PendingAmount { get; set; }
+}
+
+public class RoomDetailVM
+{
+    public PhongGhepTran Room { get; set; } = null!;
+    public DateTime ServerNow { get; set; }
+    public long? ViewerId { get; set; }
+    public bool ViewerIsHost { get; set; }
+    public bool ViewerIsAdmin { get; set; }
+    public ThanhVienPhong? ViewerMember { get; set; }
+    public int? ViewerElo { get; set; }
+    public bool IsMatchmakingBlocked { get; set; }
+    public string? BlockReason { get; set; }
+    public List<RoomMemberRow> ActiveMembers { get; set; } = [];
+    public List<ThanhVienPhong> PastMembers { get; set; } = [];
+}

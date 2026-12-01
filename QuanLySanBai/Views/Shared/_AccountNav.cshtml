@@ -49,6 +49,7 @@
                 {
                     var isCoSo = path.StartsWith("/CoSo");
                     var isCourts = path.StartsWith("/Courts");
+                    var isMatchmaking = path.StartsWith("/Matchmaking");
                     var isBookings = path.StartsWith("/Bookings");
                     var isWallet = path.StartsWith("/Wallet");
                     @if (hasFacilities)
@@ -60,6 +61,7 @@
                         <a class="nav-link @(isCoSo ? "active" : "")" aria-current="@(isCoSo ? "page" : null)" href="/CoSo">Đơn đăng ký cơ sở</a>
                     }
                     <a class="nav-link @(isCourts ? "active" : "")" aria-current="@(isCourts ? "page" : null)" href="/Courts">Tìm sân</a>
+                    <a class="nav-link @(isMatchmaking ? "active" : "")" aria-current="@(isMatchmaking ? "page" : null)" href="/Matchmaking">Ghép trận</a>
                     @if (signedIn)
                     {
                         <a class="nav-link @(isBookings ? "active" : "")" aria-current="@(isBookings ? "page" : null)" href="/Bookings">Lịch đặt của tôi</a>
@@ -74,6 +76,10 @@
                     <ul class="dropdown-menu dropdown-menu-end" data-bs-theme="light">
                         <li class="dropdown-header d-sm-none">@role</li>
                         <li><a class="dropdown-item" href="/Account/Profile">Hồ sơ cá nhân</a></li>
+                        @if (!admin)
+                        {
+                            <li><a class="dropdown-item" href="/Matchmaking/Profile">Hồ sơ trình độ &amp; Elo</a></li>
+                        }
                         @if (!admin && !hasFacilities && !applications)
                         {
                             <li><a class="dropdown-item" href="/CoSo/Configuration/Facility">Đăng ký cơ sở kinh doanh</a></li>

@@ -1,0 +1,132 @@
+@model QuanLySanBai.ViewModels.RoomDetailVM
+@using QuanLySanBai.Services
+@{
+    var r = Model.Room;
+    var slot = r.ChiTietDatSan;
+    ViewData["Title"] = $"Phòng {r.MaPhong} — {r.TieuDe}";
+    var statusPill = r.TrangThai switch
+    {
+        "DANG_TUYEN" => "sb-pill-success",
+        "DU_NGUOI" or "DANG_DAU" => "sb-pill-pending",
+        "HOAN_THANH" => "sb-pill-info",
+        _ => "sb-pill-danger"
+    };
+}
+
+<div class="mb-3 d-flex gap-2 flex-wrap">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Danh sách phòng</a>
+    @if (Model.ViewerId.HasValue)
+    {
+        <a asp-action="Profile" class="btn btn-outline-secondary btn-sm">Hồ sơ trình độ &amp; Elo</a>
+    }
+</div>
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <span class="sb-pill @statusPill">@MatchmakingService.RoomStatusLabel(r.TrangThai)</span>
+            <span class="sb-pill sb-pill-neutral">@r.MonTheThao.TenMon</span>
+            <span class="sb-pill sb-pill-neutral">@MatchmakingService.RoomTypeLabel(r.TheLoai)</span>
+        </div>
+        <h1 class="mb-1">@r.TieuDe</h1>
+        <p class="text-muted small mb-0">
+            Mã phòng: <code>@r.MaPhong</code> &bull; Chủ phòng: <strong>@r.NguoiTao.HoVaTen</strong> &bull;
+            Đơn đặt sân: <code>@slot.DonDatSan.MaDatSan</code> (@OrderLabels.Status(slot.DonDatSan.TrangThai))
+        </p>
+    </div>
+</div>
+
+@if (Model.IsMatchmakingBlocked)
+{
+    <div class="alert alert-danger mb-4" role="alert">
+        <strong>Tài khoản đang bị hạn chế ghép trận:</strong> @Model.BlockReason
+    </div>
+}
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <div class="card p-4 h-100">
+            <h2 class="h5 mt-0 mb-3">Thông tin sân &amp; yêu cầu phòng</h2>
+            <dl class="row small mb-0">
+                <dt class="col-5 text-muted">Cơ sở</dt>
+                <dd class="col-7 fw-semibold">@slot.DonDatSan.CoSo.TenCoSo</dd>
+
+                <dt class="col-5 text-muted">Sân</dt>
+                <dd class="col-7">@slot.San.TenSan (@slot.San.LoaiSan.TenLoai)</dd>
+
+                <dt class="col-5 text-muted">Ngày giờ</dt>
+                <dd class="col-7 fw-semibold">
+                    @slot.NgaySuDung.ToString("dd/MM/yyyy") &bull; @slot.GioBatDau.ToString("HH:mm")–@(slot.GioKetThuc == TimeOnly.MinValue ? "24:00" : slot.GioKetThuc.ToString("HH:mm"))
+                </dd>
+
+                <dt class="col-5 text-muted">Số lượng</dt>
+                <dd class="col-7"><strong>@Model.ActiveMembers.Count / @r.SoLuongToiDa</strong> người</dd>
+
+                <dt class="col-5 text-muted">Mức Elo yêu cầu</dt>
+                <dd class="col-7">@r.DiemEloToiThieu – @r.DiemEloToiDa</dd>
+
+                <dt class="col-5 text-muted">Tiền chia dự kiến</dt>
+                <dd class="col-7 fw-semibold">@r.TienChiaMoiNguoi.ToString("N0") đ / người</dd>
+
+                @if (!string.IsNullOrWhiteSpace(r.GhiChu))
+                {
+                    <dt class="col-5 text-muted">Ghi chú</dt>
+                    <dd class="col-7 mb-0">@r.GhiChu</dd>
+                }
+            </dl>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h2 class="h5 m-0">Thành viên đang tham gia (@Model.ActiveMembers.Count / @r.SoLuongToiDa)</h2>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Thành viên</th>
+                            <th>Vai trò</th>
+                            <th class="text-end">Elo</th>
+                            <th>Đội</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.ActiveMembers)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@row.Member.NguoiDung.HoVaTen</strong>
+                                    <div class="small text-muted">@row.RankLabel</div>
+                                </td>
+                                <td>
+                                    @if (row.Member.VaiTroPhong == "CHU_PHONG")
+                                    {
+                                        <span class="sb-pill sb-pill-info">Chủ phòng</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="sb-pill sb-pill-neutral">Thành viên</span>
+                                    }
+                                </td>
+                                <td class="text-end fw-semibold">@row.Elo</td>
+                                <td>
+                                    @if (row.Member.SoDoi.HasValue)
+                                    {
+                                        <span class="sb-pill @(row.Member.SoDoi == 1 ? "sb-pill-info" : "sb-pill-pending")">Đội @row.Member.SoDoi</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">Chưa chia</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

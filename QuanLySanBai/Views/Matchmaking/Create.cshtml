@@ -1,0 +1,130 @@
+@model QuanLySanBai.ViewModels.CreateRoomVM
+@{
+    ViewData["Title"] = "Mở phòng ghép trận";
+}
+
+<div class="mb-3">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Quay lại danh sách phòng</a>
+</div>
+
+<div class="page-heading mb-4">
+    <div>
+        <p class="eyebrow">GHÉP TRẬN</p>
+        <h1 class="mb-1">Mở phòng ghép trận mới</h1>
+        <p class="text-muted mb-0">Phòng phải gắn với một buổi đặt sân đã xác nhận (hoặc đã check-in) của chính bạn và đúng môn thể thao của sân.</p>
+    </div>
+</div>
+
+@if (Model.IsMatchmakingBlocked)
+{
+    <div class="alert alert-danger" role="alert">
+        <strong>Không thể tạo phòng:</strong> @Model.BlockReason
+    </div>
+}
+else if (Model.EligibleBookings.Count == 0)
+{
+    <div class="card p-4">
+        <p class="mb-2">Bạn chưa có buổi đặt sân nào đủ điều kiện để mở phòng ghép trận.</p>
+        <p class="small text-muted mb-3">Điều kiện: Đơn đặt sân thuộc tài khoản của bạn, trạng thái Đã xác nhận hoặc Đang sử dụng, chưa kết thúc giờ chơi và chưa gắn phòng đang hoạt động.</p>
+        <div>
+            <a asp-controller="Bookings" asp-action="Index" class="btn btn-outline-primary btn-sm">Xem lịch đặt của tôi</a>
+            <a asp-controller="Courts" asp-action="Index" class="btn btn-primary btn-sm">Đặt sân ngay</a>
+        </div>
+    </div>
+}
+else
+{
+    <form asp-action="Create" method="post" class="card p-4">
+        @Html.AntiForgeryToken()
+        <div class="row g-3">
+            <div class="col-12">
+                <label class="form-label" for="slotSelect">Chọn buổi đặt sân hợp lệ</label>
+                <select id="slotSelect" name="ChiTietDatSanId" class="form-select" required>
+                    @foreach (var b in Model.EligibleBookings)
+                    {
+                        var timeStr = $"{b.Start:HH:mm}–{(b.End == TimeOnly.MinValue ? "24:00" : b.End.ToString("HH:mm"))}";
+                        <option value="@b.SlotId"
+                                data-sport-id="@b.SportId"
+                                data-sport-name="@b.SportName"
+                                data-capacity="@b.CourtCapacity"
+                                data-price="@b.SlotPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                selected="@(Model.Form.ChiTietDatSanId == b.SlotId)">
+                            [@b.OrderCode] @b.SportName — @b.FacilityName / @b.CourtName — @b.Date.ToString("dd/MM/yyyy") @timeStr (@b.SlotPrice.ToString("N0") đ)
+                        </option>
+                    }
+                </select>
+                <input type="hidden" id="sportIdInput" name="MonTheThaoId" value="@Model.Form.MonTheThaoId" />
+                <div class="form-text" id="sportHint">Môn thể thao tự động khớp theo sân đã đặt.</div>
+            </div>
+
+            <div class="col-md-8">
+                <label class="form-label" for="tieuDe">Tiêu đề phòng</label>
+                <input id="tieuDe" name="TieuDe" value="@Model.Form.TieuDe" class="form-control" maxlength="150" required />
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label" for="theLoai">Thể loại</label>
+                <select id="theLoai" name="TheLoai" class="form-select" required>
+                    <option value="GHEP_NGUOI" selected="@(Model.Form.TheLoai == "GHEP_NGUOI")">Ghép người lẻ</option>
+                    <option value="TIM_DOI" selected="@(Model.Form.TheLoai == "TIM_DOI")">Tìm đội giao hữu</option>
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label" for="eloMin">Elo tối thiểu</label>
+                <input id="eloMin" name="DiemEloToiThieu" type="number" min="0" max="3000" value="@Model.Form.DiemEloToiThieu" class="form-control" required />
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label" for="eloMax">Elo tối đa</label>
+                <input id="eloMax" name="DiemEloToiDa" type="number" min="0" max="3000" value="@Model.Form.DiemEloToiDa" class="form-control" required />
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label" for="soLuongToiDa">Số người tối đa</label>
+                <input id="soLuongToiDa" name="SoLuongToiDa" type="number" min="2" max="50" value="@Model.Form.SoLuongToiDa" class="form-control" required />
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label" for="tienChia">Tiền chia dự kiến / người (đ)</label>
+                <input id="tienChia" name="TienChiaMoiNguoi" type="number" min="0" max="100000000" step="1000" value="@Model.Form.TienChiaMoiNguoi.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" class="form-control" required />
+            </div>
+
+            <div class="col-12">
+                <label class="form-label" for="ghiChu">Ghi chú phòng (tùy chọn)</label>
+                <textarea id="ghiChu" name="GhiChu" rows="3" maxlength="1000" class="form-control" placeholder="Ví dụ: Giao lưu vui vẻ, đánh đôi nam nữ, mang cầu/bóng sẵn...">@Model.Form.GhiChu</textarea>
+            </div>
+
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Tạo phòng ghép trận</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Hủy</a>
+            </div>
+        </div>
+    </form>
+
+    @section Scripts {
+        <script>
+            (function () {
+                const select = document.getElementById('slotSelect');
+                const sportInput = document.getElementById('sportIdInput');
+                const sportHint = document.getElementById('sportHint');
+                const maxInput = document.getElementById('soLuongToiDa');
+                if (!select) return;
+                function syncSport() {
+                    const opt = select.options[select.selectedIndex];
+                    if (!opt) return;
+                    sportInput.value = opt.dataset.sportId || '';
+                    sportHint.textContent = 'Môn thể thao của sân: ' + (opt.dataset.sportName || '') + ' (sức chứa gợi ý: ' + (opt.dataset.capacity || 4) + ' người).';
+                }
+                select.addEventListener('change', function () {
+                    syncSport();
+                    const opt = select.options[select.selectedIndex];
+                    if (opt && opt.dataset.capacity && maxInput) {
+                        maxInput.value = Math.max(2, Number(opt.dataset.capacity));
+                    }
+                });
+                syncSport();
+            })();
+        </script>
+    }
+}
