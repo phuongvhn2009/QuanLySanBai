@@ -1,10 +1,11 @@
-﻿@model QuanLySanBai.ViewModels.OperationList
+@model QuanLySanBai.ViewModels.OperationList
 @{
     ViewData["Title"] = "Đơn đặt tại cơ sở";
     var canCreate = (bool)(ViewBag.CanCreate ?? false);
     var canCheckIn = (bool)(ViewBag.CanCheckIn ?? false);
+    var courtIds = ViewBag.CourtIds as IEnumerable<long> ?? Array.Empty<long>();
 }
-<div class="page-heading">
+<div class="page-heading" data-watch-courts="@string.Join(",", courtIds)">
     <div><a href="/CoSo">← Cơ sở của tôi</a><h1 class="mt-3">Lịch và đơn đặt</h1></div>
     <div class="d-flex gap-2 flex-wrap">
         @if (canCreate)
