@@ -507,3 +507,185 @@
         </div>
     }
 </div>
+
+<div class="card p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h5 m-0">Kết quả trận đấu &amp; cập nhật Elo (K = 32)</h2>
+            <p class="small text-muted mb-0">
+                Đại diện Đội 1 và Đội 2 cùng xác nhận kết quả thì hệ thống cập nhật Elo một lần duy nhất theo điểm Elo trung bình 2 đội. Nếu có bất đồng, mở tranh chấp để Quản trị viên phân xử.
+            </p>
+        </div>
+        @if (Model.EloDeltaIfTeam1Wins.HasValue)
+        {
+            <div class="small text-muted">
+                Dự kiến Elo Đội 1: Thắng <strong>+@Model.EloDeltaIfTeam1Wins</strong> · Hòa <strong>@(Model.EloDeltaIfDraw >= 0 ? "+" : "")@Model.EloDeltaIfDraw</strong> · Thua <strong>@(-Model.EloDeltaIfTeam2Wins)</strong>
+            </div>
+        }
+    </div>
+
+    @{
+        var matchResult = r.KetQuaTranDau;
+    }
+
+    @if (matchResult is not null)
+    {
+        var resPill = matchResult.TrangThaiXacNhan switch
+        {
+            "DA_XAC_NHAN" => "sb-pill-success",
+            "CHO_XAC_NHAN" => "sb-pill-pending",
+            _ => "sb-pill-danger"
+        };
+        <div class="sb-soft-banner mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                    <span class="sb-pill @resPill">@MatchmakingService.ResultStatusLabel(matchResult.TrangThaiXacNhan)</span>
+                    <strong class="ms-2 fs-5">Tỉ số: @matchResult.TiSo</strong>
+                    <span class="ms-2 text-muted">(@MatchmakingService.WinnerLabel(matchResult.SoDoiThang))</span>
+                </div>
+                <span class="small text-muted">Ghi nhận lúc @matchResult.NgayGhiNhan.ToString("dd/MM/yyyy HH:mm")</span>
+            </div>
+            <div class="row g-2 small">
+                <div class="col-md-6">
+                    Xác nhận Đội 1:
+                    @if (matchResult.NguoiXacNhanDoi1 is not null)
+                    {
+                        <strong class="text-success">@matchResult.NguoiXacNhanDoi1.HoVaTen</strong>
+                        <span class="text-muted">(@matchResult.NgayXacNhanDoi1?.ToString("dd/MM HH:mm"))</span>
+                    }
+                    else
+                    {
+                        <span class="text-warning">Chưa xác nhận</span>
+                    }
+                </div>
+                <div class="col-md-6">
+                    Xác nhận Đội 2:
+                    @if (matchResult.NguoiXacNhanDoi2 is not null)
+                    {
+                        <strong class="text-success">@matchResult.NguoiXacNhanDoi2.HoVaTen</strong>
+                        <span class="text-muted">(@matchResult.NgayXacNhanDoi2?.ToString("dd/MM HH:mm"))</span>
+                    }
+                    else
+                    {
+                        <span class="text-warning">Chưa xác nhận</span>
+                    }
+                </div>
+            </div>
+
+            @if (matchResult.TrangThaiXacNhan == "TRANH_CHAP" || matchResult.NguoiXuLyTranhChap is not null)
+            {
+                <div class="mt-2 pt-2 border-top small">
+                    @if (!string.IsNullOrWhiteSpace(matchResult.LyDoTranhChap))
+                    {
+                        <div class="text-danger">
+                            <strong>Tranh chấp bởi @(matchResult.NguoiTranhChap?.HoVaTen ?? "—") (@matchResult.NgayTranhChap?.ToString("dd/MM/yyyy HH:mm")):</strong> @matchResult.LyDoTranhChap
+                        </div>
+                    }
+                    @if (matchResult.NguoiXuLyTranhChap is not null)
+                    {
+                        <div class="text-muted mt-1">
+                            <strong>Phân xử của Admin (@matchResult.NguoiXuLyTranhChap.HoVaTen, @matchResult.NgayXuLyTranhChap?.ToString("dd/MM/yyyy HH:mm")):</strong> @matchResult.GhiChuXuLy
+                        </div>
+                    }
+                    else if (Model.ViewerIsAdmin)
+                    {
+                        <div class="mt-2">
+                            <a asp-area="Admin" asp-controller="Disputes" asp-action="Index" class="btn btn-sm btn-warning">Mở trang Admin phân xử tranh chấp</a>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+    else if (r.TrangThai != "DANG_DAU")
+    {
+        <p class="small text-muted mb-0">
+            @(r.TrangThai == "DA_HUY"
+                ? "Phòng đã hủy nên không ghi nhận kết quả hay cập nhật Elo."
+                : "Chủ phòng cần chia đủ Đội 1, Đội 2 và bấm \"Bắt đầu trận\" trước khi ghi nhận kết quả.")
+        </p>
+    }
+
+    @if (Model.CanSubmitResult)
+    {
+        <form asp-action="SubmitResult" method="post" class="row g-2 align-items-end mb-3">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="RoomId" value="@r.Id" />
+            <div class="col-md-4">
+                <label class="form-label small mb-1">Tỉ số trận đấu</label>
+                <input type="text" name="Score" value="@(matchResult?.TiSo ?? "")" maxlength="50" class="form-control form-control-sm" required placeholder="VD: 21-18, 21-15" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small mb-1">Kết quả</label>
+                <select name="WinningTeam" class="form-select form-select-sm" required>
+                    <option value="1" selected="@(matchResult?.SoDoiThang == 1)">Đội 1 thắng</option>
+                    <option value="2" selected="@(matchResult?.SoDoiThang == 2)">Đội 2 thắng</option>
+                    <option value="0" selected="@(matchResult?.SoDoiThang == 0)">Hòa</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    @(matchResult is null ? "Ghi nhận kết quả (xác nhận đội tôi)" : "Cập nhật tỉ số đề xuất")
+                </button>
+            </div>
+        </form>
+    }
+
+    @if (Model.CanConfirmResult || Model.CanDisputeResult)
+    {
+        <div class="d-flex flex-wrap gap-3 align-items-start mb-3">
+            @if (Model.CanConfirmResult)
+            {
+                <form asp-action="ConfirmResult" method="post" class="m-0" data-confirm="Xác nhận tỉ số trên là chính xác? Hệ thống sẽ chốt trận và cập nhật điểm Elo một lần.">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="roomId" value="@r.Id" />
+                    <button type="submit" class="btn btn-success btn-sm">Xác nhận kết quả &amp; cập nhật Elo</button>
+                </form>
+            }
+
+            @if (Model.CanDisputeResult)
+            {
+                <details class="editor-section flex-grow-1">
+                    <summary class="small text-danger">Mở tranh chấp kết quả</summary>
+                    <form asp-action="DisputeResult" method="post" class="mt-2 d-flex gap-2 flex-wrap align-items-end" data-confirm="Gửi tranh chấp kết quả cho Quản trị viên phân xử?">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="RoomId" value="@r.Id" />
+                        <input type="text" name="Reason" maxlength="1000" class="form-control form-control-sm flex-grow-1" required placeholder="Mô tả sai lệch tỉ số hoặc lý do tranh chấp..." />
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Gửi tranh chấp</button>
+                    </form>
+                </details>
+            }
+        </div>
+    }
+
+    @if (matchResult is not null && matchResult.LichSuElos.Count > 0)
+    {
+        <h3 class="h6 mt-3 mb-2">Lịch sử cập nhật Elo của trận này</h3>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Người chơi</th>
+                        <th class="text-end">Elo trước</th>
+                        <th class="text-end">Thay đổi</th>
+                        <th class="text-end">Elo sau</th>
+                        <th>Thời điểm</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in matchResult.LichSuElos.OrderByDescending(x => x.DiemThayDoi))
+                    {
+                        var cls = e.DiemThayDoi > 0 ? "text-success" : e.DiemThayDoi < 0 ? "text-danger" : "text-muted";
+                        <tr>
+                            <td class="fw-semibold">@e.HoSoTrinhDo.NguoiDung.HoVaTen</td>
+                            <td class="text-end">@e.DiemTruoc</td>
+                            <td class="text-end fw-bold @cls">@(e.DiemThayDoi >= 0 ? "+" : "")@e.DiemThayDoi</td>
+                            <td class="text-end fw-bold">@e.DiemSau</td>
+                            <td class="small text-muted">@e.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

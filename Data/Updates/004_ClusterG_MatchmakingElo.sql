@@ -51,3 +51,32 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Dong_Gop_Phong_giao_d
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Dong_Gop_Phong_giao_dich_vi_nhan_id' AND object_id = OBJECT_ID(N'dbo.Dong_Gop_Phong'))
     CREATE UNIQUE INDEX UX_Dong_Gop_Phong_giao_dich_vi_nhan_id ON dbo.Dong_Gop_Phong (giao_dich_vi_nhan_id) WHERE giao_dich_vi_nhan_id IS NOT NULL;
 GO
+
+-- G04: Dispute tracking and Admin resolution columns for Ket_Qua_Tran_Dau
+IF COL_LENGTH(N'dbo.Ket_Qua_Tran_Dau', N'ly_do_tranh_chap') IS NULL
+    ALTER TABLE dbo.Ket_Qua_Tran_Dau ADD ly_do_tranh_chap nvarchar(1000) NULL;
+
+IF COL_LENGTH(N'dbo.Ket_Qua_Tran_Dau', N'nguoi_tranh_chap_id') IS NULL
+    ALTER TABLE dbo.Ket_Qua_Tran_Dau ADD nguoi_tranh_chap_id bigint NULL;
+
+IF COL_LENGTH(N'dbo.Ket_Qua_Tran_Dau', N'ngay_tranh_chap') IS NULL
+    ALTER TABLE dbo.Ket_Qua_Tran_Dau ADD ngay_tranh_chap datetime2(0) NULL;
+
+IF COL_LENGTH(N'dbo.Ket_Qua_Tran_Dau', N'nguoi_xu_ly_tranh_chap_id') IS NULL
+    ALTER TABLE dbo.Ket_Qua_Tran_Dau ADD nguoi_xu_ly_tranh_chap_id bigint NULL;
+
+IF COL_LENGTH(N'dbo.Ket_Qua_Tran_Dau', N'ngay_xu_ly_tranh_chap') IS NULL
+    ALTER TABLE dbo.Ket_Qua_Tran_Dau ADD ngay_xu_ly_tranh_chap datetime2(0) NULL;
+
+IF COL_LENGTH(N'dbo.Ket_Qua_Tran_Dau', N'ghi_chu_xu_ly') IS NULL
+    ALTER TABLE dbo.Ket_Qua_Tran_Dau ADD ghi_chu_xu_ly nvarchar(1000) NULL;
+GO
+
+IF OBJECT_ID(N'dbo.FK_Ket_Qua_Tran_Dau_nguoi_tranh_chap_id', N'F') IS NULL
+    ALTER TABLE dbo.Ket_Qua_Tran_Dau WITH CHECK ADD CONSTRAINT FK_Ket_Qua_Tran_Dau_nguoi_tranh_chap_id
+        FOREIGN KEY (nguoi_tranh_chap_id) REFERENCES dbo.Nguoi_Dung(id);
+
+IF OBJECT_ID(N'dbo.FK_Ket_Qua_Tran_Dau_nguoi_xu_ly_tranh_chap_id', N'F') IS NULL
+    ALTER TABLE dbo.Ket_Qua_Tran_Dau WITH CHECK ADD CONSTRAINT FK_Ket_Qua_Tran_Dau_nguoi_xu_ly_tranh_chap_id
+        FOREIGN KEY (nguoi_xu_ly_tranh_chap_id) REFERENCES dbo.Nguoi_Dung(id);
+GO

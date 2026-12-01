@@ -299,4 +299,67 @@ public class MatchmakingController(MatchmakingService service) : Controller
         }
         return RedirectToAction(nameof(Details), new { id = form.RoomId });
     }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitResult(SubmitResultForm form)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Vui lòng nhập tỉ số và chọn kết quả hợp lệ.";
+            return RedirectToAction(nameof(Details), new { id = form.RoomId });
+        }
+
+        try
+        {
+            await service.SubmitResultAsync(Actor, form);
+            TempData["SuccessMessage"] = "Đã ghi nhận kết quả và xác nhận cho đội của bạn. Chờ đại diện đội còn lại xác nhận để cập nhật Elo.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = form.RoomId });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmResult(long roomId)
+    {
+        try
+        {
+            await service.ConfirmResultAsync(Actor, roomId);
+            TempData["SuccessMessage"] = "Hai đội đã xác nhận kết quả và hệ thống đã cập nhật điểm Elo.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = roomId });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DisputeResult(DisputeResultForm form)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Vui lòng nhập lý do tranh chấp kết quả.";
+            return RedirectToAction(nameof(Details), new { id = form.RoomId });
+        }
+
+        try
+        {
+            await service.DisputeResultAsync(Actor, form);
+            TempData["SuccessMessage"] = "Đã gửi tranh chấp kết quả cho Quản trị viên phân xử (Elo tạm dừng cập nhật).";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = form.RoomId });
+    }
 }

@@ -1,0 +1,138 @@
+@model QuanLySanBai.ViewModels.AdminDisputeListVM
+@using QuanLySanBai.Services
+@{
+    ViewData["Title"] = "Tranh chấp kết quả trận đấu";
+}
+
+<div class="page-heading mb-4">
+    <div>
+        <p class="eyebrow">GHÉP TRẬN &amp; ELO</p>
+        <h1 class="mb-1">Phân xử tranh chấp kết quả</h1>
+        <p class="text-muted mb-0">Xem lý do tranh chấp từ hai đội, chốt kết quả chính xác để cập nhật Elo một lần, hoặc hủy trận không tính Elo.</p>
+    </div>
+</div>
+
+<div class="card p-4 mb-4">
+    <h2 class="h5 mt-0 mb-3">Tranh chấp đang chờ xử lý (@Model.OpenDisputes.Count)</h2>
+    @if (Model.OpenDisputes.Count == 0)
+    {
+        <p class="text-muted mb-0">Không có tranh chấp nào đang chờ phân xử.</p>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (var d in Model.OpenDisputes)
+            {
+                var team1Names = string.Join(", ", d.PhongGhep.ThanhVienPhongs.Where(m => m.TrangThaiThamGia == "DA_THAM_GIA" && m.SoDoi == 1).Select(m => m.NguoiDung.HoVaTen));
+                var team2Names = string.Join(", ", d.PhongGhep.ThanhVienPhongs.Where(m => m.TrangThaiThamGia == "DA_THAM_GIA" && m.SoDoi == 2).Select(m => m.NguoiDung.HoVaTen));
+                <div class="border rounded p-3">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                        <div>
+                            <strong>@d.PhongGhep.TieuDe</strong> (<code>@d.PhongGhep.MaPhong</code> &bull; @d.PhongGhep.MonTheThao.TenMon)
+                            <div class="small text-muted">
+                                Đội 1: <strong>@team1Names</strong> | Đội 2: <strong>@team2Names</strong>
+                            </div>
+                        </div>
+                        <a asp-area="" asp-controller="Matchmaking" asp-action="Details" asp-route-id="@d.PhongGhepId" class="btn btn-sm btn-outline-secondary">Xem chi tiết phòng</a>
+                    </div>
+
+                    <div class="alert alert-warning small py-2 mb-3">
+                        <div>Tỉ số đề xuất: <strong>@d.TiSo</strong> (@MatchmakingService.WinnerLabel(d.SoDoiThang))</div>
+                        <div>Người mở tranh chấp: <strong>@(d.NguoiTranhChap?.HoVaTen ?? "—")</strong> lúc @d.NgayTranhChap?.ToString("dd/MM/yyyy HH:mm")</div>
+                        <div>Lý do: <strong>@d.LyDoTranhChap</strong></div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-lg-7">
+                            <form asp-action="Resolve" method="post" class="row g-2 align-items-end" data-confirm="Xác nhận chốt kết quả này và cập nhật Elo (không thể hoàn tác)?">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="RoomId" value="@d.PhongGhepId" />
+                                <input type="hidden" name="Action" value="CONFIRM" />
+                                <div class="col-sm-4">
+                                    <label class="form-label small mb-1">Tỉ số chốt</label>
+                                    <input type="text" name="Score" value="@d.TiSo" maxlength="50" class="form-control form-control-sm" required />
+                                </div>
+                                <div class="col-sm-4">
+                                    <label class="form-label small mb-1">Đội thắng</label>
+                                    <select name="WinningTeam" class="form-select form-select-sm" required>
+                                        <option value="1" selected="@(d.SoDoiThang == 1)">Đội 1 thắng</option>
+                                        <option value="2" selected="@(d.SoDoiThang == 2)">Đội 2 thắng</option>
+                                        <option value="0" selected="@(d.SoDoiThang == 0)">Hòa</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-4">
+                                    <label class="form-label small mb-1">Ghi chú phân xử</label>
+                                    <input type="text" name="AdminNote" maxlength="1000" class="form-control form-control-sm" required placeholder="Căn cứ chốt kết quả..." />
+                                </div>
+                                <div class="col-12">
+                                    <button type="submit" class="btn btn-sm btn-success">Chốt kết quả &amp; cập nhật Elo</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="col-lg-5 border-start">
+                            <form asp-action="Resolve" method="post" class="row g-2 align-items-end" data-confirm="Xác nhận hủy trận tranh chấp và KHÔNG cập nhật Elo?">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="RoomId" value="@d.PhongGhepId" />
+                                <input type="hidden" name="Action" value="VOID" />
+                                <div class="col-12">
+                                    <label class="form-label small mb-1">Lý do hủy trận (không tính Elo)</label>
+                                    <input type="text" name="AdminNote" maxlength="1000" class="form-control form-control-sm" required placeholder="VD: Không đủ căn cứ xác minh..." />
+                                </div>
+                                <div class="col-12">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Hủy trận (không tính Elo)</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<div class="card p-4">
+    <h2 class="h5 mt-0 mb-3">Lịch sử tranh chấp đã xử lý</h2>
+    @if (Model.ResolvedDisputes.Count == 0)
+    {
+        <p class="text-muted mb-0">Chưa có tranh chấp nào đã xử lý.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Phòng</th>
+                        <th>Kết quả</th>
+                        <th>Trạng thái</th>
+                        <th>Người xử lý</th>
+                        <th>Ghi chú xử lý</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in Model.ResolvedDisputes)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-area="" asp-controller="Matchmaking" asp-action="Details" asp-route-id="@d.PhongGhepId">@d.PhongGhep.TieuDe</a>
+                                <div class="small text-muted"><code>@d.PhongGhep.MaPhong</code></div>
+                            </td>
+                            <td class="small">@d.TiSo (@MatchmakingService.WinnerLabel(d.SoDoiThang))</td>
+                            <td>
+                                <span class="sb-pill @(d.TrangThaiXacNhan == "DA_XAC_NHAN" ? "sb-pill-success" : "sb-pill-danger")">
+                                    @(d.TrangThaiXacNhan == "DA_XAC_NHAN" ? "Đã chốt & tính Elo" : "Đã hủy trận")
+                                </span>
+                            </td>
+                            <td class="small">
+                                @(d.NguoiXuLyTranhChap?.HoVaTen ?? "—")<br />
+                                <span class="text-muted">@d.NgayXuLyTranhChap?.ToString("dd/MM/yyyy HH:mm")</span>
+                            </td>
+                            <td class="small">@d.GhiChuXuLy</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

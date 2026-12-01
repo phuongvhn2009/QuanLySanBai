@@ -73,6 +73,38 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         _ => status
     };
 
+    public static string ResultStatusLabel(string status) => status switch
+    {
+        "CHO_XAC_NHAN" => "Chờ 2 đội xác nhận",
+        "DA_XAC_NHAN" => "Đã xác nhận & cập nhật Elo",
+        "TRANH_CHAP" => "Đang tranh chấp",
+        _ => status
+    };
+
+    public static string WinnerLabel(int? winningTeam) => winningTeam switch
+    {
+        1 => "Đội 1 thắng",
+        2 => "Đội 2 thắng",
+        0 => "Hòa",
+        _ => "Chưa xác định"
+    };
+
+    // Standard Elo K=32 using average rating of Team 1 vs Team 2.
+    public static (int Team1Delta, int Team2Delta) CalculateEloDelta(double team1AvgElo, double team2AvgElo, int winningTeam)
+    {
+        const double kFactor = 32.0;
+        var expected1 = 1.0 / (1.0 + Math.Pow(10.0, (team2AvgElo - team1AvgElo) / 400.0));
+        var actual1 = winningTeam switch
+        {
+            1 => 1.0,
+            2 => 0.0,
+            0 => 0.5,
+            _ => throw new BusinessException("Kết quả đội thắng không hợp lệ (chỉ nhận 0 = Hòa, 1 = Đội 1, 2 = Đội 2).")
+        };
+        var delta1 = (int)Math.Round(kFactor * (actual1 - expected1), MidpointRounding.AwayFromZero);
+        return (delta1, -delta1);
+    }
+
     public static (bool Blocked, string? Reason) EvaluateAccountRestriction(NguoiDung user, DateTime now)
     {
         if (!user.TrangThai)
@@ -441,6 +473,8 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
             .Include(r => r.ThanhVienPhongs).ThenInclude(m => m.DongGopPhongs).ThenInclude(g => g.GiaoDichViNhan)
             .Include(r => r.KetQuaTranDau).ThenInclude(k => k!.NguoiXacNhanDoi1)
             .Include(r => r.KetQuaTranDau).ThenInclude(k => k!.NguoiXacNhanDoi2)
+            .Include(r => r.KetQuaTranDau).ThenInclude(k => k!.NguoiTranhChap)
+            .Include(r => r.KetQuaTranDau).ThenInclude(k => k!.NguoiXuLyTranhChap)
             .Include(r => r.KetQuaTranDau).ThenInclude(k => k!.LichSuElos).ThenInclude(e => e.HoSoTrinhDo).ThenInclude(h => h.NguoiDung)
             .SingleOrDefaultAsync(r => r.Id == roomId);
 
@@ -573,6 +607,40 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
             && room.TrangThai != "DA_HUY"
             && (viewerIsHost || viewerMember?.TrangThaiThamGia == "DA_THAM_GIA");
 
+        var viewerTeam = viewerMember?.TrangThaiThamGia == "DA_THAM_GIA" ? viewerMember.SoDoi : null;
+        var hasBothTeams = team1Count >= 1 && team2Count >= 1;
+        var result = room.KetQuaTranDau;
+
+        var canSubmitResult = viewerTeam is (1 or 2)
+            && hasBothTeams
+            && room.TrangThai == "DANG_DAU"
+            && (result is null || (result.TrangThaiXacNhan == "CHO_XAC_NHAN"
+                && ((viewerTeam == 1 && result.NguoiXacNhanDoi2Id is null)
+                    || (viewerTeam == 2 && result.NguoiXacNhanDoi1Id is null))));
+
+        var canConfirmResult = viewerTeam is (1 or 2)
+            && hasBothTeams
+            && room.TrangThai == "DANG_DAU"
+            && result is not null
+            && result.TrangThaiXacNhan == "CHO_XAC_NHAN"
+            && ((viewerTeam == 1 && result.NguoiXacNhanDoi1Id is null)
+                || (viewerTeam == 2 && result.NguoiXacNhanDoi2Id is null));
+
+        var canDisputeResult = viewerTeam is (1 or 2)
+            && room.TrangThai == "DANG_DAU"
+            && result is not null
+            && result.TrangThaiXacNhan == "CHO_XAC_NHAN";
+
+        int? delta1Win = null, delta2Win = null, deltaDraw = null;
+        if (hasBothTeams)
+        {
+            var avg1 = activeMembers.Where(m => m.Member.SoDoi == 1).Average(m => (double)m.Elo);
+            var avg2 = activeMembers.Where(m => m.Member.SoDoi == 2).Average(m => (double)m.Elo);
+            delta1Win = CalculateEloDelta(avg1, avg2, 1).Team1Delta;
+            delta2Win = CalculateEloDelta(avg1, avg2, 2).Team2Delta;
+            deltaDraw = CalculateEloDelta(avg1, avg2, 0).Team1Delta;
+        }
+
         return new RoomDetailVM
         {
             Room = room,
@@ -599,7 +667,13 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
             ViewerWalletBalance = viewerWalletBalance,
             CanPayByWallet = canPayByWallet,
             CanRecordManualContribution = canRecordManual,
-            RefundableWalletMembers = refundableWalletMembers
+            RefundableWalletMembers = refundableWalletMembers,
+            CanSubmitResult = canSubmitResult,
+            CanConfirmResult = canConfirmResult,
+            CanDisputeResult = canDisputeResult,
+            EloDeltaIfTeam1Wins = delta1Win,
+            EloDeltaIfTeam2Wins = delta2Win,
+            EloDeltaIfDraw = deltaDraw
         };
     }
 
@@ -1201,5 +1275,347 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
 
         await tx.CommitAsync();
         return refundRecord.Id;
+    }
+
+    public async Task SubmitResultAsync(long actorId, SubmitResultForm form)
+    {
+        var score = form.Score?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(score) || score.Length > 50)
+            throw new BusinessException("Vui lòng nhập tỉ số trận đấu hợp lệ (tối đa 50 ký tự).");
+        if (form.WinningTeam is not (0 or 1 or 2))
+            throw new BusinessException("Kết quả đội thắng phải là Hòa (0), Đội 1 (1) hoặc Đội 2 (2).");
+
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+        var now = await ServerNowAsync();
+
+        if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == actorId && u.TrangThai))
+            throw new FacilityAccessException();
+
+        if (room.TrangThai != "DANG_DAU")
+            throw new BusinessException("Chỉ được ghi nhận kết quả khi phòng đang ở trạng thái Đang đấu.");
+
+        var activeMembers = await db.ThanhVienPhongs.AsNoTracking()
+            .Where(m => m.PhongGhepId == form.RoomId && m.TrangThaiThamGia == "DA_THAM_GIA")
+            .ToListAsync();
+
+        var actorMember = activeMembers.SingleOrDefault(m => m.NguoiDungId == actorId);
+        if (actorMember is null || actorMember.SoDoi is not (1 or 2))
+            throw new BusinessException("Chỉ thành viên đang tham gia đã được chia vào Đội 1 hoặc Đội 2 mới có quyền ghi nhận kết quả.");
+
+        if (!activeMembers.Any(m => m.SoDoi == 1) || !activeMembers.Any(m => m.SoDoi == 2))
+            throw new BusinessException("Cần có đủ thành viên ở cả Đội 1 và Đội 2 để ghi nhận kết quả.");
+
+        var existing = await db.KetQuaTranDaus.SingleOrDefaultAsync(k => k.PhongGhepId == form.RoomId);
+        if (existing is null)
+        {
+            var result = new KetQuaTranDau
+            {
+                PhongGhepId = form.RoomId,
+                TiSo = score,
+                SoDoiThang = form.WinningTeam,
+                TrangThaiXacNhan = "CHO_XAC_NHAN",
+                NgayGhiNhan = now,
+                NgayCapNhat = now
+            };
+            if (actorMember.SoDoi == 1)
+            {
+                result.NguoiXacNhanDoi1Id = actorId;
+                result.NgayXacNhanDoi1 = now;
+            }
+            else
+            {
+                result.NguoiXacNhanDoi2Id = actorId;
+                result.NgayXacNhanDoi2 = now;
+            }
+            db.KetQuaTranDaus.Add(result);
+        }
+        else
+        {
+            if (existing.TrangThaiXacNhan != "CHO_XAC_NHAN")
+                throw new BusinessException("Kết quả trận đấu đã được xác nhận hoặc đang ở trạng thái tranh chấp.");
+
+            bool otherTeamConfirmed = actorMember.SoDoi == 1
+                ? existing.NguoiXacNhanDoi2Id.HasValue
+                : existing.NguoiXacNhanDoi1Id.HasValue;
+            if (otherTeamConfirmed)
+                throw new BusinessException("Đội đối thủ đã ghi nhận kết quả. Hãy xác nhận hoặc mở tranh chấp nếu tỉ số không đúng.");
+
+            existing.TiSo = score;
+            existing.SoDoiThang = form.WinningTeam;
+            existing.NgayCapNhat = now;
+            if (actorMember.SoDoi == 1)
+            {
+                existing.NguoiXacNhanDoi1Id = actorId;
+                existing.NgayXacNhanDoi1 = now;
+            }
+            else
+            {
+                existing.NguoiXacNhanDoi2Id = actorId;
+                existing.NgayXacNhanDoi2 = now;
+            }
+        }
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task ConfirmResultAsync(long actorId, long roomId)
+    {
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(roomId);
+        var now = await ServerNowAsync();
+
+        if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == actorId && u.TrangThai))
+            throw new FacilityAccessException();
+
+        if (room.TrangThai != "DANG_DAU")
+            throw new BusinessException("Phòng không còn ở trạng thái Đang đấu để xác nhận kết quả.");
+
+        var activeMembers = await db.ThanhVienPhongs.AsNoTracking()
+            .Where(m => m.PhongGhepId == roomId && m.TrangThaiThamGia == "DA_THAM_GIA")
+            .ToListAsync();
+
+        var actorMember = activeMembers.SingleOrDefault(m => m.NguoiDungId == actorId);
+        if (actorMember is null || actorMember.SoDoi is not (1 or 2))
+            throw new BusinessException("Chỉ đại diện Đội 1 hoặc Đội 2 mới có quyền xác nhận kết quả.");
+
+        var result = await db.KetQuaTranDaus.SingleOrDefaultAsync(k => k.PhongGhepId == roomId)
+            ?? throw new BusinessException("Chưa có kết quả trận đấu để xác nhận.");
+
+        if (result.TrangThaiXacNhan == "DA_XAC_NHAN")
+            throw new BusinessException("Kết quả trận đấu này đã được xác nhận và cập nhật Elo trước đó.");
+        if (result.TrangThaiXacNhan == "TRANH_CHAP")
+            throw new BusinessException("Kết quả đang ở trạng thái tranh chấp, chờ Quản trị viên phân xử.");
+
+        if (actorMember.SoDoi == 1)
+        {
+            if (result.NguoiXacNhanDoi1Id.HasValue)
+                throw new BusinessException("Đội 1 đã xác nhận kết quả này rồi.");
+            result.NguoiXacNhanDoi1Id = actorId;
+            result.NgayXacNhanDoi1 = now;
+        }
+        else
+        {
+            if (result.NguoiXacNhanDoi2Id.HasValue)
+                throw new BusinessException("Đội 2 đã xác nhận kết quả này rồi.");
+            result.NguoiXacNhanDoi2Id = actorId;
+            result.NgayXacNhanDoi2 = now;
+        }
+
+        result.NgayCapNhat = now;
+
+        if (result.NguoiXacNhanDoi1Id.HasValue && result.NguoiXacNhanDoi2Id.HasValue)
+        {
+            result.TrangThaiXacNhan = "DA_XAC_NHAN";
+            room.TrangThai = "HOAN_THANH";
+            await db.SaveChangesAsync();
+            await ApplyEloOnceInTxAsync(room, result, activeMembers, now);
+        }
+        else
+        {
+            await db.SaveChangesAsync();
+        }
+
+        await tx.CommitAsync();
+    }
+
+    public async Task DisputeResultAsync(long actorId, DisputeResultForm form)
+    {
+        var reason = form.Reason?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length > 1000)
+            throw new BusinessException("Vui lòng nhập lý do tranh chấp hợp lệ (tối đa 1000 ký tự).");
+
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+        var now = await ServerNowAsync();
+
+        if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == actorId && u.TrangThai))
+            throw new FacilityAccessException();
+
+        var actorMember = await db.ThanhVienPhongs.AsNoTracking()
+            .SingleOrDefaultAsync(m => m.PhongGhepId == form.RoomId && m.NguoiDungId == actorId && m.TrangThaiThamGia == "DA_THAM_GIA");
+        if (actorMember is null || actorMember.SoDoi is not (1 or 2))
+            throw new BusinessException("Chỉ thành viên thuộc Đội 1 hoặc Đội 2 mới có quyền mở tranh chấp kết quả.");
+
+        var result = await db.KetQuaTranDaus.SingleOrDefaultAsync(k => k.PhongGhepId == form.RoomId)
+            ?? throw new BusinessException("Chưa có kết quả trận đấu để tranh chấp.");
+
+        if (result.TrangThaiXacNhan != "CHO_XAC_NHAN")
+            throw new BusinessException("Chỉ được mở tranh chấp khi kết quả đang ở trạng thái Chờ xác nhận.");
+
+        result.TrangThaiXacNhan = "TRANH_CHAP";
+        result.NguoiTranhChapId = actorId;
+        result.NgayTranhChap = now;
+        result.LyDoTranhChap = reason;
+        result.NgayCapNhat = now;
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task<AdminDisputeListVM> GetDisputesForAdminAsync(long adminId)
+    {
+        if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == adminId && u.TrangThai && u.NguoiDungVaiTros.Any(r => r.VaiTro.MaVaiTro == "ADMIN")))
+            throw new FacilityAccessException();
+
+        var disputes = await db.KetQuaTranDaus.AsNoTracking()
+            .Include(k => k.PhongGhep).ThenInclude(p => p.MonTheThao)
+            .Include(k => k.PhongGhep).ThenInclude(p => p.NguoiTao)
+            .Include(k => k.PhongGhep).ThenInclude(p => p.ThanhVienPhongs).ThenInclude(m => m.NguoiDung)
+            .Include(k => k.NguoiTranhChap)
+            .Include(k => k.NguoiXuLyTranhChap)
+            .Where(k => k.TrangThaiXacNhan == "TRANH_CHAP" || k.NguoiXuLyTranhChapId != null)
+            .OrderByDescending(k => k.NgayCapNhat)
+            .Take(100)
+            .ToListAsync();
+
+        return new AdminDisputeListVM
+        {
+            OpenDisputes = disputes.Where(k => k.TrangThaiXacNhan == "TRANH_CHAP" && k.NguoiXuLyTranhChapId == null).ToList(),
+            ResolvedDisputes = disputes.Where(k => k.NguoiXuLyTranhChapId != null).ToList()
+        };
+    }
+
+    public async Task ResolveDisputeAsync(long adminId, ResolveDisputeForm form)
+    {
+        if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == adminId && u.TrangThai && u.NguoiDungVaiTros.Any(r => r.VaiTro.MaVaiTro == "ADMIN")))
+            throw new FacilityAccessException();
+
+        var adminNote = form.AdminNote?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(adminNote) || adminNote.Length > 1000)
+            throw new BusinessException("Vui lòng nhập ghi chú phân xử của Quản trị viên.");
+        if (form.Action is not ("CONFIRM" or "VOID"))
+            throw new BusinessException("Hành động phân xử không hợp lệ.");
+
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+        var now = await ServerNowAsync();
+
+        var result = await db.KetQuaTranDaus.SingleOrDefaultAsync(k => k.PhongGhepId == form.RoomId)
+            ?? throw new BusinessException("Không tìm thấy kết quả tranh chấp.");
+
+        if (result.TrangThaiXacNhan != "TRANH_CHAP" || result.NguoiXuLyTranhChapId.HasValue)
+            throw new BusinessException("Tranh chấp này đã được xử lý trước đó.");
+
+        if (form.Action == "VOID")
+        {
+            result.NguoiXuLyTranhChapId = adminId;
+            result.NgayXuLyTranhChap = now;
+            result.GhiChuXuLy = adminNote;
+            result.NgayCapNhat = now;
+            room.TrangThai = "DA_HUY";
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return;
+        }
+
+        var score = form.Score?.Trim() ?? result.TiSo;
+        if (string.IsNullOrWhiteSpace(score) || score.Length > 50)
+            throw new BusinessException("Tỉ số chốt không hợp lệ.");
+        var winner = form.WinningTeam ?? result.SoDoiThang;
+        if (winner is not (0 or 1 or 2))
+            throw new BusinessException("Vui lòng chọn kết quả đội thắng (0 = Hòa, 1 = Đội 1, 2 = Đội 2).");
+
+        var activeMembers = await db.ThanhVienPhongs.AsNoTracking()
+            .Where(m => m.PhongGhepId == form.RoomId && m.TrangThaiThamGia == "DA_THAM_GIA")
+            .ToListAsync();
+
+        var rep1 = result.NguoiXacNhanDoi1Id ?? activeMembers.FirstOrDefault(m => m.SoDoi == 1)?.NguoiDungId;
+        var rep2 = result.NguoiXacNhanDoi2Id ?? activeMembers.FirstOrDefault(m => m.SoDoi == 2)?.NguoiDungId;
+        if (!rep1.HasValue || !rep2.HasValue)
+            throw new BusinessException("Không đủ đại diện Đội 1 và Đội 2 để chốt kết quả tính Elo.");
+
+        result.TiSo = score;
+        result.SoDoiThang = winner.Value;
+        result.NguoiXacNhanDoi1Id = rep1.Value;
+        result.NguoiXacNhanDoi2Id = rep2.Value;
+        result.NgayXacNhanDoi1 ??= now;
+        result.NgayXacNhanDoi2 ??= now;
+        result.TrangThaiXacNhan = "DA_XAC_NHAN";
+        result.NguoiXuLyTranhChapId = adminId;
+        result.NgayXuLyTranhChap = now;
+        result.GhiChuXuLy = adminNote;
+        result.NgayCapNhat = now;
+        room.TrangThai = "HOAN_THANH";
+
+        await db.SaveChangesAsync();
+        await ApplyEloOnceInTxAsync(room, result, activeMembers, now);
+        await tx.CommitAsync();
+    }
+
+    private async Task ApplyEloOnceInTxAsync(PhongGhepTran room, KetQuaTranDau result, List<ThanhVienPhong> activeMembers, DateTime now)
+    {
+        if (await db.LichSuElos.AnyAsync(l => l.KetQuaTranDauId == result.Id))
+            return;
+
+        if (result.SoDoiThang is not (0 or 1 or 2))
+            throw new BusinessException("Kết quả đội thắng không hợp lệ để tính Elo.");
+
+        var team1 = activeMembers.Where(m => m.SoDoi == 1).ToList();
+        var team2 = activeMembers.Where(m => m.SoDoi == 2).ToList();
+        if (team1.Count == 0 || team2.Count == 0)
+            throw new BusinessException("Cần có đủ thành viên Đội 1 và Đội 2 để cập nhật Elo.");
+
+        var userIds = team1.Concat(team2).Select(m => m.NguoiDungId).Distinct().ToList();
+        var profiles = new Dictionary<long, HoSoTrinhDo>();
+        foreach (var uid in userIds)
+            profiles[uid] = await GetOrCreateProfileInternalAsync(uid, room.MonTheThaoId, now);
+
+        var avg1 = team1.Average(m => (double)profiles[m.NguoiDungId].DiemElo);
+        var avg2 = team2.Average(m => (double)profiles[m.NguoiDungId].DiemElo);
+        var (delta1, delta2) = CalculateEloDelta(avg1, avg2, result.SoDoiThang.Value);
+
+        void ApplyForTeam(List<ThanhVienPhong> team, int teamNo, int rawDelta)
+        {
+            foreach (var m in team)
+            {
+                var profile = profiles[m.NguoiDungId];
+                var before = profile.DiemElo;
+                var after = Math.Max(0, before + rawDelta);
+                var actualDelta = after - before;
+
+                profile.DiemElo = after;
+                profile.HangTrinhDo = ComputeRank(after);
+                profile.SoTranDaDau += 1;
+                if (result.SoDoiThang == 0)
+                    profile.SoTranHoa += 1;
+                else if (result.SoDoiThang == teamNo)
+                    profile.SoTranThang += 1;
+                else
+                    profile.SoTranThua += 1;
+                profile.NgayCapNhat = now;
+
+                db.LichSuElos.Add(new LichSuElo
+                {
+                    HoSoTrinhDoId = profile.Id,
+                    KetQuaTranDauId = result.Id,
+                    DiemTruoc = before,
+                    DiemThayDoi = actualDelta,
+                    DiemSau = after,
+                    NgayTao = now
+                });
+            }
+        }
+
+        ApplyForTeam(team1, 1, delta1);
+        ApplyForTeam(team2, 2, delta2);
+        await db.SaveChangesAsync();
     }
 }

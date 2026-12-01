@@ -140,6 +140,40 @@ public class RoomDetailVM
     public bool CanPayByWallet { get; set; }
     public bool CanRecordManualContribution { get; set; }
     public List<RoomMemberRow> RefundableWalletMembers { get; set; } = [];
+    public bool CanSubmitResult { get; set; }
+    public bool CanConfirmResult { get; set; }
+    public bool CanDisputeResult { get; set; }
+    public int? EloDeltaIfTeam1Wins { get; set; }
+    public int? EloDeltaIfTeam2Wins { get; set; }
+    public int? EloDeltaIfDraw { get; set; }
+}
+
+public class SubmitResultForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Required, StringLength(50)] public string Score { get; set; } = "";
+    [Range(0, 2)] public int WinningTeam { get; set; }
+}
+
+public class DisputeResultForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Required, StringLength(1000)] public string Reason { get; set; } = "";
+}
+
+public class ResolveDisputeForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Required, StringLength(20)] public string Action { get; set; } = "CONFIRM";
+    [StringLength(50)] public string? Score { get; set; }
+    [Range(0, 2)] public int? WinningTeam { get; set; }
+    [Required, StringLength(1000)] public string AdminNote { get; set; } = "";
+}
+
+public class AdminDisputeListVM
+{
+    public List<KetQuaTranDau> OpenDisputes { get; set; } = [];
+    public List<KetQuaTranDau> ResolvedDisputes { get; set; } = [];
 }
 
 public class ManualContributionForm
