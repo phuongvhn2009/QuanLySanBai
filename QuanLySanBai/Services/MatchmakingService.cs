@@ -5,7 +5,7 @@ using QuanLySanBai.ViewModels;
 
 namespace QuanLySanBai.Services;
 
-public class MatchmakingService(QuanLySanBaiContext db, TimeProvider clock)
+public class MatchmakingService(QuanLySanBaiContext db, WalletService walletService, TimeProvider clock)
 {
     public static readonly string[] AllowedSelfLevels = ["Mới chơi", "Phong trào", "Khá", "Bán chuyên", "Chuyên nghiệp"];
 
@@ -46,6 +46,30 @@ public class MatchmakingService(QuanLySanBaiContext db, TimeProvider clock)
         "CHO_DUYET" => "Chờ duyệt",
         "DA_ROI" => "Đã rời phòng",
         "BI_TU_CHOI" => "Đã từ chối / Mời ra",
+        _ => status
+    };
+
+    public static string ContributionMethodLabel(string method) => method switch
+    {
+        "VI" => "Ví điện tử (Thu thật)",
+        "TIEN_MAT" => "Tiền mặt (Ghi nhận ngoài)",
+        "CHUYEN_KHOAN_NGOAI" => "Chuyển khoản ngoài (Ghi nhận)",
+        _ => method
+    };
+
+    public static string ContributionTypeLabel(string type) => type switch
+    {
+        "THU" => "Đóng góp",
+        "HOAN" => "Hoàn trả",
+        _ => type
+    };
+
+    public static string ContributionStatusLabel(string status, string method) => status switch
+    {
+        "DANG_XU_LY" => "Chờ đối chiếu (chưa tính đã thu)",
+        "THANH_CONG" => method == "VI" ? "Đã thu qua Ví" : "Đã đối chiếu (ngoài hệ thống)",
+        "DA_HUY" => "Đã hủy / Không khớp",
+        "THAT_BAI" => "Thất bại",
         _ => status
     };
 
@@ -412,6 +436,9 @@ public class MatchmakingService(QuanLySanBaiContext db, TimeProvider clock)
             .Include(r => r.ChiTietDatSan).ThenInclude(c => c.San).ThenInclude(s => s.LoaiSan)
             .Include(r => r.ThanhVienPhongs).ThenInclude(m => m.NguoiDung)
             .Include(r => r.ThanhVienPhongs).ThenInclude(m => m.DongGopPhongs).ThenInclude(g => g.NguoiGhiNhan)
+            .Include(r => r.ThanhVienPhongs).ThenInclude(m => m.DongGopPhongs).ThenInclude(g => g.NguoiDoiChieu)
+            .Include(r => r.ThanhVienPhongs).ThenInclude(m => m.DongGopPhongs).ThenInclude(g => g.GiaoDichVi)
+            .Include(r => r.ThanhVienPhongs).ThenInclude(m => m.DongGopPhongs).ThenInclude(g => g.GiaoDichViNhan)
             .Include(r => r.KetQuaTranDau).ThenInclude(k => k!.NguoiXacNhanDoi1)
             .Include(r => r.KetQuaTranDau).ThenInclude(k => k!.NguoiXacNhanDoi2)
             .Include(r => r.KetQuaTranDau).ThenInclude(k => k!.LichSuElos).ThenInclude(e => e.HoSoTrinhDo).ThenInclude(h => h.NguoiDung)
@@ -437,23 +464,59 @@ public class MatchmakingService(QuanLySanBaiContext db, TimeProvider clock)
                 (blocked, blockReason) = EvaluateAccountRestriction(viewer, now);
         }
 
+        static decimal ComputeWalletNet(IEnumerable<DongGopPhong> list) =>
+            list.Where(g => g.PhuongThuc == "VI" && g.TrangThai == "THANH_CONG" && g.GiaoDichViId.HasValue)
+                .Sum(g => g.LoaiGiaoDich == "THU" ? g.SoTien : -g.SoTien);
+
+        static decimal ComputeExternalReconciled(IEnumerable<DongGopPhong> list) =>
+            list.Where(g => g.PhuongThuc != "VI" && g.TrangThai == "THANH_CONG")
+                .Sum(g => g.LoaiGiaoDich == "THU" ? g.SoTien : -g.SoTien);
+
+        static decimal ComputePending(IEnumerable<DongGopPhong> list) =>
+            list.Where(g => g.TrangThai == "DANG_XU_LY" && g.LoaiGiaoDich == "THU")
+                .Sum(g => g.SoTien);
+
+        RoomMemberRow ToMemberRow(ThanhVienPhong m)
+        {
+            profilesByUser.TryGetValue(m.NguoiDungId, out var profile);
+            var elo = profile?.DiemElo ?? 1000;
+            return new RoomMemberRow
+            {
+                Member = m,
+                Elo = elo,
+                RankLabel = profile?.HangTrinhDo ?? ComputeRank(elo),
+                WalletNetContributed = Math.Max(0m, ComputeWalletNet(m.DongGopPhongs)),
+                ExternalReconciled = Math.Max(0m, ComputeExternalReconciled(m.DongGopPhongs)),
+                PendingAmount = ComputePending(m.DongGopPhongs)
+            };
+        }
+
         var activeMembers = room.ThanhVienPhongs
             .Where(m => m.TrangThaiThamGia == "DA_THAM_GIA")
             .OrderByDescending(m => m.VaiTroPhong == "CHU_PHONG")
             .ThenBy(m => m.SoDoi ?? 99)
             .ThenBy(m => m.NgayThamGia)
-            .Select(m =>
-            {
-                profilesByUser.TryGetValue(m.NguoiDungId, out var profile);
-                var elo = profile?.DiemElo ?? 1000;
-                return new RoomMemberRow
-                {
-                    Member = m,
-                    Elo = elo,
-                    RankLabel = profile?.HangTrinhDo ?? ComputeRank(elo)
-                };
-            })
+            .Select(ToMemberRow)
             .ToList();
+
+        var refundableWalletMembers = room.ThanhVienPhongs
+            .Where(m => m.VaiTroPhong != "CHU_PHONG")
+            .Select(ToMemberRow)
+            .Where(r => r.WalletNetContributed > 0m)
+            .OrderBy(r => r.Member.NguoiDung.HoVaTen)
+            .ToList();
+
+        var allContributions = room.ThanhVienPhongs
+            .SelectMany(m => m.DongGopPhongs)
+            .OrderByDescending(g => g.Id)
+            .ToList();
+
+        decimal? viewerWalletBalance = null;
+        if (viewerId is > 0)
+        {
+            var wallet = await db.ViNguoiDungs.AsNoTracking().SingleOrDefaultAsync(w => w.NguoiDungId == viewerId.Value);
+            viewerWalletBalance = wallet?.SoDuKhaDung ?? 0m;
+        }
 
         var pastMembers = room.ThanhVienPhongs
             .Where(m => m.TrangThaiThamGia != "DA_THAM_GIA")
@@ -501,6 +564,15 @@ public class MatchmakingService(QuanLySanBaiContext db, TimeProvider clock)
             && room.ChiTietDatSan.TrangThaiSlot is ("DA_XAC_NHAN" or "DA_CHECK_IN");
         var canCancelRoom = viewerIsHost && room.TrangThai is ("DANG_TUYEN" or "DU_NGUOI");
 
+        var canPayByWallet = viewerId is > 0
+            && !viewerIsHost
+            && viewerMember?.TrangThaiThamGia == "DA_THAM_GIA"
+            && room.TrangThai != "DA_HUY";
+
+        var canRecordManual = viewerId is > 0
+            && room.TrangThai != "DA_HUY"
+            && (viewerIsHost || viewerMember?.TrangThaiThamGia == "DA_THAM_GIA");
+
         return new RoomDetailVM
         {
             Room = room,
@@ -519,7 +591,15 @@ public class MatchmakingService(QuanLySanBaiContext db, TimeProvider clock)
             CanLeave = canLeave,
             CanHostManage = canHostManage,
             CanStartMatch = canStartMatch,
-            CanCancelRoom = canCancelRoom
+            CanCancelRoom = canCancelRoom,
+            Contributions = allContributions,
+            TotalWalletNetCollected = Math.Max(0m, ComputeWalletNet(allContributions)),
+            TotalExternalReconciled = Math.Max(0m, ComputeExternalReconciled(allContributions)),
+            TotalPendingRecords = ComputePending(allContributions),
+            ViewerWalletBalance = viewerWalletBalance,
+            CanPayByWallet = canPayByWallet,
+            CanRecordManualContribution = canRecordManual,
+            RefundableWalletMembers = refundableWalletMembers
         };
     }
 
@@ -658,6 +738,17 @@ public class MatchmakingService(QuanLySanBaiContext db, TimeProvider clock)
 
         if (room.TrangThai is not ("DANG_TUYEN" or "DU_NGUOI"))
             throw new BusinessException("Chỉ được hủy phòng khi trận chưa bắt đầu.");
+
+        var unrefundedWallet = await db.DongGopPhongs
+            .Where(g => g.ThanhVienPhong.PhongGhepId == form.RoomId
+                && g.PhuongThuc == "VI"
+                && g.TrangThai == "THANH_CONG"
+                && g.GiaoDichViId != null)
+            .GroupBy(g => g.ThanhVienPhongId)
+            .Select(grp => grp.Sum(g => g.LoaiGiaoDich == "THU" ? g.SoTien : -g.SoTien))
+            .AnyAsync(net => net > 0m);
+        if (unrefundedWallet)
+            throw new BusinessException("Phòng còn khoản đóng góp qua Ví chưa hoàn trả cho thành viên. Vui lòng hoàn tiền ví trước khi hủy phòng.");
 
         room.TrangThai = "DA_HUY";
         room.GhiChu = string.IsNullOrWhiteSpace(room.GhiChu)
@@ -820,5 +911,295 @@ public class MatchmakingService(QuanLySanBaiContext db, TimeProvider clock)
         room.TrangThai = "DANG_DAU";
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+    }
+
+    public async Task<long> RecordManualContributionAsync(long actorId, ManualContributionForm form)
+    {
+        if (form.Amount <= 0 || form.Amount > 100000000m || decimal.Round(form.Amount, 2) != form.Amount)
+            throw new BusinessException("Số tiền đóng góp phải lớn hơn 0 và tối đa 2 chữ số thập phân.");
+        if (form.TransactionType is not ("THU" or "HOAN"))
+            throw new BusinessException("Loại giao dịch đóng góp không hợp lệ.");
+        if (form.Method is not ("TIEN_MAT" or "CHUYEN_KHOAN_NGOAI"))
+            throw new BusinessException("Ghi nhận thủ công chỉ áp dụng cho Tiền mặt hoặc Chuyển khoản ngoài.");
+        if (form.ReferenceCode?.Length > 100 || form.Note?.Length > 500)
+            throw new BusinessException("Mã tham chiếu hoặc ghi chú vượt quá độ dài cho phép.");
+
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+        var now = await ServerNowAsync();
+
+        if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == actorId && u.TrangThai))
+            throw new FacilityAccessException();
+
+        if (room.TrangThai == "DA_HUY")
+            throw new BusinessException("Phòng đã hủy, không thể ghi nhận đóng góp mới.");
+
+        var targetMember = await db.ThanhVienPhongs.SingleOrDefaultAsync(m =>
+            m.Id == form.MemberId && m.PhongGhepId == form.RoomId)
+            ?? throw new BusinessException("Không tìm thấy thành viên trong phòng.");
+
+        var isHost = room.NguoiTaoId == actorId;
+        if (!isHost)
+        {
+            if (targetMember.NguoiDungId != actorId || targetMember.TrangThaiThamGia != "DA_THAM_GIA")
+                throw new FacilityAccessException();
+            if (form.TransactionType != "THU")
+                throw new BusinessException("Thành viên chỉ được khai báo khoản đóng góp (THU); chủ phòng mới ghi nhận khoản hoàn.");
+        }
+
+        // Always start as DANG_XU_LY so a manual record is never treated as confirmed money until reconciled.
+        var record = new DongGopPhong
+        {
+            ThanhVienPhongId = targetMember.Id,
+            NguoiGhiNhanId = actorId,
+            SoTien = form.Amount,
+            LoaiGiaoDich = form.TransactionType,
+            PhuongThuc = form.Method,
+            TrangThai = "DANG_XU_LY",
+            MaThamChieu = string.IsNullOrWhiteSpace(form.ReferenceCode) ? null : form.ReferenceCode.Trim(),
+            NgayGiaoDich = now,
+            GhiChu = string.IsNullOrWhiteSpace(form.Note) ? null : form.Note.Trim()
+        };
+        db.DongGopPhongs.Add(record);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return record.Id;
+    }
+
+    public async Task ReconcileContributionAsync(long hostId, ReconcileContributionForm form)
+    {
+        if (form.Decision is not ("THANH_CONG" or "DA_HUY"))
+            throw new BusinessException("Quyết định đối chiếu không hợp lệ.");
+
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+        var now = await ServerNowAsync();
+
+        if (room.NguoiTaoId != hostId)
+            throw new FacilityAccessException();
+
+        var record = await db.DongGopPhongs
+            .Include(g => g.ThanhVienPhong)
+            .SingleOrDefaultAsync(g => g.Id == form.ContributionId && g.ThanhVienPhong.PhongGhepId == form.RoomId)
+            ?? throw new BusinessException("Không tìm thấy bản ghi đóng góp cần đối chiếu.");
+
+        if (record.PhuongThuc == "VI")
+            throw new BusinessException("Giao dịch qua Ví đã được ghi sổ tự động, không đối chiếu thủ công.");
+        if (record.TrangThai != "DANG_XU_LY")
+            throw new BusinessException("Bản ghi đóng góp này đã được đối chiếu trước đó.");
+
+        record.TrangThai = form.Decision;
+        record.NguoiDoiChieuId = hostId;
+        record.NgayDoiChieu = now;
+        if (!string.IsNullOrWhiteSpace(form.Note))
+        {
+            var note = form.Note.Trim();
+            record.GhiChu = string.IsNullOrWhiteSpace(record.GhiChu) ? $"[Đối chiếu] {note}" : $"{record.GhiChu}\n[Đối chiếu] {note}";
+        }
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task<long> PayContributionByWalletAsync(long memberUserId, WalletContributionForm form)
+    {
+        if (form.Amount < 1000m || form.Amount > 100000000m || decimal.Round(form.Amount, 2) != form.Amount)
+            throw new BusinessException("Số tiền đóng góp qua Ví phải từ 1.000 đến 100.000.000 đ.");
+        if (string.IsNullOrWhiteSpace(form.Key) || form.Key.Length > 80)
+            throw new BusinessException("Khóa chống lặp giao dịch không hợp lệ.");
+
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+        var now = await ServerNowAsync();
+
+        if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == memberUserId && u.TrangThai))
+            throw new FacilityAccessException();
+
+        if (room.TrangThai == "DA_HUY")
+            throw new BusinessException("Phòng đã hủy, không thể đóng góp qua Ví.");
+        if (room.NguoiTaoId == memberUserId)
+            throw new BusinessException("Chủ phòng không tự chuyển tiền đóng góp vào ví của chính mình.");
+
+        var member = await db.ThanhVienPhongs.SingleOrDefaultAsync(m =>
+            m.PhongGhepId == form.RoomId && m.NguoiDungId == memberUserId && m.TrangThaiThamGia == "DA_THAM_GIA")
+            ?? throw new BusinessException("Chỉ thành viên đang tham gia phòng mới có thể đóng góp qua Ví.");
+
+        var outKey = $"DGP:OUT:{form.Key}";
+        var inKey = $"DGP:IN:{form.Key}";
+        var priorLedger = await db.GiaoDichVis.AsNoTracking().SingleOrDefaultAsync(t => t.KhoaChongLap == outKey);
+        if (priorLedger is not null)
+        {
+            var priorContribution = await db.DongGopPhongs.AsNoTracking().SingleOrDefaultAsync(g => g.GiaoDichViId == priorLedger.Id);
+            if (priorContribution is null || priorContribution.ThanhVienPhongId != member.Id || priorContribution.SoTien != form.Amount)
+                throw new BusinessException("Khóa giao dịch đã được sử dụng cho yêu cầu khác.");
+            await tx.CommitAsync();
+            return priorContribution.Id;
+        }
+
+        // Lock both wallets in ascending userId order to avoid deadlocks.
+        var firstUid = Math.Min(memberUserId, room.NguoiTaoId);
+        var secondUid = Math.Max(memberUserId, room.NguoiTaoId);
+        var firstWallet = await walletService.LockOrCreateWalletAsync(firstUid, now);
+        var secondWallet = await walletService.LockOrCreateWalletAsync(secondUid, now);
+
+        var memberWallet = memberUserId == firstUid ? firstWallet : secondWallet;
+        var hostWallet = room.NguoiTaoId == firstUid ? firstWallet : secondWallet;
+
+        if (memberWallet.TrangThai != "HOAT_DONG")
+            throw new BusinessException("Ví của bạn hiện đang bị khóa.");
+        if (hostWallet.TrangThai != "HOAT_DONG")
+            throw new BusinessException("Ví của chủ phòng hiện đang bị khóa, chưa thể nhận tiền qua Ví.");
+        if (memberWallet.SoDuKhaDung < form.Amount)
+            throw new InsufficientWalletBalanceException(memberWallet.SoDuKhaDung, form.Amount);
+
+        var outEntry = WalletService.CreateLedgerEntry(
+            memberWallet,
+            "CHI_TRA",
+            form.Amount,
+            outKey,
+            $"Đóng góp chi phí phòng {room.MaPhong}",
+            now);
+        var inEntry = WalletService.CreateLedgerEntry(
+            hostWallet,
+            "NAP",
+            form.Amount,
+            inKey,
+            $"Nhận đóng góp phòng {room.MaPhong} từ thành viên #{memberUserId}",
+            now);
+
+        db.GiaoDichVis.AddRange(outEntry, inEntry);
+        await db.SaveChangesAsync();
+
+        var contribution = new DongGopPhong
+        {
+            ThanhVienPhongId = member.Id,
+            NguoiGhiNhanId = memberUserId,
+            NguoiDoiChieuId = memberUserId,
+            NgayDoiChieu = now,
+            SoTien = form.Amount,
+            LoaiGiaoDich = "THU",
+            PhuongThuc = "VI",
+            TrangThai = "THANH_CONG",
+            MaThamChieu = form.Key,
+            NgayGiaoDich = now,
+            GhiChu = string.IsNullOrWhiteSpace(form.Note) ? "Thu thật qua Ví điện tử" : form.Note.Trim(),
+            GiaoDichViId = outEntry.Id,
+            GiaoDichViNhanId = inEntry.Id
+        };
+        db.DongGopPhongs.Add(contribution);
+        await db.SaveChangesAsync();
+
+        await tx.CommitAsync();
+        return contribution.Id;
+    }
+
+    public async Task<long> RefundWalletContributionAsync(long hostId, RefundWalletContributionForm form)
+    {
+        if (form.Amount < 1000m || form.Amount > 100000000m || decimal.Round(form.Amount, 2) != form.Amount)
+            throw new BusinessException("Số tiền hoàn qua Ví phải từ 1.000 đến 100.000.000 đ.");
+        if (string.IsNullOrWhiteSpace(form.Key) || form.Key.Length > 80)
+            throw new BusinessException("Khóa chống lặp hoàn tiền không hợp lệ.");
+
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+        var now = await ServerNowAsync();
+
+        if (room.NguoiTaoId != hostId)
+            throw new FacilityAccessException();
+
+        var member = await db.ThanhVienPhongs.SingleOrDefaultAsync(m =>
+            m.Id == form.MemberId && m.PhongGhepId == form.RoomId && m.VaiTroPhong != "CHU_PHONG")
+            ?? throw new BusinessException("Không tìm thấy thành viên cần hoàn tiền.");
+
+        var outKey = $"DGPR:OUT:{form.Key}";
+        var inKey = $"DGPR:IN:{form.Key}";
+        var priorLedger = await db.GiaoDichVis.AsNoTracking().SingleOrDefaultAsync(t => t.KhoaChongLap == outKey);
+        if (priorLedger is not null)
+        {
+            var priorRefund = await db.DongGopPhongs.AsNoTracking().SingleOrDefaultAsync(g => g.GiaoDichViId == priorLedger.Id);
+            if (priorRefund is null || priorRefund.ThanhVienPhongId != member.Id || priorRefund.SoTien != form.Amount)
+                throw new BusinessException("Khóa hoàn tiền đã được dùng cho yêu cầu khác.");
+            await tx.CommitAsync();
+            return priorRefund.Id;
+        }
+
+        var netWallet = await db.DongGopPhongs
+            .Where(g => g.ThanhVienPhongId == member.Id
+                && g.PhuongThuc == "VI"
+                && g.TrangThai == "THANH_CONG"
+                && g.GiaoDichViId != null)
+            .SumAsync(g => (decimal?)(g.LoaiGiaoDich == "THU" ? g.SoTien : -g.SoTien)) ?? 0m;
+
+        if (netWallet <= 0m || form.Amount > netWallet)
+            throw new BusinessException($"Số tiền hoàn vượt quá số tiền Ví thực thu còn lại của thành viên ({Math.Max(0m, netWallet):N0} đ).");
+
+        var firstUid = Math.Min(hostId, member.NguoiDungId);
+        var secondUid = Math.Max(hostId, member.NguoiDungId);
+        var firstWallet = await walletService.LockOrCreateWalletAsync(firstUid, now);
+        var secondWallet = await walletService.LockOrCreateWalletAsync(secondUid, now);
+
+        var hostWallet = hostId == firstUid ? firstWallet : secondWallet;
+        var memberWallet = member.NguoiDungId == firstUid ? firstWallet : secondWallet;
+
+        if (hostWallet.TrangThai != "HOAT_DONG" || memberWallet.TrangThai != "HOAT_DONG")
+            throw new BusinessException("Ví chủ phòng hoặc thành viên đang bị khóa.");
+        if (hostWallet.SoDuKhaDung < form.Amount)
+            throw new InsufficientWalletBalanceException(hostWallet.SoDuKhaDung, form.Amount);
+
+        var hostOut = WalletService.CreateLedgerEntry(
+            hostWallet,
+            "CHI_TRA",
+            form.Amount,
+            outKey,
+            $"Hoàn đóng góp phòng {room.MaPhong} cho thành viên #{member.NguoiDungId}",
+            now);
+        var memberIn = WalletService.CreateLedgerEntry(
+            memberWallet,
+            "HOAN",
+            form.Amount,
+            inKey,
+            $"Nhận hoàn đóng góp phòng {room.MaPhong}",
+            now);
+
+        db.GiaoDichVis.AddRange(hostOut, memberIn);
+        await db.SaveChangesAsync();
+
+        var refundRecord = new DongGopPhong
+        {
+            ThanhVienPhongId = member.Id,
+            NguoiGhiNhanId = hostId,
+            NguoiDoiChieuId = hostId,
+            NgayDoiChieu = now,
+            SoTien = form.Amount,
+            LoaiGiaoDich = "HOAN",
+            PhuongThuc = "VI",
+            TrangThai = "THANH_CONG",
+            MaThamChieu = form.Key,
+            NgayGiaoDich = now,
+            GhiChu = string.IsNullOrWhiteSpace(form.Note) ? "Hoàn đóng góp qua Ví" : form.Note.Trim(),
+            GiaoDichViId = hostOut.Id,
+            GiaoDichViNhanId = memberIn.Id
+        };
+        db.DongGopPhongs.Add(refundRecord);
+        await db.SaveChangesAsync();
+
+        await tx.CommitAsync();
+        return refundRecord.Id;
     }
 }

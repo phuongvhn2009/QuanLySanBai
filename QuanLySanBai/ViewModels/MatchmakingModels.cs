@@ -132,6 +132,50 @@ public class RoomDetailVM
     public bool CanHostManage { get; set; }
     public bool CanStartMatch { get; set; }
     public bool CanCancelRoom { get; set; }
+    public List<DongGopPhong> Contributions { get; set; } = [];
+    public decimal TotalWalletNetCollected { get; set; }
+    public decimal TotalExternalReconciled { get; set; }
+    public decimal TotalPendingRecords { get; set; }
+    public decimal? ViewerWalletBalance { get; set; }
+    public bool CanPayByWallet { get; set; }
+    public bool CanRecordManualContribution { get; set; }
+    public List<RoomMemberRow> RefundableWalletMembers { get; set; } = [];
+}
+
+public class ManualContributionForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Range(1, long.MaxValue)] public long MemberId { get; set; }
+    [Range(1, 100000000)] public decimal Amount { get; set; }
+    [Required, StringLength(20)] public string TransactionType { get; set; } = "THU";
+    [Required, StringLength(30)] public string Method { get; set; } = "TIEN_MAT";
+    [StringLength(100)] public string? ReferenceCode { get; set; }
+    [StringLength(500)] public string? Note { get; set; }
+}
+
+public class ReconcileContributionForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Range(1, long.MaxValue)] public long ContributionId { get; set; }
+    [Required, StringLength(30)] public string Decision { get; set; } = "THANH_CONG";
+    [StringLength(500)] public string? Note { get; set; }
+}
+
+public class WalletContributionForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Range(1000, 100000000)] public decimal Amount { get; set; }
+    [Required, StringLength(80)] public string Key { get; set; } = Guid.NewGuid().ToString("N");
+    [StringLength(500)] public string? Note { get; set; }
+}
+
+public class RefundWalletContributionForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Range(1, long.MaxValue)] public long MemberId { get; set; }
+    [Range(1000, 100000000)] public decimal Amount { get; set; }
+    [Required, StringLength(80)] public string Key { get; set; } = Guid.NewGuid().ToString("N");
+    [StringLength(500)] public string? Note { get; set; }
 }
 
 public class AssignTeamForm

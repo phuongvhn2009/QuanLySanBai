@@ -205,4 +205,98 @@ public class MatchmakingController(MatchmakingService service) : Controller
         }
         return RedirectToAction(nameof(Details), new { id = roomId });
     }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RecordContribution(ManualContributionForm form)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Thông tin ghi nhận đóng góp không hợp lệ.";
+            return RedirectToAction(nameof(Details), new { id = form.RoomId });
+        }
+
+        try
+        {
+            await service.RecordManualContributionAsync(Actor, form);
+            TempData["SuccessMessage"] = "Đã ghi nhận bản ghi đóng góp (chờ chủ phòng đối chiếu, chưa tính là tiền đã thu).";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = form.RoomId });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReconcileContribution(ReconcileContributionForm form)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Thông tin đối chiếu không hợp lệ.";
+            return RedirectToAction(nameof(Details), new { id = form.RoomId });
+        }
+
+        try
+        {
+            await service.ReconcileContributionAsync(Actor, form);
+            TempData["SuccessMessage"] = form.Decision == "THANH_CONG"
+                ? "Đã xác nhận đối chiếu bản ghi đóng góp ngoài hệ thống."
+                : "Đã hủy bản ghi đóng góp không khớp.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = form.RoomId });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> PayByWallet(WalletContributionForm form)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Số tiền đóng góp qua Ví không hợp lệ (tối thiểu 1.000 đ).";
+            return RedirectToAction(nameof(Details), new { id = form.RoomId });
+        }
+
+        try
+        {
+            await service.PayContributionByWalletAsync(Actor, form);
+            TempData["SuccessMessage"] = "Đã đóng góp chi phí phòng qua Ví và ghi sổ cái thành công.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = form.RoomId });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RefundWalletContribution(RefundWalletContributionForm form)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Thông tin hoàn tiền đóng góp qua Ví không hợp lệ.";
+            return RedirectToAction(nameof(Details), new { id = form.RoomId });
+        }
+
+        try
+        {
+            await service.RefundWalletContributionAsync(Actor, form);
+            TempData["SuccessMessage"] = "Đã hoàn tiền đóng góp qua Ví cho thành viên.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = form.RoomId });
+    }
 }
