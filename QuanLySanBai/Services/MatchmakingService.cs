@@ -468,19 +468,357 @@ public class MatchmakingService(QuanLySanBaiContext db, TimeProvider clock)
         if (viewerId is > 0)
             viewerElo = profilesByUser.TryGetValue(viewerId.Value, out var vp) ? vp.DiemElo : 1000;
 
+        var viewerIsHost = viewerId is > 0 && room.NguoiTaoId == viewerId.Value;
+        var slotStart = VietnamTime.Start(room.ChiTietDatSan.NgaySuDung, room.ChiTietDatSan.GioBatDau);
+        var slotEnd = VietnamTime.End(room.ChiTietDatSan.NgaySuDung, room.ChiTietDatSan.GioKetThuc);
+        var team1Count = activeMembers.Count(m => m.Member.SoDoi == 1);
+        var team2Count = activeMembers.Count(m => m.Member.SoDoi == 2);
+
+        bool canJoin = false;
+        string? joinDisabledReason = null;
+        if (viewerId is > 0 && !viewerIsHost && viewerMember?.TrangThaiThamGia != "DA_THAM_GIA")
+        {
+            if (blocked) joinDisabledReason = blockReason;
+            else if (viewerMember?.TrangThaiThamGia == "BI_TU_CHOI") joinDisabledReason = "Bạn đã bị chủ phòng từ chối hoặc mời khỏi phòng này.";
+            else if (room.TrangThai != "DANG_TUYEN") joinDisabledReason = $"Phòng hiện ở trạng thái {RoomStatusLabel(room.TrangThai)}.";
+            else if (activeMembers.Count >= room.SoLuongToiDa) joinDisabledReason = "Phòng đã đủ người.";
+            else if (slotEnd <= now) joinDisabledReason = "Buổi đặt sân đã kết thúc.";
+            else if (viewerElo < room.DiemEloToiThieu || viewerElo > room.DiemEloToiDa)
+                joinDisabledReason = $"Elo của bạn ({viewerElo}) nằm ngoài khoảng yêu cầu ({room.DiemEloToiThieu}–{room.DiemEloToiDa}).";
+            else canJoin = true;
+        }
+
+        var canLeave = viewerId is > 0
+            && !viewerIsHost
+            && viewerMember?.TrangThaiThamGia == "DA_THAM_GIA"
+            && room.TrangThai is ("DANG_TUYEN" or "DU_NGUOI")
+            && slotStart > now;
+
+        var canHostManage = viewerIsHost && room.TrangThai is ("DANG_TUYEN" or "DU_NGUOI");
+        var canStartMatch = canHostManage
+            && team1Count >= 1
+            && team2Count >= 1
+            && room.ChiTietDatSan.TrangThaiSlot is ("DA_XAC_NHAN" or "DA_CHECK_IN");
+        var canCancelRoom = viewerIsHost && room.TrangThai is ("DANG_TUYEN" or "DU_NGUOI");
+
         return new RoomDetailVM
         {
             Room = room,
             ServerNow = now,
             ViewerId = viewerId,
-            ViewerIsHost = viewerId is > 0 && room.NguoiTaoId == viewerId.Value,
+            ViewerIsHost = viewerIsHost,
             ViewerIsAdmin = viewerIsAdmin,
             ViewerMember = viewerMember,
             ViewerElo = viewerElo,
             IsMatchmakingBlocked = blocked,
             BlockReason = blockReason,
             ActiveMembers = activeMembers,
-            PastMembers = pastMembers
+            PastMembers = pastMembers,
+            CanJoin = canJoin,
+            JoinDisabledReason = joinDisabledReason,
+            CanLeave = canLeave,
+            CanHostManage = canHostManage,
+            CanStartMatch = canStartMatch,
+            CanCancelRoom = canCancelRoom
         };
+    }
+
+    private async Task<PhongGhepTran> LockRoomInTxAsync(long roomId)
+    {
+        var lockName = $"QLSB:PHONG:{roomId}";
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource={lockName},@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=10000; IF @r<0 THROW 51311,N'Phòng đang có người thao tác, hãy thử lại.',1;");
+
+        return await db.PhongGhepTrans
+            .FromSqlInterpolated($"SELECT * FROM dbo.Phong_Ghep_Tran WITH (UPDLOCK, HOLDLOCK) WHERE id = {roomId}")
+            .SingleOrDefaultAsync()
+            ?? throw new BusinessException("Không tìm thấy phòng ghép trận.");
+    }
+
+    public async Task JoinRoomAsync(long userId, long roomId)
+    {
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(roomId);
+        var now = await ServerNowAsync();
+
+        await EnsureCanMatchmakeAsync(userId, now);
+
+        var slot = await db.ChiTietDatSans.AsNoTracking().SingleAsync(c => c.Id == room.ChiTietDatSanId);
+        if (slot.TrangThaiSlot is not ("DA_XAC_NHAN" or "DA_CHECK_IN"))
+            throw new BusinessException("Buổi đặt sân của phòng không còn hợp lệ.");
+        if (VietnamTime.End(slot.NgaySuDung, slot.GioKetThuc) <= now)
+            throw new BusinessException("Buổi đặt sân đã kết thúc.");
+
+        if (room.TrangThai != "DANG_TUYEN")
+            throw new BusinessException(room.TrangThai == "DU_NGUOI" ? "Phòng đã đủ người." : "Phòng hiện không mở tuyển thành viên.");
+
+        var existing = await db.ThanhVienPhongs.SingleOrDefaultAsync(m => m.PhongGhepId == roomId && m.NguoiDungId == userId);
+        if (existing is not null)
+        {
+            if (existing.TrangThaiThamGia is "DA_THAM_GIA" or "CHO_DUYET")
+                throw new BusinessException("Bạn đã tham gia phòng này rồi.");
+            if (existing.TrangThaiThamGia == "BI_TU_CHOI")
+                throw new BusinessException("Bạn đã bị từ chối hoặc mời khỏi phòng này.");
+        }
+
+        var profile = await GetOrCreateProfileInternalAsync(userId, room.MonTheThaoId, now);
+        if (profile.DiemElo < room.DiemEloToiThieu || profile.DiemElo > room.DiemEloToiDa)
+            throw new BusinessException($"Điểm Elo của bạn ({profile.DiemElo}) không nằm trong khoảng yêu cầu ({room.DiemEloToiThieu}–{room.DiemEloToiDa}).");
+
+        var activeCount = await db.ThanhVienPhongs.CountAsync(m => m.PhongGhepId == roomId && m.TrangThaiThamGia == "DA_THAM_GIA");
+        if (activeCount >= room.SoLuongToiDa)
+        {
+            room.TrangThai = "DU_NGUOI";
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            throw new BusinessException("Phòng vừa đủ người, không thể tham gia thêm.");
+        }
+
+        if (existing is null)
+        {
+            db.ThanhVienPhongs.Add(new ThanhVienPhong
+            {
+                PhongGhepId = roomId,
+                NguoiDungId = userId,
+                VaiTroPhong = "THANH_VIEN",
+                TrangThaiThamGia = "DA_THAM_GIA",
+                SoDoi = null,
+                NgayThamGia = now,
+                NgayCapNhat = now
+            });
+        }
+        else
+        {
+            existing.TrangThaiThamGia = "DA_THAM_GIA";
+            existing.SoDoi = null;
+            existing.NgayCapNhat = now;
+        }
+
+        if (activeCount + 1 >= room.SoLuongToiDa)
+            room.TrangThai = "DU_NGUOI";
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task LeaveRoomAsync(long userId, long roomId)
+    {
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(roomId);
+        var now = await ServerNowAsync();
+
+        if (room.NguoiTaoId == userId)
+            throw new BusinessException("Chủ phòng không thể tự rời phòng. Vui lòng dùng chức năng Hủy phòng khi chưa bắt đầu.");
+
+        if (room.TrangThai is not ("DANG_TUYEN" or "DU_NGUOI"))
+            throw new BusinessException("Chỉ được rời phòng khi trận chưa bắt đầu.");
+
+        var slot = await db.ChiTietDatSans.AsNoTracking().SingleAsync(c => c.Id == room.ChiTietDatSanId);
+        if (VietnamTime.Start(slot.NgaySuDung, slot.GioBatDau) <= now)
+            throw new BusinessException("Đã đến giờ bắt đầu buổi chơi, không thể tự rời phòng.");
+
+        var member = await db.ThanhVienPhongs.SingleOrDefaultAsync(m => m.PhongGhepId == roomId && m.NguoiDungId == userId);
+        if (member is null || member.TrangThaiThamGia != "DA_THAM_GIA")
+            throw new BusinessException("Bạn hiện không phải thành viên đang tham gia phòng này.");
+
+        member.TrangThaiThamGia = "DA_ROI";
+        member.SoDoi = null;
+        member.NgayCapNhat = now;
+
+        if (room.TrangThai == "DU_NGUOI")
+            room.TrangThai = "DANG_TUYEN";
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task CancelRoomAsync(long hostId, CancelRoomForm form)
+    {
+        var reason = form.Reason?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)
+            throw new BusinessException("Vui lòng nhập lý do hủy phòng hợp lệ (tối đa 500 ký tự).");
+
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+
+        if (room.NguoiTaoId != hostId)
+            throw new FacilityAccessException();
+
+        if (room.TrangThai is not ("DANG_TUYEN" or "DU_NGUOI"))
+            throw new BusinessException("Chỉ được hủy phòng khi trận chưa bắt đầu.");
+
+        room.TrangThai = "DA_HUY";
+        room.GhiChu = string.IsNullOrWhiteSpace(room.GhiChu)
+            ? $"[Hủy phòng] {reason}"
+            : $"{room.GhiChu}\n[Hủy phòng] {reason}";
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task AssignTeamAsync(long hostId, AssignTeamForm form)
+    {
+        if (form.TeamNo is not (null or 1 or 2))
+            throw new BusinessException("Số đội chỉ có thể là Đội 1, Đội 2 hoặc Chưa chia.");
+
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+        var now = await ServerNowAsync();
+
+        if (room.NguoiTaoId != hostId)
+            throw new FacilityAccessException();
+
+        if (room.TrangThai is not ("DANG_TUYEN" or "DU_NGUOI"))
+            throw new BusinessException("Chỉ được chia đội khi trận chưa bắt đầu.");
+
+        var member = await db.ThanhVienPhongs.SingleOrDefaultAsync(m =>
+            m.Id == form.MemberId && m.PhongGhepId == form.RoomId && m.TrangThaiThamGia == "DA_THAM_GIA")
+            ?? throw new BusinessException("Không tìm thấy thành viên đang tham gia trong phòng.");
+
+        member.SoDoi = form.TeamNo;
+        member.NgayCapNhat = now;
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task AutoBalanceTeamsAsync(long hostId, long roomId)
+    {
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(roomId);
+        var now = await ServerNowAsync();
+
+        if (room.NguoiTaoId != hostId)
+            throw new FacilityAccessException();
+
+        if (room.TrangThai is not ("DANG_TUYEN" or "DU_NGUOI"))
+            throw new BusinessException("Chỉ được chia đội khi trận chưa bắt đầu.");
+
+        var members = await db.ThanhVienPhongs
+            .Where(m => m.PhongGhepId == roomId && m.TrangThaiThamGia == "DA_THAM_GIA")
+            .ToListAsync();
+
+        if (members.Count < 2)
+            throw new BusinessException("Cần ít nhất 2 thành viên để chia đội.");
+
+        var userIds = members.Select(m => m.NguoiDungId).ToList();
+        var elos = await db.HoSoTrinhDos.AsNoTracking()
+            .Where(p => p.MonTheThaoId == room.MonTheThaoId && userIds.Contains(p.NguoiDungId))
+            .ToDictionaryAsync(p => p.NguoiDungId, p => p.DiemElo);
+
+        // Greedy balance by descending Elo while keeping team sizes balanced.
+        var ordered = members
+            .OrderByDescending(m => elos.GetValueOrDefault(m.NguoiDungId, 1000))
+            .ThenBy(m => m.Id)
+            .ToList();
+
+        int sum1 = 0, sum2 = 0, cnt1 = 0, cnt2 = 0;
+        var half = (ordered.Count + 1) / 2;
+        foreach (var m in ordered)
+        {
+            var elo = elos.GetValueOrDefault(m.NguoiDungId, 1000);
+            bool pickTeam1 = cnt1 < half && (cnt2 >= half || sum1 <= sum2);
+            if (pickTeam1)
+            {
+                m.SoDoi = 1;
+                sum1 += elo;
+                cnt1++;
+            }
+            else
+            {
+                m.SoDoi = 2;
+                sum2 += elo;
+                cnt2++;
+            }
+            m.NgayCapNhat = now;
+        }
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task RemoveMemberAsync(long hostId, RemoveMemberForm form)
+    {
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(form.RoomId);
+        var now = await ServerNowAsync();
+
+        if (room.NguoiTaoId != hostId)
+            throw new FacilityAccessException();
+
+        if (room.TrangThai is not ("DANG_TUYEN" or "DU_NGUOI"))
+            throw new BusinessException("Chỉ được mời thành viên ra khỏi phòng khi trận chưa bắt đầu.");
+
+        var member = await db.ThanhVienPhongs.SingleOrDefaultAsync(m =>
+            m.Id == form.MemberId && m.PhongGhepId == form.RoomId && m.TrangThaiThamGia == "DA_THAM_GIA")
+            ?? throw new BusinessException("Không tìm thấy thành viên đang tham gia.");
+
+        if (member.VaiTroPhong == "CHU_PHONG" || member.NguoiDungId == hostId)
+            throw new BusinessException("Không thể tự mời chủ phòng ra khỏi phòng.");
+
+        member.TrangThaiThamGia = "BI_TU_CHOI";
+        member.SoDoi = null;
+        member.NgayCapNhat = now;
+
+        if (room.TrangThai == "DU_NGUOI")
+            room.TrangThai = "DANG_TUYEN";
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task StartMatchAsync(long hostId, long roomId)
+    {
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var room = await LockRoomInTxAsync(roomId);
+
+        if (room.NguoiTaoId != hostId)
+            throw new FacilityAccessException();
+
+        if (room.TrangThai is not ("DANG_TUYEN" or "DU_NGUOI"))
+            throw new BusinessException("Phòng không ở trạng thái có thể bắt đầu trận.");
+
+        var slot = await db.ChiTietDatSans.AsNoTracking().SingleAsync(c => c.Id == room.ChiTietDatSanId);
+        if (slot.TrangThaiSlot is not ("DA_XAC_NHAN" or "DA_CHECK_IN"))
+            throw new BusinessException("Buổi đặt sân chưa được xác nhận hoặc đã bị hủy.");
+
+        var members = await db.ThanhVienPhongs.AsNoTracking()
+            .Where(m => m.PhongGhepId == roomId && m.TrangThaiThamGia == "DA_THAM_GIA")
+            .ToListAsync();
+
+        if (!members.Any(m => m.SoDoi == 1) || !members.Any(m => m.SoDoi == 2))
+            throw new BusinessException("Cần chia ít nhất 1 thành viên vào Đội 1 và 1 thành viên vào Đội 2 trước khi bắt đầu trận.");
+
+        room.TrangThai = "DANG_DAU";
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
 }

@@ -11,6 +11,7 @@ public partial class QuanLySanBaiContext
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<DonDatSan>().Property(d => d.RowVersion).IsRowVersion().HasColumnName("row_version");
+        modelBuilder.Entity<PhongGhepTran>().Property(p => p.RowVersion).IsRowVersion().HasColumnName("row_version");
 
         modelBuilder.Entity<ThanhToanDon>(entity =>
         {

@@ -126,4 +126,29 @@ public class RoomDetailVM
     public string? BlockReason { get; set; }
     public List<RoomMemberRow> ActiveMembers { get; set; } = [];
     public List<ThanhVienPhong> PastMembers { get; set; } = [];
+    public bool CanJoin { get; set; }
+    public string? JoinDisabledReason { get; set; }
+    public bool CanLeave { get; set; }
+    public bool CanHostManage { get; set; }
+    public bool CanStartMatch { get; set; }
+    public bool CanCancelRoom { get; set; }
+}
+
+public class AssignTeamForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Range(1, long.MaxValue)] public long MemberId { get; set; }
+    public int? TeamNo { get; set; }
+}
+
+public class RemoveMemberForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Range(1, long.MaxValue)] public long MemberId { get; set; }
+}
+
+public class CancelRoomForm
+{
+    [Range(1, long.MaxValue)] public long RoomId { get; set; }
+    [Required, StringLength(500)] public string Reason { get; set; } = "";
 }
