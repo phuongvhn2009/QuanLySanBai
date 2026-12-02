@@ -147,9 +147,11 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
         var activeSlot = order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"));
 
         ViewBag.Paid = paid;
-        ViewBag.CanCancel = !order.ThanhToanDons.Any(p => p.TrangThai == "THANH_CONG" || p.TrangThai == "DANG_XU_LY");
+        var canCancelByTime = activeSlot is not null && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > now;
+        ViewBag.CanCancel = !order.ThanhToanDons.Any(p => p.TrangThai == "THANH_CONG" || p.TrangThai == "DANG_XU_LY") && canCancelByTime;
         ViewBag.ServerNow = now;
-        ViewBag.CanPay = order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG") && paid < (order.TongTienPhaiTra ?? 0m) && (order.TrangThai != "CHO_THANH_TOAN" || order.ThoiGianHetHanGiuCho > now);
+        var isHoldExpired = order.TrangThai == "CHO_THANH_TOAN" && (!order.ThoiGianHetHanGiuCho.HasValue || order.ThoiGianHetHanGiuCho.Value <= now);
+        ViewBag.CanPay = order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG") && paid < (order.TongTienPhaiTra ?? 0m) && !isHoldExpired;
         if (order.TrangThai == "DA_XAC_NHAN" && !string.IsNullOrWhiteSpace(order.MaQrCheckin))
         {
             ViewBag.CheckInQrUri = QrCodeHelper.ToSvgDataUri(order.MaQrCheckin);
@@ -158,7 +160,7 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
         if (order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN") && activeSlot is not null && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > now)
         {
             ViewBag.CancelPreview = await refunds.PreviewCancel(userId, id);
-            ViewBag.CanReschedule = activeSlot.ChinhSachHuyDoi.ChoPhepDoiLich;
+            ViewBag.CanReschedule = activeSlot.ChinhSachHuyDoi.ChoPhepDoiLich && !isHoldExpired;
         }
         else
         {

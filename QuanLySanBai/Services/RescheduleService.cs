@@ -36,10 +36,12 @@ public class RescheduleService(
         var selectedDate = targetDate ?? currentSlot.NgaySuDung;
         if (selectedDate < today) selectedDate = today;
 
-        var paid = OrderFinance.ComputeNetPaid(order.ThanhToanDons);
+        var paid = OrderFinance.ComputeRefundablePaid(order.ThanhToanDons);
         var hoursBeforeStart = Math.Max(0m, decimal.Round((decimal)(VietnamTime.Start(currentSlot.NgaySuDung, currentSlot.GioBatDau) - now).TotalHours, 2));
 
+        var isHoldExpired = order.TrangThai == "CHO_THANH_TOAN" && (!order.ThoiGianHetHanGiuCho.HasValue || order.ThoiGianHetHanGiuCho.Value <= now);
         var allowChange = order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN")
+            && !isHoldExpired
             && currentSlot.ChinhSachHuyDoi.ChoPhepDoiLich
             && VietnamTime.Start(currentSlot.NgaySuDung, currentSlot.GioBatDau) > now;
 
@@ -48,6 +50,8 @@ public class RescheduleService(
             disallowReason = "Chính sách của đơn không cho phép đổi lịch.";
         else if (order.TrangThai is not ("CHO_THANH_TOAN" or "DA_XAC_NHAN"))
             disallowReason = "Chỉ có thể đổi lịch đơn đang chờ thanh toán hoặc đã xác nhận.";
+        else if (isHoldExpired)
+            disallowReason = "Đơn đã hết hạn giữ chỗ, không thể đổi lịch.";
         else if (VietnamTime.Start(currentSlot.NgaySuDung, currentSlot.GioBatDau) <= now)
             disallowReason = "Đã đến giờ sử dụng, không thể đổi lịch.";
 
@@ -191,6 +195,9 @@ public class RescheduleService(
         if (order.TrangThai is not ("CHO_THANH_TOAN" or "DA_XAC_NHAN"))
             throw new BusinessException("Chỉ có thể đổi lịch đơn đang chờ thanh toán hoặc đã xác nhận.");
 
+        if (order.TrangThai == "CHO_THANH_TOAN" && (!order.ThoiGianHetHanGiuCho.HasValue || order.ThoiGianHetHanGiuCho.Value <= now))
+            throw new BusinessException("Đơn đã hết hạn giữ chỗ, không thể đổi lịch.");
+
         var oldSlot = order.ChiTietDatSans.SingleOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
             ?? throw new BusinessException("Đơn không còn khung giờ hợp lệ để đổi.");
 
@@ -257,7 +264,7 @@ public class RescheduleService(
         var priceDiff = newPrice.GiaThue - oldSlot.GiaThue;
 
         var successPayments = order.ThanhToanDons.Where(p => p.TrangThai == "THANH_CONG").OrderBy(p => p.Id).ToList();
-        var paid = OrderFinance.ComputeNetPaid(order.ThanhToanDons);
+        var paid = OrderFinance.ComputeRefundablePaid(order.ThanhToanDons);
 
         oldCourtId = oldSlot.SanId;
         var oldSlotStatus = oldSlot.TrangThaiSlot;

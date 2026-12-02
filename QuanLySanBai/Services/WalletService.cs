@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -268,10 +269,17 @@ public class WalletService(
     {
         if (!await CanUserWithdrawAsync(userId))
             throw new BusinessException("Tính năng rút tiền hiện chỉ dành cho Chủ sân có cơ sở đã duyệt.");
-        if (form.Amount < 10000 || decimal.Round(form.Amount, 2) != form.Amount)
-            throw new BusinessException("Số tiền rút tối thiểu 10.000 đ và tối đa 2 chữ số thập phân.");
-        if (string.IsNullOrWhiteSpace(form.BankName) || string.IsNullOrWhiteSpace(form.AccountNumber) || string.IsNullOrWhiteSpace(form.AccountHolder))
-            throw new BusinessException("Vui lòng nhập đầy đủ thông tin tài khoản ngân hàng nhận tiền.");
+        if (form.Amount < 10000 || form.Amount > 100000000 || decimal.Round(form.Amount, 2) != form.Amount)
+            throw new BusinessException("Số tiền rút phải từ 10.000 đến 100.000.000 đ và tối đa 2 chữ số thập phân.");
+        var bankName = form.BankName?.Trim() ?? "";
+        var accountNumber = form.AccountNumber?.Trim() ?? "";
+        var accountHolder = form.AccountHolder?.Trim() ?? "";
+        if (bankName.Length is < 2 or > 100 || !Regex.IsMatch(bankName, @"^[\p{L}0-9\s\-\.&()]+$") || !Regex.IsMatch(bankName, @"\p{L}"))
+            throw new BusinessException("Tên hoặc mã ngân hàng không hợp lệ.");
+        if (!Regex.IsMatch(accountNumber, @"^[0-9]{6,20}$"))
+            throw new BusinessException("Số tài khoản ngân hàng phải gồm 6–20 chữ số.");
+        if (accountHolder.Length is < 2 or > 100 || !Regex.IsMatch(accountHolder, @"^[\p{L}0-9\s.'-]+$") || !Regex.IsMatch(accountHolder, @"\p{L}"))
+            throw new BusinessException("Tên chủ tài khoản không hợp lệ.");
 
         await GetOrCreateWallet(userId);
         if (db.ChangeTracker.HasChanges())
@@ -291,7 +299,7 @@ public class WalletService(
             "GIU_TIEN",
             form.Amount,
             $"HOLD:{Guid.NewGuid():N}",
-            $"Tạm giữ tiền cho yêu cầu rút về {form.BankName.Trim()} - {form.AccountNumber.Trim()}",
+            $"Tạm giữ tiền cho yêu cầu rút về {bankName} - {accountNumber}",
             now);
         db.GiaoDichVis.Add(holdEntry);
         await db.SaveChangesAsync();
@@ -300,9 +308,9 @@ public class WalletService(
         {
             ViId = lockedWallet.Id,
             SoTien = form.Amount,
-            TenNganHang = form.BankName.Trim(),
-            SoTaiKhoan = form.AccountNumber.Trim(),
-            TenChuTaiKhoan = form.AccountHolder.Trim(),
+            TenNganHang = bankName,
+            SoTaiKhoan = accountNumber,
+            TenChuTaiKhoan = accountHolder,
             TrangThai = "CHO_DUYET",
             NgayTao = now,
             GiaoDichGiuTienId = holdEntry.Id

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
 using QuanLySanBai.Models.Entities;
 
 namespace QuanLySanBai.ViewModels;
@@ -135,7 +136,9 @@ public class ThanhToanTienMatVM
     public long OrderId { get; set; }
     public string Version { get; set; } = "";
     [Required] public string Key { get; set; } = Guid.NewGuid().ToString("N");
+    [ModelBinder(BinderType = typeof(InvariantDecimalModelBinder))]
     [Range(0.01, 999999999999.99)] public decimal Amount { get; set; }
+    [ModelBinder(BinderType = typeof(InvariantDecimalModelBinder))]
     [Range(0.01, 999999999999.99)] public decimal CashReceived { get; set; }
     public string Purpose { get; set; } = "THANH_TOAN";
 }
@@ -146,6 +149,7 @@ public class KetQuaThanhToanVM
     public string MaThanhToan { get; set; } = "";
     public long OrderId { get; set; }
     public string MaDatSan { get; set; } = "";
+    public bool IsStaff { get; set; }
     public string TenCoSo { get; set; } = "";
     public string DiaChiCoSo { get; set; } = "";
     public string TenKhachHang { get; set; } = "";
@@ -196,12 +200,14 @@ public class WalletIndexVM
 
 public class DepositForm
 {
+    [ModelBinder(BinderType = typeof(InvariantDecimalModelBinder))]
     [Range(1000, 100000000)]
     public decimal Amount { get; set; }
 }
 
 public class WithdrawForm
 {
+    [ModelBinder(BinderType = typeof(InvariantDecimalModelBinder))]
     [Range(10000, 100000000)]
     public decimal Amount { get; set; }
     [Required, StringLength(100)]

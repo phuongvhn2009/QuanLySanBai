@@ -13,10 +13,11 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
     public async Task<IActionResult> Index([FromServices] BookingService bookingService,long facilityId,DateOnly? date,string? status,string? phone,int page=1)
     {
         if(!ModelState.IsValid) return BadRequest();await service.Require(Actor,facilityId,"XEM_LICH");
+        phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
         var q=db.DonDatSans.AsNoTracking().Where(d=>d.CoSoId==facilityId);
-        if(date.HasValue) q=q.Where(d=>d.ChiTietDatSans.Any(c=>c.NgaySuDung==date));
+        if(date.HasValue) q=q.Where(d=>d.ChiTietDatSans.Any(c=>c.TrangThaiSlot!="DA_DOI" && c.NgaySuDung==date));
         if(!string.IsNullOrEmpty(status))q=q.Where(d=>d.TrangThai==status);
-        if(!string.IsNullOrWhiteSpace(phone))q=q.Where(d=>d.SdtKhachHang.Contains(phone));
+        if(phone is not null)q=q.Where(d=>d.SdtKhachHang.Contains(phone));
         var pages=Math.Max(1,(int)Math.Ceiling(await q.CountAsync()/20d));page=Math.Clamp(page,1,pages);
         var access = new AccessService(db);
         ViewBag.CanCreate = await db.CoSos.AnyAsync(c => c.Id == facilityId && c.ChuSoHuuId == Actor) || await access.HasPermission(Actor, facilityId, "TAO_DON");
@@ -34,7 +35,9 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
         ViewBag.Refunds = refundsList;
 
         var activeSlot = model.Order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"));
-        if (model.Cancel && model.Paid > 0 && model.Order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN") && activeSlot is not null && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > VietnamTime.Now)
+        var now = VietnamTime.Now;
+        ViewBag.ServerNow = now;
+        if (model.Cancel && model.Paid > 0 && model.Order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN") && activeSlot is not null && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > now)
         {
             try { ViewBag.CancelPreview = await refunds.PreviewCancel(Actor, id); } catch { }
         }

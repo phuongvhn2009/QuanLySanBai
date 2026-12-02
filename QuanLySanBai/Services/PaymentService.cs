@@ -361,6 +361,7 @@ public class PaymentService(
             MaThanhToan = payment.MaThanhToan,
             OrderId = order.Id,
             MaDatSan = order.MaDatSan,
+            IsStaff = order.NguoiDungId != actorUserId,
             TenCoSo = order.CoSo.TenCoSo,
             DiaChiCoSo = order.CoSo.DiaChi,
             TenKhachHang = order.TenKhachHang,

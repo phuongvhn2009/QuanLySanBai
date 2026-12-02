@@ -28,7 +28,7 @@ public class WalletController(WalletService walletService) : Controller
     public async Task<IActionResult> RutTien(WithdrawForm form)
     {
         if (!ModelState.IsValid)
-            throw new BusinessException("Vui lòng kiểm tra số tiền rút (tối thiểu 10.000 đ) và thông tin ngân hàng.");
+            throw new BusinessException("Vui lòng kiểm tra số tiền rút (10.000 – 100.000.000 đ) và thông tin ngân hàng.");
 
         await walletService.RequestWithdrawal(Actor, form);
         TempData["SuccessMessage"] = "Đã tạo yêu cầu rút tiền và tạm giữ số dư chờ duyệt.";

@@ -46,6 +46,12 @@ public static class OrderFinance
             payments.Where(p => p.TrangThai == "THANH_CONG").Sum(p => p.SoTien) -
             payments.Where(p => p.TrangThai == "THANH_CONG").SelectMany(p => p.HoanTiens).Where(h => h.TrangThai == "THANH_CONG").Sum(h => h.SoTien));
 
+    /// <summary>Net paid minus all active refunds (including pending manual refunds) to match CancelWithRefund.</summary>
+    public static decimal ComputeRefundablePaid(IEnumerable<ThanhToanDon> payments) =>
+        Math.Max(0m,
+            payments.Where(p => p.TrangThai == "THANH_CONG").Sum(p => p.SoTien) -
+            payments.Where(p => p.TrangThai == "THANH_CONG").SelectMany(p => p.HoanTiens).Where(h => h.TrangThai is not ("DA_HUY" or "THAT_BAI")).Sum(h => h.SoTien));
+
     public static MucPhiHuyDoi? MatchFeeTier(ChinhSachHuyDoi policy, decimal hours) =>
         policy.MucPhiHuyDois.OrderBy(m => m.SoGioTuTruocTran)
             .FirstOrDefault(m => hours >= m.SoGioTuTruocTran && (m.SoGioDenTruocTran is null || hours < m.SoGioDenTruocTran))

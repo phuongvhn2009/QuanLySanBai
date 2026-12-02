@@ -35,7 +35,7 @@ public class RefundService(
         var now = await ServerNowAsync();
         var start = VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau);
         var hours = Math.Max(0m, decimal.Round((decimal)(start - now).TotalHours, 2));
-        var netPaid = OrderFinance.ComputeNetPaid(order.ThanhToanDons);
+        var netPaid = OrderFinance.ComputeRefundablePaid(order.ThanhToanDons);
 
         var (percent, penalty, refund) = CalculateCancelAmounts(activeSlot.ChinhSachHuyDoi, hours, netPaid);
 
@@ -232,6 +232,15 @@ public class RefundService(
         order.TienCocYeuCau = 0m;
         order.TongPhiPhat = penaltyAmount;
         order.NgayCapNhat = now;
+
+        var openQrs = await db.GiaoDichCongThanhToans
+            .Where(g => g.DonDatSanId == order.Id && g.TrangThai == "KHOI_TAO")
+            .ToListAsync();
+        foreach (var qr in openQrs)
+        {
+            qr.TrangThai = "DA_HUY";
+            qr.NgayCapNhat = now;
+        }
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
