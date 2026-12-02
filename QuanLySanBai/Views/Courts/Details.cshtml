@@ -208,10 +208,9 @@
 {
     var bal = walletBalance ?? 0m;
     <div class="modal fade" id="bookingModal" tabindex="-1" aria-labelledby="bookingModalTitle" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <form asp-controller="Bookings" asp-action="Create" method="post" id="bookingModalForm"
-                      data-wallet-balance="@bal.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <form asp-controller="Bookings" asp-action="Create" method="post" id="bookingModalForm" class="modal-content"
+                  data-wallet-balance="@bal.ToString(System.Globalization.CultureInfo.InvariantCulture)">
                     <input name="CourtId" value="@Model.Court.Id" type="hidden" />
                     <input name="SlotId" id="bmSlotId" value="" type="hidden" />
                     <input name="Date" value="@Model.Date.ToString("yyyy-MM-dd")" type="hidden" />
@@ -311,12 +310,11 @@
                         </div>
                     </div>
 
-                    <div class="modal-footer flex-column align-items-stretch gap-2">
-                        <button type="submit" class="btn btn-primary w-100" id="bmSubmitBtn">Xác nhận đặt sân</button>
-                        <button type="button" class="btn btn-link btn-sm text-muted text-decoration-none" data-bs-dismiss="modal">Chọn khung giờ khác</button>
-                    </div>
-                </form>
-            </div>
+                <div class="modal-footer flex-column align-items-stretch gap-2">
+                    <button type="submit" class="btn btn-primary w-100" id="bmSubmitBtn">Xác nhận đặt sân</button>
+                    <button type="button" class="btn btn-link btn-sm text-muted text-decoration-none" data-bs-dismiss="modal">Chọn khung giờ khác</button>
+                </div>
+            </form>
         </div>
     </div>
 }

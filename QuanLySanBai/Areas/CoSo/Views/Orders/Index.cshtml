@@ -32,15 +32,66 @@
         </div>
         <form asp-action="ScanCheckIn" method="post" class="d-flex gap-2 flex-wrap align-items-center">
             <input name="facilityId" value="@Model.FacilityId" type="hidden" />
-            <input name="code" data-qr-input class="form-control form-control-sm" style="max-width:340px;" placeholder="Mã QR Check-in hoặc mã đặt sân..." required maxlength="255" />
+            <input name="code" data-qr-input class="form-control form-control-sm sb-qr-input" placeholder="Mã QR Check-in hoặc mã đặt sân..." required maxlength="255" />
             <button class="btn btn-primary btn-sm">Check-in</button>
         </form>
         <p class="small text-muted mt-2 mb-0" data-qr-status></p>
     </div>
 }
-<form method="get" class="card p-3 mb-3"><input name="facilityId" value="@Model.FacilityId" type="hidden" /><div class="action-row"><label>Ngày sử dụng <input name="date" type="date" value="@Model.Date?.ToString("yyyy-MM-dd")" /></label><label>Điện thoại <input name="phone" value="@Model.Phone" /></label><label>Trạng thái <select name="status"><option value="">Tất cả</option>@foreach(var s in new[]{"CHO_THANH_TOAN","DA_XAC_NHAN","DANG_SU_DUNG","HOAN_THANH","DA_HUY","HET_HAN"}){<option value="@s" selected="@(s==Model.Status)">@QuanLySanBai.Services.OrderLabels.Status(s)</option>}</select></label><button class="btn btn-primary">Lọc đơn</button></div></form>
-<div class="table-responsive"><table class="table align-middle"><thead><tr><th>Khách</th><th>Sân / thời gian</th><th>Trạng thái</th><th></th></tr></thead><tbody>@foreach(var d in Model.Orders){<tr><td>@d.TenKhachHang<br />@d.SdtKhachHang</td><td>@foreach(var c in d.ChiTietDatSans.Where(x=>x.TrangThaiSlot!="DA_DOI")){<p class="mb-0">@c.San.TenSan · @c.NgaySuDung · @c.GioBatDau–@(c.GioKetThuc==TimeOnly.MinValue ? "24:00" : c.GioKetThuc.ToString())</p>}</td><td>@QuanLySanBai.Services.OrderLabels.Status(d.TrangThai)</td><td><a class="btn btn-outline-primary" asp-action="Details" asp-route-id="@d.Id">Xem đơn</a></td></tr>}</tbody></table></div>
-<p>Trang @Model.Page / @Model.TotalPages</p><div class="action-row">@if(Model.Page>1){<a class="btn btn-outline-secondary" asp-route-facilityId="@Model.FacilityId" asp-route-page="@(Model.Page-1)" asp-route-date="@Model.Date?.ToString("yyyy-MM-dd")" asp-route-status="@Model.Status" asp-route-phone="@Model.Phone">Trang trước</a>}@if(Model.Page<Model.TotalPages){<a class="btn btn-outline-secondary" asp-route-facilityId="@Model.FacilityId" asp-route-page="@(Model.Page+1)" asp-route-date="@Model.Date?.ToString("yyyy-MM-dd")" asp-route-status="@Model.Status" asp-route-phone="@Model.Phone">Trang sau</a>}</div>
+<form method="get" class="card p-3 mb-3">
+    <input name="facilityId" value="@Model.FacilityId" type="hidden" />
+    <div class="action-row">
+        <label>Ngày sử dụng <input name="date" type="date" value="@Model.Date?.ToString("yyyy-MM-dd")" /></label>
+        <label>Điện thoại <input name="phone" value="@Model.Phone" placeholder="SĐT khách..." /></label>
+        <label>Trạng thái <select name="status"><option value="">Tất cả</option>@foreach(var s in new[]{"CHO_THANH_TOAN","DA_XAC_NHAN","DANG_SU_DUNG","HOAN_THANH","DA_HUY","HET_HAN"}){<option value="@s" selected="@(s==Model.Status)">@QuanLySanBai.Services.OrderLabels.Status(s)</option>}</select></label>
+        <button class="btn btn-primary">Lọc đơn</button>
+        @if (Model.Date.HasValue || !string.IsNullOrWhiteSpace(Model.Phone) || !string.IsNullOrWhiteSpace(Model.Status))
+        {
+            <a class="btn btn-outline-secondary" asp-action="Index" asp-route-facilityId="@Model.FacilityId">Xóa lọc</a>
+        }
+    </div>
+</form>
+@if (Model.Orders.Count == 0)
+{
+    <div class="empty-state">Chưa có đơn đặt sân nào phù hợp bộ lọc.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle table-mobile-cards">
+            <thead><tr><th>Khách</th><th>Sân / thời gian</th><th>Trạng thái</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var d in Model.Orders)
+                {
+                    <tr>
+                        <td data-label="Khách"><div>@d.TenKhachHang<br /><span class="text-muted small">@d.SdtKhachHang</span></div></td>
+                        <td data-label="Sân / giờ">
+                            <div>
+                                @foreach (var c in d.ChiTietDatSans.Where(x => x.TrangThaiSlot != "DA_DOI"))
+                                {
+                                    <p class="mb-0">@c.San.TenSan · @c.NgaySuDung.ToString("dd/MM/yyyy") · @c.GioBatDau.ToString("HH:mm")–@(c.GioKetThuc == TimeOnly.MinValue ? "24:00" : c.GioKetThuc.ToString("HH:mm"))</p>
+                                }
+                            </div>
+                        </td>
+                        <td data-label="Trạng thái"><span>@QuanLySanBai.Services.OrderLabels.Status(d.TrangThai)</span></td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@d.Id">Xem đơn</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p>Trang @Model.Page / @Model.TotalPages</p>
+    <div class="action-row">
+        @if (Model.Page > 1)
+        {
+            <a class="btn btn-outline-secondary" asp-route-facilityId="@Model.FacilityId" asp-route-page="@(Model.Page - 1)" asp-route-date="@Model.Date?.ToString("yyyy-MM-dd")" asp-route-status="@Model.Status" asp-route-phone="@Model.Phone">Trang trước</a>
+        }
+        @if (Model.Page < Model.TotalPages)
+        {
+            <a class="btn btn-outline-secondary" asp-route-facilityId="@Model.FacilityId" asp-route-page="@(Model.Page + 1)" asp-route-date="@Model.Date?.ToString("yyyy-MM-dd")" asp-route-status="@Model.Status" asp-route-phone="@Model.Phone">Trang sau</a>
+        }
+    </div>
+}
 @section Scripts {
     @if (canCheckIn)
     {

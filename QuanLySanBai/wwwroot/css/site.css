@@ -120,7 +120,6 @@ body {
 }
 main#main-content {
     flex: 1 0 auto;
-    animation: sb-fade-in .24s ease both;
 }
 
 h1 {
@@ -798,15 +797,68 @@ form .btn { margin-top: .25rem; }
         background: rgba(255, 255, 255, .06);
     }
 }
+.sb-inline-input { max-width: 170px; }
+.sb-qr-input { max-width: 340px; }
+.sb-booking-card-actions { display: flex; align-items: center; gap: .75rem; margin-left: auto; }
+
 @media (max-width: 767px) {
-    .config-section label, form.border label { display: flex; width: 100%; }
-    .action-row .btn { flex: 1; }
-    .page-heading { align-items: flex-start; }
+    h1 { font-size: 1.7rem; }
+    .config-section label, form.border label, .action-row > label { display: flex; flex-direction: column; width: 100%; margin: 0; gap: .3rem; }
+    .action-row > label > input, .action-row > label > select, .sb-inline-input, .sb-qr-input { width: 100%; max-width: none !important; }
+    .action-row .btn { flex: 1 1 auto; }
+    .page-heading { align-items: flex-start; gap: .65rem; }
     .app-nav .dropdown { margin-top: .5rem; }
-    .date-pill { min-width: 72px; padding: .4rem .55rem; }
+    .date-pill { min-width: 68px; padding: .4rem .5rem; }
     .sb-court-thumb-wrap { width: 100%; }
     .sb-auth-hero { padding: 1.5rem; }
     .sb-search-hero { padding: 1.25rem; }
+    .booking-stepper { gap: .35rem; font-size: .78rem; }
+    .booking-step { padding: .28rem .55rem; }
+    .sb-booking-card-actions { width: 100%; margin-left: 0; justify-content: space-between; padding-top: .65rem; border-top: 1px solid var(--sb-border); }
+    .sb-booking-card-actions .text-end { text-align: left !important; }
+
+    /* Convert multi-column data tables into stacked mobile cards */
+    .table-mobile-cards { border-collapse: separate; border-spacing: 0; background: transparent; }
+    .table-mobile-cards thead { display: none; }
+    .table-mobile-cards tbody, .table-mobile-cards tr, .table-mobile-cards td { display: block; width: 100%; }
+    .table-mobile-cards tbody tr {
+        background: var(--sb-surface);
+        border: 1px solid var(--sb-border);
+        border-radius: 10px;
+        padding: .65rem .85rem;
+        margin-bottom: .75rem;
+        box-shadow: var(--sb-shadow-xs);
+    }
+    .table-mobile-cards tbody tr:last-child { margin-bottom: 0; }
+    .table-mobile-cards tbody td {
+        border: 0 !important;
+        padding: .3rem 0 !important;
+        text-align: left !important;
+        white-space: normal !important;
+        word-break: break-word;
+    }
+    .table-mobile-cards tbody td[data-label] {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: .75rem;
+        border-bottom: 1px dashed var(--sb-border) !important;
+    }
+    .table-mobile-cards tbody td[data-label]:last-child { border-bottom: 0 !important; padding-top: .5rem !important; }
+    .table-mobile-cards tbody td[data-label]::before {
+        content: attr(data-label);
+        font-size: .78rem;
+        font-weight: 600;
+        color: var(--sb-muted);
+        flex: 0 0 38%;
+        max-width: 140px;
+    }
+    .table-mobile-cards tbody td[data-label] > * { text-align: right; max-width: 60%; }
+    .table-mobile-cards tbody td[data-label]:empty { display: none; }
+}
+@media (max-width: 575.98px) {
+    .card.p-4 { padding: 1.1rem !important; }
+    .empty-state { padding: 1.35rem 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

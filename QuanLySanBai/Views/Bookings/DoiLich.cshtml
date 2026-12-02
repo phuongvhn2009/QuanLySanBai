@@ -26,7 +26,7 @@ else
         <input type="hidden" name="id" value="@Model.Order.Id" />
         <label class="mb-0">
             Xem khung giờ trống ngày
-            <input type="date" name="date" value="@Model.SelectedDate.ToString("yyyy-MM-dd")" class="form-control" />
+            <input type="date" name="date" min="@QuanLySanBai.Services.VietnamTime.Today.ToString("yyyy-MM-dd")" value="@Model.SelectedDate.ToString("yyyy-MM-dd")" class="form-control" />
         </label>
         <button type="submit" class="btn btn-outline-primary">Tìm khung giờ trống</button>
     </form>
@@ -38,7 +38,7 @@ else
     else
     {
         <div class="table-responsive">
-            <table class="table align-middle">
+            <table class="table align-middle table-mobile-cards">
                 <thead>
                     <tr>
                         <th>Sân</th>
@@ -51,27 +51,36 @@ else
                 <tbody>
                     @foreach (var opt in Model.AvailableSlots)
                     {
-                        var diff = opt.NewPrice - Model.CurrentSlot.GiaThue + Model.ChangeFeeAmount;
+                        var priceDiff = opt.NewPrice - Model.CurrentSlot.GiaThue;
+                        var newTotalDue = Math.Max(0m, opt.NewPrice + Model.Order.TongTienDichVu + Model.Order.TongPhiPhat + Model.ChangeFeeAmount - Model.Order.TienGiamGia);
+                        var delta = newTotalDue - Model.PaidAmount;
+                        var neededNow = Model.Order.TrangThai == "DA_XAC_NHAN"
+                            ? Math.Min(Math.Max(0m, delta), Math.Max(0m, (priceDiff > 0 ? priceDiff : 0m) + Model.ChangeFeeAmount))
+                            : Math.Min(Math.Max(0m, delta), Math.Max(0m, Model.Order.TienCocYeuCau - Model.PaidAmount));
                         <tr>
-                            <td><strong>@opt.CourtName</strong></td>
-                            <td>@Model.SelectedDate.ToString("dd/MM/yyyy") · @opt.Start.ToString("HH:mm")–@(opt.End == TimeOnly.MinValue ? "24:00" : opt.End.ToString("HH:mm"))</td>
-                            <td class="text-end">@opt.NewPrice.ToString("N0") đ</td>
-                            <td class="text-end">
-                                @if (diff > 0)
+                            <td data-label="Sân"><strong>@opt.CourtName</strong></td>
+                            <td data-label="Khung giờ mới"><span>@Model.SelectedDate.ToString("dd/MM/yyyy") · @opt.Start.ToString("HH:mm")–@(opt.End == TimeOnly.MinValue ? "24:00" : opt.End.ToString("HH:mm"))</span></td>
+                            <td data-label="Giá mới" class="text-end"><span>@opt.NewPrice.ToString("#,##0.##") đ</span></td>
+                            <td data-label="Chênh lệch" class="text-end">
+                                @if (delta < 0)
                                 {
-                                    <span class="text-danger">+@diff.ToString("N0") đ (Cần bù)</span>
+                                    <span class="text-success">-@Math.Abs(delta).ToString("#,##0.##") đ (Hoàn vào ví)</span>
                                 }
-                                else if (diff < 0)
+                                else if (neededNow > 0)
                                 {
-                                    <span class="text-success">@diff.ToString("N0") đ (Hoàn vào ví)</span>
+                                    <span class="text-danger">+@neededNow.ToString("#,##0.##") đ (Cần bù)</span>
+                                }
+                                else if (priceDiff < 0 && Model.ChangeFeeAmount == 0)
+                                {
+                                    <span class="text-muted">Giảm tiền còn lại tại sân (Còn @delta.ToString("#,##0.##") đ)</span>
                                 }
                                 else
                                 {
                                     <span>0 đ</span>
                                 }
                             </td>
-                            <td>
-                                <form asp-action="DoiLich" method="post" class="d-flex gap-2 align-items-center" data-confirm="Xác nhận đổi sang khung giờ này?">
+                            <td data-label="Thao tác">
+                                <form asp-action="DoiLich" method="post" class="d-flex gap-2 align-items-center justify-content-end" data-confirm="Xác nhận đổi sang khung giờ này?">
                                     <input type="hidden" name="OrderId" value="@Model.Order.Id" />
                                     <input type="hidden" name="Version" value="@version" />
                                     <input type="hidden" name="NewCourtId" value="@opt.CourtId" />

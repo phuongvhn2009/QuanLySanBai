@@ -1,3 +1,43 @@
-﻿@model QuanLySanBai.ViewModels.CounterForm
-@{ ViewData["Title"]="Đặt tại quầy"; }
-<h1>Đặt sân tại quầy</h1><p class="text-muted">Giá, cọc và chỗ trống được kiểm tra lại khi tạo đơn. Đơn chưa đạt cọc sẽ hết hạn giữ chỗ.</p><form method="post" class="card p-4 col-lg-7"><input asp-for="FacilityId" type="hidden" /><label for="CourtId">Sân</label><select asp-for="CourtId">@foreach(var s in (List<QuanLySanBai.Models.Entities.San>)ViewBag.Courts){<option value="@s.Id">@s.TenSan</option>}</select><label for="Date">Ngày sử dụng</label><input asp-for="Date" type="date" /><label for="SlotId">Khung giờ</label><select asp-for="SlotId">@foreach(var k in (List<QuanLySanBai.Models.Entities.KhungGioMacDinh>)ViewBag.Slots){<option value="@k.Id">@k.GioBatDau–@(k.GioKetThuc==TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString())</option>}</select><label for="Name">Tên khách</label><input asp-for="Name" required /><label for="Phone">Số điện thoại</label><input asp-for="Phone" required /><button class="btn btn-primary mt-3">Tạo đơn giữ chỗ</button></form>
+@model QuanLySanBai.ViewModels.CounterForm
+@{
+    ViewData["Title"] = "Đặt tại quầy";
+    var courts = ViewBag.Courts as List<QuanLySanBai.Models.Entities.San> ?? new();
+    var slots = ViewBag.Slots as List<QuanLySanBai.Models.Entities.KhungGioMacDinh> ?? new();
+    var canSubmit = courts.Count > 0 && slots.Count > 0;
+}
+<div class="mb-2"><a asp-action="Index" asp-route-facilityId="@Model.FacilityId">← Danh sách đơn</a></div>
+<h1>Đặt sân tại quầy</h1>
+<p class="text-muted">Giá, cọc và chỗ trống được kiểm tra lại khi tạo đơn. Đơn chưa đạt cọc sẽ hết hạn giữ chỗ.</p>
+@if (!canSubmit)
+{
+    <div class="alert alert-warning col-lg-7">
+        Cơ sở chưa có sân đang hoạt động hoặc chưa cấu hình khung giờ mặc định. Vui lòng kiểm tra mục cấu hình trước khi đặt tại quầy.
+    </div>
+}
+else
+{
+    <form method="post" class="card p-4 col-lg-7">
+        <input asp-for="FacilityId" type="hidden" />
+        <label for="CourtId">Sân</label>
+        <select asp-for="CourtId">
+            @foreach (var s in courts)
+            {
+                <option value="@s.Id">@s.TenSan</option>
+            }
+        </select>
+        <label for="Date">Ngày sử dụng</label>
+        <input asp-for="Date" type="date" min="@QuanLySanBai.Services.VietnamTime.Today.ToString("yyyy-MM-dd")" />
+        <label for="SlotId">Khung giờ</label>
+        <select asp-for="SlotId">
+            @foreach (var k in slots)
+            {
+                <option value="@k.Id">@k.GioBatDau.ToString("HH:mm")–@(k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm"))</option>
+            }
+        </select>
+        <label for="Name">Tên khách</label>
+        <input asp-for="Name" maxlength="100" placeholder="VD: Nguyễn Văn A" required />
+        <label for="Phone">Số điện thoại (10 số bắt đầu bằng 0)</label>
+        <input asp-for="Phone" pattern="0[0-9]{9}" maxlength="10" placeholder="VD: 0912345678" title="Số điện thoại gồm 10 chữ số, bắt đầu bằng 0" required />
+        <button class="btn btn-primary mt-3">Tạo đơn giữ chỗ</button>
+    </form>
+}

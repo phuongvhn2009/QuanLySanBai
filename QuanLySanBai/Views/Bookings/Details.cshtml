@@ -180,9 +180,9 @@
         {
             <div class="d-flex justify-content-between align-items-center border-bottom py-2 flex-wrap gap-2">
                 <div>
-                    <strong>@p.SoTien.ToString("N0") đ</strong> · @p.PhuongThuc · @p.MucDich
-                    <span class="sb-pill sb-pill-success ms-1">@p.TrangThai</span>
-                    <div class="small text-muted">@((p.NgayThanhToan ?? p.NgayTao).ToString("dd/MM/yyyy HH:mm")) · Mã @p.MaThanhToan</div>
+                    <strong>@p.SoTien.ToString("N0") đ</strong> · @OrderLabels.PaymentMethod(p.PhuongThuc) · @OrderLabels.PaymentPurpose(p.MucDich)
+                    <span class="sb-pill sb-pill-success ms-1">@OrderLabels.TransactionStatus(p.TrangThai)</span>
+                    <div class="small text-muted text-break">@((p.NgayThanhToan ?? p.NgayTao).ToString("dd/MM/yyyy HH:mm")) · Mã @p.MaThanhToan</div>
                 </div>
                 @if (p.TrangThai == "THANH_CONG")
                 {

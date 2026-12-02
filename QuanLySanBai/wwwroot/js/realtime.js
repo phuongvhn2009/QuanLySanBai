@@ -39,7 +39,7 @@
     }
     connection.on('PermissionsChanged', () => refresh(true));
     connection.on('CalendarChanged', () => refresh());
-    connection.on('PaymentChanged', () => refresh(true));
+    connection.on('PaymentChanged', () => refresh());
     connection.onreconnected(() => refresh());
     connection.onclose(() => setTimeout(start, 5000));
     async function start() {
