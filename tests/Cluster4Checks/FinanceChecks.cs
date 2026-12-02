@@ -677,6 +677,121 @@ public static class FinanceChecks
             await db.SaveChangesAsync();
         }
 
+        // Regression checks for withdrawal limits/validation, expired hold reschedule block, walk-in preview parity & QR close on cancel
+        await using (var db = new QuanLySanBaiContext(options))
+        {
+            var ws = MakeWalletSvc(db);
+            await Reject(() => ws.RequestWithdrawal(f2Owner, new WithdrawForm
+            {
+                Amount = 100000001m,
+                BankName = "MBBank",
+                AccountNumber = "0123456789",
+                AccountHolder = "F2 OWNER"
+            }), "F05 Security: Withdrawal above 100,000,000 rejected");
+
+            await Reject(() => ws.RequestWithdrawal(f2Owner, new WithdrawForm
+            {
+                Amount = 10000m,
+                BankName = "MBBank",
+                AccountNumber = "ABC123",
+                AccountHolder = "F2 OWNER"
+            }), "F05 Validation: Non-numeric bank account rejected");
+
+            await Reject(() => ws.RequestWithdrawal(f2Owner, new WithdrawForm
+            {
+                Amount = 10000m,
+                BankName = "MBBank",
+                AccountNumber = "0123456789",
+                AccountHolder = "123456"
+            }), "F05 Validation: Account holder without letters rejected");
+
+            var expReschedOrder = await Book(customer, slot, 36);
+            await sql($"UPDATE dbo.Don_Dat_San SET thoi_gian_het_han_giu_cho = DATEADD(SECOND, -5, DATEADD(HOUR, 7, SYSUTCDATETIME())) WHERE id = {expReschedOrder}");
+            var expRow = await db.DonDatSans.AsNoTracking().SingleAsync(d => d.Id == expReschedOrder);
+            var rsvc = new RescheduleService(db, new AccessService(db), ws);
+            var previewExp = await rsvc.GetRescheduleOptions(customer, expReschedOrder);
+            Check(!previewExp.AllowChange, "F04 Security: Expired pending hold disallows reschedule preview");
+            await Reject(() => rsvc.ExecuteReschedule(customer, new RescheduleForm
+            {
+                OrderId = expReschedOrder,
+                Version = Convert.ToBase64String(expRow.RowVersion),
+                NewCourtId = court,
+                NewSlotId = midnightSlot,
+                NewDate = VietnamTime.Today.AddDays(36),
+                PayExtraByWallet = true
+            }), "F04 Security: Expired pending hold blocked from rescheduling before worker runs");
+
+            // Walk-in counter order -> collect cash -> reschedule cheaper (creates KHOI_TAO HoanTien) -> PreviewCancel matches!
+            var op = new OperationService(db, new AccessService(db), TimeProvider.System, opOpt);
+            var walkInId = await op.Counter(f2Owner, new CounterForm
+            {
+                FacilityId = f2,
+                CourtId = c2,
+                SlotId = s2b,
+                Date = VietnamTime.Today.AddDays(4),
+                Name = "Khach Vang Lai",
+                Phone = "0912345678"
+            });
+            await MakePaymentSvc(db).CollectCash(f2Owner, new ThanhToanTienMatVM
+            {
+                OrderId = walkInId,
+                Amount = 120000m,
+                CashReceived = 120000m,
+                Purpose = "THANH_TOAN",
+                Key = Guid.NewGuid().ToString("N")
+            });
+            var wRow = await db.DonDatSans.AsNoTracking().SingleAsync(d => d.Id == walkInId);
+            await rsvc.ExecuteReschedule(f2Owner, new RescheduleForm
+            {
+                OrderId = walkInId,
+                Version = Convert.ToBase64String(wRow.RowVersion),
+                NewCourtId = c2,
+                NewSlotId = s2a,
+                NewDate = VietnamTime.Today.AddDays(4),
+                Reason = "Doi gio re hon cho khach vang lai",
+                PayExtraByWallet = false
+            });
+            // On Today+4, s2a price was replaced to 80,000 -> 40,000 KHOI_TAO manual refund created; remaining net = 80,000
+            var refSvc = new RefundService(db, new AccessService(db), ws, TimeProvider.System);
+            var walkPreview = await refSvc.PreviewCancel(f2Owner, walkInId);
+            Check(walkPreview.TotalPaid == 80000m && walkPreview.RefundAmount == 80000m,
+                "F03 Parity: Walk-in PreviewCancel matches CancelWithRefund with pending KHOI_TAO refund");
+
+            // CancelWithRefund on a deposit-paid order with open KHOI_TAO balance QR closes QR to DA_HUY (use `other` to keep `customer` wallet at 0 for HTTP tests)
+            var paidWithQr = await Book(other, slot, 37);
+            await MakePaymentSvc(db).CollectCash(owner, new ThanhToanTienMatVM
+            {
+                OrderId = paidWithQr,
+                Amount = 50000.25m,
+                CashReceived = 50000.25m,
+                Purpose = "COC",
+                Key = Guid.NewGuid().ToString("N")
+            });
+            var balQrId = await MakePaymentSvc(db).CreateBookingQr(other, paidWithQr, "BO_SUNG");
+            var paidQrRow = await db.DonDatSans.AsNoTracking().SingleAsync(d => d.Id == paidWithQr);
+            await refSvc.CancelWithRefund(other, new OrderActionForm
+            {
+                Id = paidWithQr,
+                Version = Convert.ToBase64String(paidQrRow.RowVersion),
+                Reason = "Huy don da coc co QR bo sung dang mo"
+            });
+            Check((await db.GiaoDichCongThanhToans.AsNoTracking().SingleAsync(g => g.Id == balQrId)).TrangThai == "DA_HUY",
+                "F03 Security: CancelWithRefund closes open KHOI_TAO VietQR");
+
+            // Also create an open KHOI_TAO QR on an unpaid order and cancel via OperationService -> QR marked DA_HUY
+            var unpaidQrOrder = await Book(customer, slot, 38);
+            var openQrId = await MakePaymentSvc(db).CreateBookingQr(customer, unpaidQrOrder, "COC");
+            var unpaidRow = await db.DonDatSans.AsNoTracking().SingleAsync(d => d.Id == unpaidQrOrder);
+            await op.Cancel(customer, new OrderActionForm
+            {
+                Id = unpaidQrOrder,
+                Version = Convert.ToBase64String(unpaidRow.RowVersion),
+                Reason = "Huy don co QR KHOI_TAO"
+            });
+            Check((await db.GiaoDichCongThanhToans.AsNoTracking().SingleAsync(g => g.Id == openQrId)).TrangThai == "DA_HUY",
+                "O05/F01 Security: Cancelling order closes open KHOI_TAO VietQR");
+        }
+
         return count;
     }
 
