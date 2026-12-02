@@ -55,7 +55,7 @@
 {
     <div class="card p-4 mb-4" style="border-color:var(--sb-success);" id="checkin-qr-card">
         <div class="d-flex flex-column flex-sm-row align-items-center gap-4">
-            <img src="@checkInQrUri" alt="Mã QR Check-in đơn @Model.MaDatSan" width="200" height="200" class="bg-white p-2 border rounded flex-shrink-0" />
+            <img src="@checkInQrUri" alt="Mã QR Check-in đơn @Model.MaDatSan" width="200" height="200" class="img-fluid bg-white p-2 border rounded flex-shrink-0" />
             <div>
                 <h2 class="h5 mt-0 mb-1 text-success">Mã QR Check-in tại sân</h2>
                 <p class="mb-2 small text-muted">Đưa mã QR này cho nhân viên sân quét khi đến nhận sân (mở check-in từ 15 phút trước giờ chơi).</p>
@@ -82,7 +82,7 @@
             {
                 var img = CourtImageResolver.PrimaryForCourt(primarySlot.San);
                 <div class="d-flex flex-column flex-sm-row gap-3 pb-3 mb-3 border-bottom align-items-sm-center">
-                    <div class="sb-court-thumb-wrap" style="width:150px;">
+                    <div class="sb-court-thumb-wrap sb-court-thumb-sm">
                         <img src="@img.Url" alt="@primarySlot.San.TenSan" />
                     </div>
                     <div>
@@ -198,7 +198,7 @@
             <h3 class="h6 mt-3">Lịch sử hoàn tiền</h3>
             @foreach (var h in refunds)
             {
-                <p class="mb-1 small">Mã hoàn: <code>@h.MaHoanTien</code> · Số tiền: <strong>@h.SoTien.ToString("N0") đ</strong> · Phương thức: @h.PhuongThuc · <span class="sb-pill sb-pill-info">@h.TrangThai</span></p>
+                <p class="mb-1 small">Mã hoàn: <code>@h.MaHoanTien</code> · Số tiền: <strong>@h.SoTien.ToString("N0") đ</strong> · Phương thức: @OrderLabels.PaymentMethod(h.PhuongThuc) · <span class="sb-pill sb-pill-info">@OrderLabels.TransactionStatus(h.TrangThai)</span></p>
             }
         }
     </div>

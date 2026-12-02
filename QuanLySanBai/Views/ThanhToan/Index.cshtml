@@ -6,10 +6,11 @@
     var hasSplitDeposit = depositNeeded > 0 && depositNeeded < remaining;
     var fullPurpose = Model.DaThanhToan > 0 ? "BO_SUNG" : "THANH_TOAN";
     var defaultPurpose = (Model.TrangThaiDon == "CHO_THANH_TOAN" && hasSplitDeposit) ? "COC" : fullPurpose;
+    var serverNow = Model.ServerNow != default ? Model.ServerNow : QuanLySanBai.Services.VietnamTime.Now;
     var holdSeconds = Model.TrangThaiDon == "CHO_THANH_TOAN" && Model.ThoiGianHetHanGiuCho.HasValue
-        ? Math.Max(0, (int)(Model.ThoiGianHetHanGiuCho.Value - QuanLySanBai.Services.VietnamTime.Now).TotalSeconds)
+        ? Math.Max(0, (int)(Model.ThoiGianHetHanGiuCho.Value - serverNow).TotalSeconds)
         : 0;
-    var isExpired = Model.TrangThaiDon == "CHO_THANH_TOAN" && Model.ThoiGianHetHanGiuCho.HasValue && Model.ThoiGianHetHanGiuCho.Value <= QuanLySanBai.Services.VietnamTime.Now;
+    var isExpired = Model.TrangThaiDon == "CHO_THANH_TOAN" && Model.ThoiGianHetHanGiuCho.HasValue && Model.ThoiGianHetHanGiuCho.Value <= serverNow;
 }
 
 <div class="mb-3">
@@ -275,11 +276,16 @@ else
             const countdownEl = document.getElementById('holdCountdown');
             if (countdownEl) {
                 const deadline = performance.now() + Number(countdownEl.dataset.seconds) * 1000;
+                let reloadedOnExpiry = false;
                 function tick() {
                     const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
                     countdownEl.textContent = left > 0
                         ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
                         : 'Đã hết hạn';
+                    if (!left && !reloadedOnExpiry) {
+                        reloadedOnExpiry = true;
+                        setTimeout(() => location.reload(), 35000);
+                    }
                 }
                 tick();
                 setInterval(tick, 1000);

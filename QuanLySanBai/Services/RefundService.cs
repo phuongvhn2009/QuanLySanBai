@@ -21,12 +21,13 @@ public class RefundService(
     {
         var order = await db.DonDatSans.AsNoTracking()
             .Include(d => d.ChiTietDatSans).ThenInclude(c => c.ChinhSachHuyDoi).ThenInclude(p => p.MucPhiHuyDois)
+            .Include(d => d.ChiTietDatSans).ThenInclude(c => c.YeuCauDoiLichChiTietDatSanCu)
             .Include(d => d.ThanhToanDons).ThenInclude(p => p.HoanTiens)
             .SingleOrDefaultAsync(d => d.Id == orderId)
             ?? throw new BusinessException("Không tìm thấy đơn đặt sân.");
 
         var isOwner = order.NguoiDungId == actorUserId;
-        if (!isOwner && !await access.HasPermission(actorUserId, order.CoSoId, "DOI_HUY_DON"))
+        if (!isOwner && !await access.HasOperationalPermission(actorUserId, order.CoSoId, "DOI_HUY_DON"))
             throw new FacilityAccessException();
 
         var activeSlot = order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
@@ -37,7 +38,7 @@ public class RefundService(
         var hours = Math.Max(0m, decimal.Round((decimal)(start - now).TotalHours, 2));
         var netPaid = OrderFinance.ComputeRefundablePaid(order.ThanhToanDons);
 
-        var (percent, penalty, refund) = CalculateCancelAmounts(activeSlot.ChinhSachHuyDoi, hours, netPaid);
+        var (percent, _, penalty, refund, _) = EvaluateCancelPolicy(order, activeSlot, now, netPaid);
 
         return new CancelPreviewVM
         {
@@ -71,6 +72,7 @@ public class RefundService(
 
         var order = await db.DonDatSans
             .Include(d => d.ChiTietDatSans).ThenInclude(c => c.ChinhSachHuyDoi).ThenInclude(p => p.MucPhiHuyDois)
+            .Include(d => d.ChiTietDatSans).ThenInclude(c => c.YeuCauDoiLichChiTietDatSanCu)
             .Include(d => d.ThanhToanDons)
             .SingleOrDefaultAsync(d => d.Id == form.Id)
             ?? throw new BusinessException("Không tìm thấy đơn đặt sân.");
@@ -79,7 +81,7 @@ public class RefundService(
         if (!isOwner)
         {
             if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == actorUserId && u.TrangThai) ||
-                !await access.HasPermission(actorUserId, order.CoSoId, "DOI_HUY_DON"))
+                !await access.HasOperationalPermission(actorUserId, order.CoSoId, "DOI_HUY_DON"))
                 throw new FacilityAccessException();
         }
         else if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == actorUserId && u.TrangThai))
@@ -113,8 +115,8 @@ public class RefundService(
         var totalPaid = successPayments.Sum(p => p.SoTien);
         var netPaid = Math.Max(0m, totalPaid - existingRefunded);
         var primarySlot = activeSlots[0];
-        var hoursBeforeStart = decimal.Round((decimal)(VietnamTime.Start(primarySlot.NgaySuDung, primarySlot.GioBatDau) - now).TotalHours, 2);
-        var (penaltyPercent, penaltyAmount, refundAmount) = CalculateCancelAmounts(primarySlot.ChinhSachHuyDoi, hoursBeforeStart, netPaid);
+        var hoursBeforeStart = Math.Max(0m, decimal.Round((decimal)(VietnamTime.Start(primarySlot.NgaySuDung, primarySlot.GioBatDau) - now).TotalHours, 2));
+        var (penaltyPercent, _, penaltyAmount, refundAmount, wasLastMinute) = EvaluateCancelPolicy(order, primarySlot, now, netPaid);
 
         if (refundAmount + existingRefunded > totalPaid)
             throw new BusinessException("Tổng tiền hoàn vượt quá số tiền đã thanh toán.");
@@ -201,8 +203,9 @@ public class RefundService(
             }
         }
 
-        // Log violation if last-minute cancellation (< 2 hours) by customer with existing payment/confirmed booking
-        if (isOwner && order.NguoiDungId.HasValue && hoursBeforeStart < 2 && order.TrangThai == "DA_XAC_NHAN")
+        // Log violation if last-minute cancellation (< 2 hours, including original slot before reschedule) on confirmed booking
+        if (isOwner && order.NguoiDungId.HasValue && wasLastMinute && order.TrangThai == "DA_XAC_NHAN"
+            && !await db.NhatKyViPhams.AnyAsync(v => v.DonDatSanId == order.Id && v.LoaiViPham == "HUY_SAT_GIO"))
         {
             var customerUser = await db.NguoiDungs.SingleOrDefaultAsync(u => u.Id == order.NguoiDungId.Value);
             if (customerUser is not null)
@@ -214,7 +217,9 @@ public class RefundService(
                 DonDatSanId = order.Id,
                 LoaiViPham = "HUY_SAT_GIO",
                 DiemUyTinBiTru = 5,
-                NoiDungViPham = $"Hủy đơn {order.MaDatSan} sát giờ sử dụng ({hoursBeforeStart:0.##} giờ trước trận).",
+                NoiDungViPham = hoursBeforeStart < 2m
+                    ? $"Hủy đơn {order.MaDatSan} sát giờ sử dụng ({hoursBeforeStart:0.##} giờ trước trận)."
+                    : $"Hủy đơn {order.MaDatSan} sau khi đổi lịch từ khung giờ sát giờ (< 2 giờ trước trận).",
                 NgayGhiNhan = now
             });
         }
@@ -265,7 +270,7 @@ public class RefundService(
             .SingleOrDefaultAsync(h => h.Id == refundId)
             ?? throw new BusinessException("Không tìm thấy yêu cầu hoàn tiền.");
 
-        if (!await access.HasPermission(staffUserId, refund.ThanhToanDon.DonDatSan.CoSoId, "THU_TIEN"))
+        if (!await access.HasOperationalPermission(staffUserId, refund.ThanhToanDon.DonDatSan.CoSoId, "THU_TIEN"))
             throw new FacilityAccessException();
 
         if (refund.TrangThai is not ("KHOI_TAO" or "DANG_XU_LY" or "THAT_BAI"))
@@ -284,6 +289,52 @@ public class RefundService(
         await tx.CommitAsync();
     }
 
+    /// <summary>Evaluates effective cancellation fee and non-refundable reschedule fees across rescheduled slot history.</summary>
+    private static (decimal EffectivePenaltyPercent, decimal NonRefundableFees, decimal PenaltyAmount, decimal RefundAmount, bool WasLastMinute) EvaluateCancelPolicy(
+        DonDatSan order,
+        ChiTietDatSan primarySlot,
+        DateTime now,
+        decimal netPaid)
+    {
+        var hoursBeforeStart = Math.Max(0m, decimal.Round((decimal)(VietnamTime.Start(primarySlot.NgaySuDung, primarySlot.GioBatDau) - now).TotalHours, 2));
+        var currentPercent = OrderFinance.MatchFeeTier(primarySlot.ChinhSachHuyDoi, hoursBeforeStart)?.TiLePhiHuy ?? 0m;
+
+        decimal maxOldPercent = 0m;
+        bool wasOldLastMinute = false;
+        decimal rescheduleFees = 0m;
+
+        foreach (var oldSlot in order.ChiTietDatSans.Where(c => c.TrangThaiSlot == "DA_DOI"))
+        {
+            var req = oldSlot.YeuCauDoiLichChiTietDatSanCu;
+            if (req is null)
+                continue;
+            if (req.TrangThai == "DA_DUYET")
+                rescheduleFees += req.PhiDoiLich;
+
+            var reschedAt = req.NgayXuLy ?? req.NgayTao;
+            var oldHours = Math.Max(0m, decimal.Round((decimal)(VietnamTime.Start(oldSlot.NgaySuDung, oldSlot.GioBatDau) - reschedAt).TotalHours, 2));
+            if (oldHours < 2m)
+                wasOldLastMinute = true;
+
+            var oldPercent = OrderFinance.MatchFeeTier(oldSlot.ChinhSachHuyDoi, oldHours)?.TiLePhiHuy ?? 0m;
+            if (oldPercent > maxOldPercent)
+                maxOldPercent = oldPercent;
+        }
+
+        if (rescheduleFees == 0m && order.TongPhiPhat > 0m)
+            rescheduleFees = order.TongPhiPhat;
+
+        var effectivePercent = Math.Max(currentPercent, maxOldPercent);
+        var nonRefundableFees = Math.Min(netPaid, Math.Max(0m, rescheduleFees));
+        var refundableBase = Math.Max(0m, netPaid - nonRefundableFees);
+
+        var (_, slotPenalty, slotRefund) = CalculateCancelAmountsByPercent(effectivePercent, refundableBase);
+        var totalPenalty = nonRefundableFees + slotPenalty;
+        var wasLastMinute = hoursBeforeStart < 2m || wasOldLastMinute;
+
+        return (effectivePercent, nonRefundableFees, totalPenalty, slotRefund, wasLastMinute);
+    }
+
     public static (decimal PenaltyPercent, decimal PenaltyAmount, decimal RefundAmount) CalculateCancelAmounts(
         ChinhSachHuyDoi policy, decimal hoursBeforeStart, decimal totalPaid)
     {
@@ -291,8 +342,15 @@ public class RefundService(
             return (0m, 0m, 0m);
 
         var tier = OrderFinance.MatchFeeTier(policy, hoursBeforeStart);
+        return CalculateCancelAmountsByPercent(tier?.TiLePhiHuy ?? 0m, totalPaid);
+    }
 
-        var percent = tier?.TiLePhiHuy ?? 0m;
+    private static (decimal PenaltyPercent, decimal PenaltyAmount, decimal RefundAmount) CalculateCancelAmountsByPercent(
+        decimal percent, decimal totalPaid)
+    {
+        if (totalPaid <= 0)
+            return (percent, 0m, 0m);
+
         var penalty = Math.Min(totalPaid, decimal.Round(totalPaid * percent / 100m, 2));
         var refund = Math.Max(0m, totalPaid - penalty);
         return (percent, penalty, refund);

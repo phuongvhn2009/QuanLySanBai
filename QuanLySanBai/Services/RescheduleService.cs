@@ -122,7 +122,8 @@ public class RescheduleService(
                             SlotId = slot.Id,
                             Start = slot.GioBatDau,
                             End = slot.GioKetThuc,
-                            NewPrice = price.GiaThue
+                            NewPrice = price.GiaThue,
+                            NewDeposit = price.TienCocToiThieu
                         });
                     }
                 }
@@ -322,6 +323,7 @@ public class RescheduleService(
         await db.SaveChangesAsync();
 
         // Handle financial difference
+        var collectedNow = 0m;
         var delta = newTotalDue - paid;
         if (delta > 0)
         {
@@ -365,6 +367,7 @@ public class RescheduleService(
                     NgayTao = now,
                     NgayThanhToan = now
                 });
+                collectedNow = neededNow;
             }
         }
         else if (delta < 0 && successPayments.Count > 0)
@@ -432,6 +435,15 @@ public class RescheduleService(
                 }
                 remainingToRefund -= portion;
             }
+        }
+
+        if (order.TrangThai == "CHO_THANH_TOAN" && (collectedNow > 0 || paid > 0) && paid + collectedNow >= order.TienCocYeuCau)
+        {
+            order.TrangThai = "DA_XAC_NHAN";
+            order.ThoiGianHetHanGiuCho = null;
+            order.NgayCapNhat = now;
+            newDetail.TrangThaiSlot = "DA_XAC_NHAN";
+            newDetail.NgayCapNhat = now;
         }
 
         await db.SaveChangesAsync();

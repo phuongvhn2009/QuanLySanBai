@@ -81,6 +81,7 @@ public class TaoThanhToanVM
     public bool SePayConfigured { get; set; }
     public string Version { get; set; } = "";
     public DateTime? ThoiGianHetHanGiuCho { get; set; }
+    public DateTime ServerNow { get; set; }
 }
 
 public class CreateQrForm
@@ -216,6 +217,8 @@ public class WithdrawForm
     public string AccountNumber { get; set; } = "";
     [Required, StringLength(100)]
     public string AccountHolder { get; set; } = "";
+    [StringLength(100)]
+    public string? Key { get; set; }
 }
 
 public class CancelPreviewVM
@@ -239,6 +242,7 @@ public class RescheduleSlotOption
     public TimeOnly Start { get; set; }
     public TimeOnly End { get; set; }
     public decimal NewPrice { get; set; }
+    public decimal NewDeposit { get; set; }
 }
 
 public class ReschedulePreviewVM

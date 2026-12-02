@@ -242,12 +242,13 @@
             }
 
             if (status !== 'THANH_CONG' && gatewayId) {
+                const wasExpired = @(Model.IsExpired.ToString().ToLowerInvariant());
                 setInterval(async () => {
                     try {
                         const res = await fetch('/ThanhToan/TrangThai/' + gatewayId, { cache: 'no-store' });
                         if (res.ok) {
                             const data = await res.json();
-                            if (data.status === 'THANH_CONG' || data.status !== status) {
+                            if (data.status === 'THANH_CONG' || data.status !== status || (!wasExpired && data.isExpired)) {
                                 location.reload();
                             }
                         }

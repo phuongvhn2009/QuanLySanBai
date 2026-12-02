@@ -613,6 +613,9 @@ form .btn { margin-top: .25rem; }
     box-shadow: var(--sb-shadow-xs);
     transition: border-color .18s var(--sb-ease), background .18s var(--sb-ease), box-shadow .22s var(--sb-ease), transform .22s var(--sb-ease);
 }
+.sb-court-list-card[data-court-select-url]:not(.is-selected) {
+    cursor: pointer;
+}
 .sb-court-list-card.is-selected {
     border-color: var(--sb-navy);
     box-shadow: 0 0 0 1px var(--sb-navy), var(--sb-shadow-sm);
@@ -786,6 +789,9 @@ form .btn { margin-top: .25rem; }
     display: block;
 }
 
+@media (min-width: 576px) {
+    .sb-court-thumb-sm { width: 150px; }
+}
 @media (min-width: 992px) {
     .sb-sticky-panel { position: sticky; top: 92px; }
 }
@@ -853,8 +859,9 @@ form .btn { margin-top: .25rem; }
         flex: 0 0 38%;
         max-width: 140px;
     }
-    .table-mobile-cards tbody td[data-label] > * { text-align: right; max-width: 60%; }
-    .table-mobile-cards tbody td[data-label]:empty { display: none; }
+    .table-mobile-cards tbody td[data-label] > * { text-align: right; max-width: 60%; overflow-wrap: anywhere; }
+    .table-mobile-cards tbody td.sb-mobile-action-cell > * { max-width: none; width: 100%; }
+    .table-mobile-cards tbody td:empty { display: none; }
 }
 @media (max-width: 575.98px) {
     .card.p-4 { padding: 1.1rem !important; }

@@ -239,10 +239,13 @@ public class WebhookService(
                 gatewayTx.MaSuKienCong = payload.ReferenceCode;
                 gatewayTx.DuLieuWebhook = rawBody;
                 gatewayTx.NgayCapNhat = now;
-                db.NhatKyWebhooks.Add(BuildLog(payload, extractedCode, gatewayTx.Id, "DON_DA_HUY", "Đơn đã bị hủy trước khi nhận webhook; không tự động xác nhận.", rawBody, now));
+                var walletNote = await CreditLateWebhookToWalletAsync(order, payload, now, "Hoàn tiền SePay về muộn (đơn đã hủy)");
+                db.NhatKyWebhooks.Add(BuildLog(payload, extractedCode, gatewayTx.Id, "DON_DA_HUY", $"Đơn đã bị hủy trước khi nhận webhook; không tự động xác nhận.{walletNote}", rawBody, now));
                 await db.SaveChangesAsync();
                 await tx.CommitAsync();
-                return new WebhookProcessResult { StatusCode = 200, Success = true, ProcessingStatus = "DON_DA_HUY", Message = "Order already cancelled", OrderId = order.Id, GatewayTxId = gatewayTx.Id };
+                if (updates is not null && order.NguoiDungId.HasValue)
+                    await updates.PaymentChanged(order.Id, order.NguoiDungId);
+                return new WebhookProcessResult { StatusCode = 200, Success = true, ProcessingStatus = "DON_DA_HUY", Message = "Order already cancelled", OrderId = order.Id, UserId = order.NguoiDungId, GatewayTxId = gatewayTx.Id };
             }
 
             var paid = await OrderFinance.NetPaidAsync(db, order.Id);
@@ -263,10 +266,13 @@ public class WebhookService(
                     gatewayTx.MaGiaoDichNganHang = sepayIdStr;
                     gatewayTx.DuLieuWebhook = rawBody;
                     gatewayTx.NgayCapNhat = now;
-                    db.NhatKyWebhooks.Add(BuildLog(payload, extractedCode, gatewayTx.Id, "LOI_XU_LY", "Đơn hết hạn không còn chi tiết slot.", rawBody, now));
+                    var walletNote = await CreditLateWebhookToWalletAsync(order, payload, now, "Hoàn tiền SePay về muộn (đơn hết hạn không còn slot)");
+                    db.NhatKyWebhooks.Add(BuildLog(payload, extractedCode, gatewayTx.Id, "LOI_XU_LY", $"Đơn hết hạn không còn chi tiết slot.{walletNote}", rawBody, now));
                     await db.SaveChangesAsync();
                     await tx.CommitAsync();
-                    return new WebhookProcessResult { StatusCode = 200, Success = true, ProcessingStatus = "LOI_XU_LY", Message = "Expired order has no slots", OrderId = order.Id };
+                    if (updates is not null && order.NguoiDungId.HasValue)
+                        await updates.PaymentChanged(order.Id, order.NguoiDungId);
+                    return new WebhookProcessResult { StatusCode = 200, Success = true, ProcessingStatus = "LOI_XU_LY", Message = "Expired order has no slots", OrderId = order.Id, UserId = order.NguoiDungId, GatewayTxId = gatewayTx.Id };
                 }
 
                 // Check if slots are still free before late confirmation
@@ -291,10 +297,13 @@ public class WebhookService(
                         gatewayTx.MaGiaoDichNganHang = sepayIdStr;
                         gatewayTx.DuLieuWebhook = rawBody;
                         gatewayTx.NgayCapNhat = now;
-                        db.NhatKyWebhooks.Add(BuildLog(payload, extractedCode, gatewayTx.Id, "LOI_XU_LY", "Webhook đến muộn và khung giờ đã có người đặt/khóa; cần hoàn tiền.", rawBody, now));
+                        var walletNote = await CreditLateWebhookToWalletAsync(order, payload, now, "Hoàn tiền SePay về muộn (khung giờ đã có người đặt/khóa)");
+                        db.NhatKyWebhooks.Add(BuildLog(payload, extractedCode, gatewayTx.Id, "LOI_XU_LY", $"Webhook đến muộn và khung giờ đã có người đặt/khóa.{walletNote}", rawBody, now));
                         await db.SaveChangesAsync();
                         await tx.CommitAsync();
-                        return new WebhookProcessResult { StatusCode = 200, Success = true, ProcessingStatus = "LOI_XU_LY", Message = "Late webhook slot conflict", OrderId = order.Id, GatewayTxId = gatewayTx.Id };
+                        if (updates is not null && order.NguoiDungId.HasValue)
+                            await updates.PaymentChanged(order.Id, order.NguoiDungId);
+                        return new WebhookProcessResult { StatusCode = 200, Success = true, ProcessingStatus = "LOI_XU_LY", Message = "Late webhook slot conflict", OrderId = order.Id, UserId = order.NguoiDungId, GatewayTxId = gatewayTx.Id };
                     }
                 }
 
@@ -427,6 +436,26 @@ public class WebhookService(
                 Message = "Duplicate prevented by database constraint"
             };
         }
+    }
+
+    private async Task<string> CreditLateWebhookToWalletAsync(DonDatSan order, SePayWebhookPayload payload, DateTime now, string reason)
+    {
+        if (!order.NguoiDungId.HasValue)
+            return $" Đơn vãng lai (không có tài khoản); cần hoàn tiền thủ công {payload.TransferAmount:N0} đ.";
+
+        var key = $"SEPAY_LATE_WALLET:{payload.Id}";
+        if (await db.GiaoDichVis.AnyAsync(v => v.KhoaChongLap == key))
+            return " Giao dịch đã được hoàn vào ví trước đó.";
+
+        var lockedWallet = await walletService.LockOrCreateWalletAsync(order.NguoiDungId.Value, now);
+        db.GiaoDichVis.Add(WalletService.CreateLedgerEntry(
+            lockedWallet,
+            "HOAN",
+            payload.TransferAmount,
+            key,
+            $"{reason} — đơn {order.MaDatSan}",
+            now));
+        return $" Đã tự động cộng {payload.TransferAmount:N0} đ vào ví khách hàng.";
     }
 
     private static void MarkGatewaySuccess(GiaoDichCongThanhToan gw, SePayWebhookPayload payload, string rawBody, DateTime now)

@@ -241,15 +241,23 @@ public static class FinanceChecks
                 "Finance 13: Already fully paid order cannot be confirmed twice");
         }
 
-        // 14. Cancelled order -> webhook cannot reactivate/pay cancelled order
-        var cancelWebhookOrder = await Book(customer, slot, 22);
+        // 14. Cancelled order -> webhook cannot reactivate/pay cancelled order, and P0-02 auto-refunds to wallet
+        long lateWebhookUser;
+        await using (var db = new QuanLySanBaiContext(options))
+        {
+            var u = new NguoiDung { HoVaTen = "LATE_WEBHOOK_USER", SoDienThoai = "0988000099", MatKhauHash = "TEST_HASH", TrangThai = true, NgayTao = VietnamTime.Now, NgayCapNhat = VietnamTime.Now };
+            db.NguoiDungs.Add(u);
+            await db.SaveChangesAsync();
+            lateWebhookUser = u.Id;
+        }
+        var cancelWebhookOrder = await Book(lateWebhookUser, slot, 22);
         string cancelGwCode;
         await using (var db = new QuanLySanBaiContext(options))
         {
-            var gwId = await MakePaymentSvc(db).CreateBookingQr(customer, cancelWebhookOrder, "COC");
+            var gwId = await MakePaymentSvc(db).CreateBookingQr(lateWebhookUser, cancelWebhookOrder, "COC");
             cancelGwCode = (await db.GiaoDichCongThanhToans.SingleAsync(g => g.Id == gwId)).MaDonHangCong;
             var ord = await db.DonDatSans.SingleAsync(d => d.Id == cancelWebhookOrder);
-            await new OperationService(db, new AccessService(db), TimeProvider.System, opOpt).Cancel(customer, new OrderActionForm
+            await new OperationService(db, new AccessService(db), TimeProvider.System, opOpt).Cancel(lateWebhookUser, new OrderActionForm
             {
                 Id = cancelWebhookOrder,
                 Version = Convert.ToBase64String(ord.RowVersion),
@@ -259,10 +267,12 @@ public static class FinanceChecks
         await using (var db = new QuanLySanBaiContext(options))
         {
             var res = await MakeWebhookSvc(db).ProcessSePayWebhook(MakeWebhookJson(100008, 50000.25m, cancelGwCode), "Apikey SEPAY_TEST_API_KEY_999");
+            var lw = await db.ViNguoiDungs.SingleAsync(w => w.NguoiDungId == lateWebhookUser);
             Check(res.ProcessingStatus == "DON_DA_HUY" &&
                   await scalar($"SELECT COUNT(*) FROM Don_Dat_San WHERE id={cancelWebhookOrder} AND trang_thai='DA_HUY'") == 1 &&
-                  await scalar($"SELECT COUNT(*) FROM Thanh_Toan_Don WHERE don_dat_san_id={cancelWebhookOrder}") == 0,
-                "Finance 14: Webhook never pays or reactivates a cancelled order");
+                  await scalar($"SELECT COUNT(*) FROM Thanh_Toan_Don WHERE don_dat_san_id={cancelWebhookOrder}") == 0 &&
+                  lw.SoDuKhaDung == 50000.25m,
+                "Finance 14: Webhook never pays cancelled order and refunds to wallet");
         }
 
         // 12 & 15. Expired QR / Late webhook after HoldExpiryWorker runs
@@ -287,12 +297,12 @@ public static class FinanceChecks
                 "Finance 12 & 15A: Late webhook after expiry/QR expiration recovers order if slot is still free");
         }
 
-        // Case B: Slot already taken by another user -> late webhook does NOT double-book
-        var lateConflictOrder = await Book(customer, slot, 24);
+        // Case B: Slot already taken by another user -> late webhook does NOT double-book and P0-02 credits wallet
+        var lateConflictOrder = await Book(lateWebhookUser, slot, 24);
         string lateConflictCode;
         await using (var db = new QuanLySanBaiContext(options))
         {
-            var gwId = await MakePaymentSvc(db).CreateBookingQr(customer, lateConflictOrder, "COC");
+            var gwId = await MakePaymentSvc(db).CreateBookingQr(lateWebhookUser, lateConflictOrder, "COC");
             lateConflictCode = (await db.GiaoDichCongThanhToans.SingleAsync(g => g.Id == gwId)).MaDonHangCong;
         }
         await sql($"UPDATE Don_Dat_San SET thoi_gian_het_han_giu_cho=DATEADD(MINUTE,-5,DATEADD(HOUR,7,SYSUTCDATETIME())) WHERE id={lateConflictOrder}");
@@ -302,9 +312,11 @@ public static class FinanceChecks
         await using (var db = new QuanLySanBaiContext(options))
         {
             var res = await MakeWebhookSvc(db).ProcessSePayWebhook(MakeWebhookJson(100010, 50000.25m, lateConflictCode), "Apikey SEPAY_TEST_API_KEY_999");
+            var lw = await db.ViNguoiDungs.SingleAsync(w => w.NguoiDungId == lateWebhookUser);
             Check(res.ProcessingStatus == "LOI_XU_LY" &&
-                  await scalar($"SELECT COUNT(*) FROM Don_Dat_San WHERE id={lateConflictOrder} AND trang_thai='HET_HAN'") == 1,
-                "Finance 15B: Late webhook blocked from double-booking when slot already taken");
+                  await scalar($"SELECT COUNT(*) FROM Don_Dat_San WHERE id={lateConflictOrder} AND trang_thai='HET_HAN'") == 1 &&
+                  lw.SoDuKhaDung == 100000.50m,
+                "Finance 15B: Late webhook blocked from double-booking and refunds to wallet");
         }
 
         // 16. Two concurrent webhooks arriving simultaneously

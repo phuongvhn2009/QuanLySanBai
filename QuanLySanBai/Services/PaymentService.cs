@@ -29,12 +29,13 @@ public class PaymentService(
             ?? throw new BusinessException("Không tìm thấy đơn đặt sân.");
 
         var isOwner = order.NguoiDungId == actorUserId;
-        var canCollect = await access.HasPermission(actorUserId, order.CoSoId, "THU_TIEN");
-        var canView = isOwner || canCollect || await access.HasPermission(actorUserId, order.CoSoId, "XEM_LICH");
+        var canCollect = await access.HasOperationalPermission(actorUserId, order.CoSoId, "THU_TIEN");
+        var canView = isOwner || canCollect || await access.HasOperationalPermission(actorUserId, order.CoSoId, "XEM_LICH");
         if (!canView)
             throw new FacilityAccessException();
 
         var paid = await OrderFinance.NetPaidAsync(db, orderId);
+        var now = await ServerNowAsync();
 
         decimal walletBalance = 0m;
         if (isOwner)
@@ -68,7 +69,8 @@ public class PaymentService(
             CanCollectCash = canCollect,
             SePayConfigured = vietQr.IsConfigured,
             Version = Convert.ToBase64String(order.RowVersion),
-            ThoiGianHetHanGiuCho = order.ThoiGianHetHanGiuCho
+            ThoiGianHetHanGiuCho = order.ThoiGianHetHanGiuCho,
+            ServerNow = now
         };
     }
 
@@ -85,7 +87,7 @@ public class PaymentService(
             ?? throw new BusinessException("Không tìm thấy đơn đặt sân.");
 
         var isOwner = order.NguoiDungId == actorUserId;
-        var canCollect = await access.HasPermission(actorUserId, order.CoSoId, "THU_TIEN");
+        var canCollect = await access.HasOperationalPermission(actorUserId, order.CoSoId, "THU_TIEN");
         if (!isOwner && !canCollect)
             throw new FacilityAccessException();
 
@@ -168,8 +170,8 @@ public class PaymentService(
         if (!authorized && gw.DonDatSan is not null)
         {
             authorized = gw.DonDatSan.NguoiDungId == actorUserId
-                || await access.HasPermission(actorUserId, gw.DonDatSan.CoSoId, "XEM_LICH")
-                || await access.HasPermission(actorUserId, gw.DonDatSan.CoSoId, "THU_TIEN");
+                || await access.HasOperationalPermission(actorUserId, gw.DonDatSan.CoSoId, "XEM_LICH")
+                || await access.HasOperationalPermission(actorUserId, gw.DonDatSan.CoSoId, "THU_TIEN");
         }
         if (!authorized)
             throw new FacilityAccessException();
@@ -259,7 +261,7 @@ public class PaymentService(
             ?? throw new BusinessException("Không tìm thấy đơn đặt sân.");
 
         if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == actorUserId && u.TrangThai) ||
-            !await access.HasPermission(actorUserId, order.CoSoId, "THU_TIEN"))
+            !await access.HasOperationalPermission(actorUserId, order.CoSoId, "THU_TIEN"))
             throw new FacilityAccessException();
 
         if (!string.IsNullOrEmpty(form.Version) && Convert.ToBase64String(order.RowVersion) != form.Version)
@@ -345,8 +347,8 @@ public class PaymentService(
 
         var order = payment.DonDatSan;
         var authorized = order.NguoiDungId == actorUserId
-            || await access.HasPermission(actorUserId, order.CoSoId, "XEM_LICH")
-            || await access.HasPermission(actorUserId, order.CoSoId, "THU_TIEN");
+            || await access.HasOperationalPermission(actorUserId, order.CoSoId, "XEM_LICH")
+            || await access.HasOperationalPermission(actorUserId, order.CoSoId, "THU_TIEN");
         if (!authorized)
             throw new FacilityAccessException();
 

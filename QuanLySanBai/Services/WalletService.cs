@@ -280,6 +280,11 @@ public class WalletService(
             throw new BusinessException("Số tài khoản ngân hàng phải gồm 6–20 chữ số.");
         if (accountHolder.Length is < 2 or > 100 || !Regex.IsMatch(accountHolder, @"^[\p{L}0-9\s.'-]+$") || !Regex.IsMatch(accountHolder, @"\p{L}"))
             throw new BusinessException("Tên chủ tài khoản không hợp lệ.");
+        if (form.Key is not null && form.Key.Length > 100)
+            throw new BusinessException("Khóa chống lặp không hợp lệ.");
+
+        var trimmedKey = string.IsNullOrWhiteSpace(form.Key) ? null : form.Key.Trim();
+        var ledgerKey = trimmedKey is not null ? $"HOLD:{trimmedKey}" : $"HOLD:{Guid.NewGuid():N}";
 
         await GetOrCreateWallet(userId);
         if (db.ChangeTracker.HasChanges())
@@ -288,6 +293,21 @@ public class WalletService(
 
         await using var tx = await db.Database.BeginTransactionAsync();
         var lockedWallet = await LockWalletByUserIdAsync(userId);
+        if (trimmedKey is not null)
+        {
+            var existingHold = await db.GiaoDichVis.SingleOrDefaultAsync(g => g.KhoaChongLap == ledgerKey);
+            if (existingHold is not null)
+            {
+                var existingReq = await db.YeuCauRutTiens.SingleOrDefaultAsync(r => r.GiaoDichGiuTienId == existingHold.Id);
+                if (existingReq is null || existingReq.ViId != lockedWallet.Id || existingReq.SoTien != form.Amount ||
+                    !string.Equals(existingReq.TenNganHang, bankName, StringComparison.Ordinal) ||
+                    !string.Equals(existingReq.SoTaiKhoan, accountNumber, StringComparison.Ordinal) ||
+                    !string.Equals(existingReq.TenChuTaiKhoan, accountHolder, StringComparison.Ordinal))
+                    throw new BusinessException("Khóa yêu cầu rút tiền đã được dùng cho giao dịch khác.");
+                await tx.CommitAsync();
+                return existingReq.Id;
+            }
+        }
         if (lockedWallet.TrangThai != "HOAT_DONG")
             throw new BusinessException("Ví đang bị khóa.");
         if (lockedWallet.SoDuKhaDung < form.Amount)
@@ -298,7 +318,7 @@ public class WalletService(
             lockedWallet,
             "GIU_TIEN",
             form.Amount,
-            $"HOLD:{Guid.NewGuid():N}",
+            ledgerKey,
             $"Tạm giữ tiền cho yêu cầu rút về {bankName} - {accountNumber}",
             now);
         db.GiaoDichVis.Add(holdEntry);

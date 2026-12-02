@@ -100,7 +100,7 @@
                 else
                 {
                     <div class="table-responsive">
-                        <table class="table align-middle mb-0">
+                        <table class="table align-middle mb-0 table-mobile-cards">
                             <thead class="table-light">
                                 <tr>
                                     <th>Sân / loại sân</th>
@@ -114,7 +114,7 @@
                                 {
                                     var img = CourtImageResolver.PrimaryForCourt(s);
                                     <tr>
-                                        <td>
+                                        <td data-label="Sân">
                                             <div class="d-flex align-items-center gap-3">
                                                 <div class="sb-mini-thumb">
                                                     <img src="@img.Url" alt="@s.TenSan" loading="lazy" />
@@ -125,7 +125,7 @@
                                                 </div>
                                             </div>
                                         </td>
-                                        <td>
+                                        <td data-label="Hình ảnh">
                                             @if (img.IsRealPhoto)
                                             {
                                                 <span class="sb-pill sb-pill-success">@img.PhotoCount ảnh thực tế</span>
@@ -135,14 +135,16 @@
                                                 <span class="sb-pill sb-pill-neutral">Ảnh mặc định</span>
                                             }
                                         </td>
-                                        <td>
-                                            <span class="sb-pill @(s.DangHoatDong ? "sb-pill-success" : "sb-pill-neutral")">@(s.DangHoatDong ? "Hoạt động" : "Ngừng")</span>
-                                            @if (s.DangBaoTri)
-                                            {
-                                                <span class="sb-pill sb-pill-pending">Bảo trì</span>
-                                            }
+                                        <td data-label="Trạng thái">
+                                            <div>
+                                                <span class="sb-pill @(s.DangHoatDong ? "sb-pill-success" : "sb-pill-neutral")">@(s.DangHoatDong ? "Hoạt động" : "Ngừng")</span>
+                                                @if (s.DangBaoTri)
+                                                {
+                                                    <span class="sb-pill sb-pill-pending">Bảo trì</span>
+                                                }
+                                            </div>
                                         </td>
-                                        <td class="text-end">
+                                        <td data-label="Thao tác" class="text-end sb-mobile-action-cell">
                                             <a class="btn btn-sm btn-outline-secondary" asp-action="Court" asp-route-facilityId="@c.Id" asp-route-id="@s.Id">Sửa sân &amp; Ảnh</a>
                                         </td>
                                     </tr>
@@ -163,17 +165,19 @@
                         <p class="text-muted small mb-3">Mặc định cơ sở: <strong>@c.GioMoCua–@(c.GioDongCua == TimeOnly.MinValue ? "24:00" : c.GioDongCua.ToString())</strong> (00:00 là 24:00).</p>
                         @if (Model.Hours.Count > 0)
                         {
-                            <table class="table table-sm mb-3">
-                                <tbody>
-                                    @foreach (var h in Model.Hours)
-                                    {
-                                        <tr>
-                                            <td><strong>@FacilityService.WeekdayName(h.ThuTrongTuan)</strong></td>
-                                            <td>@(h.NghiCaNgay ? "Nghỉ cả ngày" : $"{h.GioMoCua} – {(h.GioDongCua == TimeOnly.MinValue ? "24:00" : h.GioDongCua.ToString())}")</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                            <div class="table-responsive">
+                                <table class="table table-sm mb-3 table-mobile-cards">
+                                    <tbody>
+                                        @foreach (var h in Model.Hours)
+                                        {
+                                            <tr>
+                                                <td data-label="Thứ"><strong>@FacilityService.WeekdayName(h.ThuTrongTuan)</strong></td>
+                                                <td data-label="Giờ mở cửa"><span>@(h.NghiCaNgay ? "Nghỉ cả ngày" : $"{h.GioMoCua} – {(h.GioDongCua == TimeOnly.MinValue ? "24:00" : h.GioDongCua.ToString())}")</span></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                         }
                         <form asp-action="Hours" method="post" class="border rounded p-3 bg-light">
                             <input name="FacilityId" value="@c.Id" type="hidden" />
@@ -326,7 +330,7 @@
             else
             {
                 <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
+                    <table class="table table-sm align-middle mb-0 table-mobile-cards">
                         <thead class="table-light">
                             <tr>
                                 <th>Sân</th>
@@ -343,23 +347,14 @@
                             @foreach (var p in Model.Prices.OrderByDescending(x => x.DangApDung).ThenBy(x => x.San.TenSan).ThenBy(x => x.KhungGio.GioBatDau).ThenBy(x => x.ThuTrongTuan))
                             {
                                 <tr class="@(p.DangApDung ? "" : "opacity-50")">
-                                    <td><strong>@p.San.TenSan</strong></td>
-                                    <td>@p.KhungGio.GioBatDau.ToString("HH:mm")–@(p.KhungGio.GioKetThuc == TimeOnly.MinValue ? "24:00" : p.KhungGio.GioKetThuc.ToString("HH:mm"))</td>
-                                    <td><span class="badge bg-light text-dark border">@FacilityService.WeekdayName(p.ThuTrongTuan)</span></td>
-                                    <td class="small">@p.NgayHieuLucTu.ToString("dd/MM/yyyy") – @(p.NgayHieuLucDen?.ToString("dd/MM/yyyy") ?? "Vô thời hạn")</td>
-                                    <td class="text-end fw-bold text-primary">@p.GiaThue.ToString("N0") đ</td>
-                                    <td class="text-end">@p.TienCocToiThieu.ToString("N0") đ</td>
-                                    <td><span class="badge @(p.DangApDung ? "bg-success" : "bg-secondary")">@(p.DangApDung ? "Áp dụng" : "Đã tắt")</span></td>
-                                    <td class="text-end">
-                                        @if (p.DangApDung)
-                                        {
-                                            <form asp-action="StopPrice" method="post" class="m-0">
-                                                <input name="facilityId" value="@c.Id" type="hidden" />
-                                                <input name="id" value="@p.Id" type="hidden" />
-                                                <button class="btn btn-sm btn-outline-danger">Tắt giá</button>
-                                            </form>
-                                        }
-                                    </td>
+                                    <td data-label="Sân"><strong>@p.San.TenSan</strong></td>
+                                    <td data-label="Khung giờ"><span>@p.KhungGio.GioBatDau.ToString("HH:mm")–@(p.KhungGio.GioKetThuc == TimeOnly.MinValue ? "24:00" : p.KhungGio.GioKetThuc.ToString("HH:mm"))</span></td>
+                                    <td data-label="Thứ"><span class="badge bg-light text-dark border">@FacilityService.WeekdayName(p.ThuTrongTuan)</span></td>
+                                    <td data-label="Hiệu lực" class="small"><span>@p.NgayHieuLucTu.ToString("dd/MM/yyyy") – @(p.NgayHieuLucDen?.ToString("dd/MM/yyyy") ?? "Vô thời hạn")</span></td>
+                                    <td data-label="Giá thuê" class="text-end fw-bold text-primary"><span>@p.GiaThue.ToString("N0") đ</span></td>
+                                    <td data-label="Cọc tối thiểu" class="text-end"><span>@p.TienCocToiThieu.ToString("N0") đ</span></td>
+                                    <td data-label="Trạng thái"><span class="badge @(p.DangApDung ? "bg-success" : "bg-secondary")">@(p.DangApDung ? "Áp dụng" : "Đã tắt")</span></td>
+                                    <td class="text-end sb-mobile-action-cell">@if (p.DangApDung){<form asp-action="StopPrice" method="post" class="m-0"><input name="facilityId" value="@c.Id" type="hidden" /><input name="id" value="@p.Id" type="hidden" /><button class="btn btn-sm btn-outline-danger">Tắt giá</button></form>}</td>
                                 </tr>
                             }
                         </tbody>
@@ -455,7 +450,7 @@
                 else
                 {
                     <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
+                        <table class="table table-sm align-middle mb-0 table-mobile-cards">
                             <thead class="table-light">
                                 <tr><th>Sân</th><th>Từ</th><th>Đến</th><th>Lý do</th><th>Trạng thái</th><th></th></tr>
                             </thead>
@@ -463,21 +458,12 @@
                                 @foreach (var l in Model.Locks.OrderByDescending(x => x.Id))
                                 {
                                     <tr>
-                                        <td><strong>@l.San.TenSan</strong></td>
-                                        <td class="small">@l.BatDauLuc.ToString("dd/MM/yyyy HH:mm")</td>
-                                        <td class="small">@l.KetThucLuc.ToString("dd/MM/yyyy HH:mm")</td>
-                                        <td>@l.LyDo</td>
-                                        <td><span class="badge @(l.TrangThai == "DANG_AP_DUNG" ? "bg-warning text-dark" : "bg-secondary")">@(l.TrangThai == "DANG_AP_DUNG" ? "Đang khóa" : "Đã gỡ")</span></td>
-                                        <td class="text-end">
-                                            @if (l.TrangThai == "DANG_AP_DUNG")
-                                            {
-                                                <form asp-action="CancelLock" method="post" class="m-0">
-                                                    <input name="facilityId" value="@c.Id" type="hidden" />
-                                                    <input name="id" value="@l.Id" type="hidden" />
-                                                    <button class="btn btn-sm btn-secondary">Gỡ khóa</button>
-                                                </form>
-                                            }
-                                        </td>
+                                        <td data-label="Sân"><strong>@l.San.TenSan</strong></td>
+                                        <td data-label="Từ" class="small"><span>@l.BatDauLuc.ToString("dd/MM/yyyy HH:mm")</span></td>
+                                        <td data-label="Đến" class="small"><span>@l.KetThucLuc.ToString("dd/MM/yyyy HH:mm")</span></td>
+                                        <td data-label="Lý do"><span>@l.LyDo</span></td>
+                                        <td data-label="Trạng thái"><span class="badge @(l.TrangThai == "DANG_AP_DUNG" ? "bg-warning text-dark" : "bg-secondary")">@(l.TrangThai == "DANG_AP_DUNG" ? "Đang khóa" : "Đã gỡ")</span></td>
+                                        <td class="text-end sb-mobile-action-cell">@if (l.TrangThai == "DANG_AP_DUNG"){<form asp-action="CancelLock" method="post" class="m-0"><input name="facilityId" value="@c.Id" type="hidden" /><input name="id" value="@l.Id" type="hidden" /><button class="btn btn-sm btn-secondary">Gỡ khóa</button></form>}</td>
                                     </tr>
                                 }
                             </tbody>

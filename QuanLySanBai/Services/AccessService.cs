@@ -13,8 +13,17 @@ public class AccessService(QuanLySanBaiContext db)
     public Task<bool> CanManage(long userId, long facilityId) =>
         HasPermission(userId, facilityId, "QUAN_LY_THANH_VIEN");
 
-    public async Task<bool> HasPermission(long userId, long facilityId, string permission) =>
-        await db.CoSos.AnyAsync(c => c.Id == facilityId && c.TrangThaiDuyet == "DA_DUYET" &&
+    public Task<bool> HasPermission(long userId, long facilityId, string permission) =>
+        HasPermissionInternal(userId, facilityId, permission, allowPendingApproval: false);
+
+    /// <summary>Allows operational rights on existing orders when an approved facility temporarily returns to CHO_DUYET.</summary>
+    public Task<bool> HasOperationalPermission(long userId, long facilityId, string permission) =>
+        HasPermissionInternal(userId, facilityId, permission,
+            allowPendingApproval: permission is "XEM_LICH" or "THU_TIEN" or "CHECK_IN" or "DOI_HUY_DON");
+
+    private Task<bool> HasPermissionInternal(long userId, long facilityId, string permission, bool allowPendingApproval) =>
+        db.CoSos.AnyAsync(c => c.Id == facilityId &&
+            (c.TrangThaiDuyet == "DA_DUYET" || (allowPendingApproval && c.TrangThaiDuyet == "CHO_DUYET" && c.DonDatSans.Any())) &&
             (c.ChuSoHuuId == userId || c.ThanhVienCoSos.Any(m => m.NguoiDungId == userId && m.TrangThaiHoatDong &&
                 m.PhanQuyenThanhViens.Any(p => p.QuyenHan.MaQuyen == permission))));
 

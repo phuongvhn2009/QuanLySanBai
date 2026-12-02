@@ -21,7 +21,7 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
         var pages=Math.Max(1,(int)Math.Ceiling(await q.CountAsync()/20d));page=Math.Clamp(page,1,pages);
         var access = new AccessService(db);
         ViewBag.CanCreate = await db.CoSos.AnyAsync(c => c.Id == facilityId && c.ChuSoHuuId == Actor) || await access.HasPermission(Actor, facilityId, "TAO_DON");
-        ViewBag.CanCheckIn = await access.HasPermission(Actor, facilityId, "CHECK_IN");
+        ViewBag.CanCheckIn = await access.HasOperationalPermission(Actor, facilityId, "CHECK_IN");
         ViewBag.CourtIds = await bookingService.PublicCourts.Where(s => s.CoSoId == facilityId).Select(s => s.Id).ToListAsync();
         return View(new OperationList(await q.Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.San).OrderByDescending(d=>d.Id).Skip((page-1)*20).Take(20).ToListAsync(),facilityId,page,pages,date,status,phone));
     }

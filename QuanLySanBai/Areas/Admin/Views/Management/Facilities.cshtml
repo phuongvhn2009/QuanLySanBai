@@ -58,7 +58,7 @@
     else
     {
         <div class="table-responsive">
-            <table class="table align-middle mb-0">
+            <table class="table align-middle mb-0 table-mobile-cards">
                 <thead>
                     <tr>
                         <th>Cơ sở &amp; Ảnh sân</th>
@@ -75,35 +75,39 @@
                             .Take(4)
                             .ToList();
                         <tr>
-                            <td>
-                                <div class="fw-bold">@c.TenCoSo</div>
-                                <div class="small text-muted mb-1">@c.DiaChi</div>
-                                @if (uploadedPhotos.Count > 0)
-                                {
-                                    <div class="d-flex gap-1 flex-wrap mt-1">
-                                        @foreach (var ph in uploadedPhotos)
-                                        {
-                                            <a href="@ph.DuongDan" target="_blank" rel="noopener" title="Ảnh thực tế @ph.TenSan" class="sb-mini-thumb" style="width:52px;height:34px;">
-                                                <img src="@ph.DuongDan" alt="Ảnh sân @ph.TenSan" loading="lazy" />
-                                            </a>
-                                        }
-                                    </div>
-                                }
-                                else if (c.Sans.Count > 0)
-                                {
-                                    <div class="small text-muted">@c.Sans.Count sân · chưa tải ảnh thực tế</div>
-                                }
+                            <td data-label="Cơ sở &amp; Ảnh">
+                                <div>
+                                    <div class="fw-bold">@c.TenCoSo</div>
+                                    <div class="small text-muted mb-1">@c.DiaChi</div>
+                                    @if (uploadedPhotos.Count > 0)
+                                    {
+                                        <div class="d-flex gap-1 flex-wrap justify-content-md-start justify-content-end mt-1">
+                                            @foreach (var ph in uploadedPhotos)
+                                            {
+                                                <a href="@ph.DuongDan" target="_blank" rel="noopener" title="Ảnh thực tế @ph.TenSan" class="sb-mini-thumb" style="width:52px;height:34px;">
+                                                    <img src="@ph.DuongDan" alt="Ảnh sân @ph.TenSan" loading="lazy" />
+                                                </a>
+                                            }
+                                        </div>
+                                    }
+                                    else if (c.Sans.Count > 0)
+                                    {
+                                        <div class="small text-muted">@c.Sans.Count sân · chưa tải ảnh thực tế</div>
+                                    }
+                                </div>
                             </td>
-                            <td>
-                                <div class="fw-semibold">@c.ChuSoHuu.HoVaTen</div>
-                                <div class="small text-muted">@c.ChuSoHuu.SoDienThoai</div>
+                            <td data-label="Chủ sở hữu">
+                                <div>
+                                    <div class="fw-semibold">@c.ChuSoHuu.HoVaTen</div>
+                                    <div class="small text-muted">@c.ChuSoHuu.SoDienThoai</div>
+                                </div>
                             </td>
-                            <td>
+                            <td data-label="Trạng thái">
                                 <span class="sb-pill @(c.TrangThaiDuyet == "DA_DUYET" ? "sb-pill-success" : c.TrangThaiDuyet == "TU_CHOI" ? "sb-pill-danger" : "sb-pill-pending")">
                                     @(c.TrangThaiDuyet == "DA_DUYET" ? "Đã duyệt" : c.TrangThaiDuyet == "TU_CHOI" ? "Đã từ chối" : "Chờ duyệt")
                                 </span>
                             </td>
-                            <td class="text-end">
+                            <td data-label="Thao tác" class="text-end sb-mobile-action-cell">
                                 <div class="d-inline-flex gap-2 flex-wrap justify-content-end">
                                     @if (c.TrangThaiDuyet != "DA_DUYET")
                                     {

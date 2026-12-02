@@ -23,8 +23,8 @@
 <p><span class="status-label">@OrderLabels.Status(d.TrangThai)</span></p>
 <p class="text-break">@d.TenKhachHang · @d.SdtKhachHang · @(d.NguonDat == "TAI_QUAY" ? "Tại quầy" : "Khách đặt online")</p>
 <div class="card p-3 mb-3">
-    <p>Tổng tiền: <strong>@d.TongTienPhaiTra?.ToString("N2") đ</strong> · Cọc yêu cầu: @d.TienCocYeuCau.ToString("N2") đ</p>
-    <p>Đã thu: <strong>@Model.Paid.ToString("N2") đ</strong> · Còn phải thu: <strong>@remaining.ToString("N2") đ</strong></p>
+    <p>Tổng tiền: <strong>@((d.TongTienPhaiTra ?? 0m).ToString("#,##0.##")) đ</strong> · Cọc yêu cầu: @d.TienCocYeuCau.ToString("#,##0.##") đ</p>
+    <p>Đã thu: <strong>@Model.Paid.ToString("#,##0.##") đ</strong> · Còn phải thu: <strong>@remaining.ToString("#,##0.##") đ</strong></p>
     @foreach (var c in d.ChiTietDatSans.OrderByDescending(x => x.TrangThaiSlot != "DA_DOI"))
     {
         <p class="text-break">@c.San.TenSan · @c.NgaySuDung.ToString("dd/MM/yyyy") · @c.GioBatDau.ToString("HH:mm")–@(c.GioKetThuc == TimeOnly.MinValue ? "24:00" : c.GioKetThuc.ToString("HH:mm")) <span class="badge bg-light text-dark border">@OrderLabels.SlotStatus(c.TrangThaiSlot)</span></p>
@@ -124,7 +124,7 @@ else if (cancelPreview is not null && d.TrangThai is "CHO_THANH_TOAN" or "DA_XAC
             ? $"· người thu {p.NhanVienThu.HoVaTen}"
             : p.NhanVienThuId.HasValue ? $"· nhân viên #{p.NhanVienThuId}" : "· Tự động (Online)";
         <p class="mb-1 text-break">
-            @((p.NgayThanhToan ?? p.NgayTao).ToString("dd/MM/yyyy HH:mm")) · <strong>@p.SoTien.ToString("N2") đ</strong> · @OrderLabels.PaymentMethod(p.PhuongThuc) · @OrderLabels.PaymentPurpose(p.MucDich) · <span class="badge bg-light text-dark border">@OrderLabels.TransactionStatus(p.TrangThai)</span>
+            @((p.NgayThanhToan ?? p.NgayTao).ToString("dd/MM/yyyy HH:mm")) · <strong>@p.SoTien.ToString("#,##0.##") đ</strong> · @OrderLabels.PaymentMethod(p.PhuongThuc) · @OrderLabels.PaymentPurpose(p.MucDich) · <span class="badge bg-light text-dark border">@OrderLabels.TransactionStatus(p.TrangThai)</span>
             @if (p.SoTienKhachDua.HasValue)
             {
                 <span>(Khách đưa: @p.SoTienKhachDua.Value.ToString("N0") đ · Thừa: @(p.TienThua?.ToString("N0") ?? "0") đ)</span>

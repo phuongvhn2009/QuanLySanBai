@@ -31,8 +31,8 @@ public class UpdatesHub(QuanLySanBaiContext db, IOptions<BookingOptions> options
 
         var access = new AccessService(db);
         if (order.NguoiDungId != userId &&
-            !await access.HasPermission(userId, order.CoSoId, "XEM_LICH") &&
-            !await access.HasPermission(userId, order.CoSoId, "THU_TIEN"))
+            !await access.HasOperationalPermission(userId, order.CoSoId, "XEM_LICH") &&
+            !await access.HasOperationalPermission(userId, order.CoSoId, "THU_TIEN"))
             throw new HubException("Không có quyền theo dõi đơn này.");
 
         await Groups.AddToGroupAsync(Context.ConnectionId, "order:" + orderId);

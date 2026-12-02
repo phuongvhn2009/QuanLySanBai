@@ -10,9 +10,13 @@ namespace QuanLySanBai.Services;
 public class OperationService(QuanLySanBaiContext db,AccessService access,TimeProvider clock,IOptions<OperationOptions> options,RealtimeUpdates? updates=null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime.AddHours(7);
+    private Task<DateTime> CurrentNowAsync() =>
+        ReferenceEquals(clock, TimeProvider.System)
+            ? db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync()
+            : Task.FromResult(Now);
     public async Task Require(long actor,long facility,string right)
     {
-        if(!await db.NguoiDungs.AsNoTracking().AnyAsync(u=>u.Id==actor && u.TrangThai) || !await access.HasPermission(actor,facility,right)) throw new FacilityAccessException();
+        if(!await db.NguoiDungs.AsNoTracking().AnyAsync(u=>u.Id==actor && u.TrangThai) || !await access.HasOperationalPermission(actor,facility,right)) throw new FacilityAccessException();
     }
     private async Task Locked(Func<Task> work)
     {
@@ -96,7 +100,7 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             await updates.PaymentChanged(orderId, customerId);
         }
     }
-    private void ApplyCheckIn(DonDatSan d, long actor, string? code)
+    private void ApplyCheckIn(DonDatSan d, long actor, string? code, DateTime now)
     {
         var trimmed = code?.Trim();
         var active = ActiveSlots(d);
@@ -105,7 +109,6 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         if (string.IsNullOrWhiteSpace(trimmed) || !(string.Equals(trimmed, d.MaDatSan, StringComparison.Ordinal) || string.Equals(trimmed, d.MaQrCheckin, StringComparison.Ordinal)))
             throw new BusinessException("Mã đặt sân/QR không đúng đơn.");
         var c = active.Single();
-        var now = Now;
         if (now < VietnamTime.Start(c.NgaySuDung, c.GioBatDau).AddMinutes(-options.Value.CheckInEarlyMinutes) || now >= VietnamTime.End(c.NgaySuDung, c.GioKetThuc))
             throw new BusinessException($"Ngoài thời gian được check-in (mở từ {options.Value.CheckInEarlyMinutes} phút trước giờ chơi đến hết giờ chơi).");
         db.LichSuCheckIns.Add(new LichSuCheckIn { ChiTietDatSanId = c.Id, NhanVienCheckinId = actor, ThoiGianCheckin = now, PhuongThuc = string.Equals(trimmed, d.MaQrCheckin, StringComparison.Ordinal) ? "QR" : "THU_CONG" });
@@ -118,7 +121,8 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         await Locked(async()=>
         {
             var d=await Load(f.Id);await Require(actor,d.CoSoId,"CHECK_IN");Version(d,f.Version);
-            ApplyCheckIn(d, actor, f.Code);
+            var now = await CurrentNowAsync();
+            ApplyCheckIn(d, actor, f.Code, now);
             orderId = d.Id;
             customerId = d.NguoiDungId;
         });
@@ -138,7 +142,8 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             var d = await db.DonDatSans.Include(x => x.ChiTietDatSans)
                 .SingleOrDefaultAsync(x => x.CoSoId == facilityId && (x.MaQrCheckin == trimmed || x.MaDatSan == trimmed))
                 ?? throw new BusinessException("Không tìm thấy đơn phù hợp với mã QR/mã đặt sân tại cơ sở này.");
-            ApplyCheckIn(d, actor, trimmed);
+            var now = await CurrentNowAsync();
+            ApplyCheckIn(d, actor, trimmed, now);
             matchedId = d.Id;
             customerId = d.NguoiDungId;
         });
@@ -155,9 +160,10 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             var d=await Load(f.Id);await Require(actor,d.CoSoId,"CHECK_IN");Version(d,f.Version);
             var active=ActiveSlots(d);
             if(d.TrangThai!="DANG_SU_DUNG" || active.Count!=1 || active.Any(c=>c.TrangThaiSlot!="DA_CHECK_IN")) throw new BusinessException("Đơn chưa check-in hoặc đã kết thúc.");
-            if(active.Any(c=>VietnamTime.End(c.NgaySuDung,c.GioKetThuc)>Now)) throw new BusinessException("Chưa đến giờ kết thúc buổi.");
+            var now = await CurrentNowAsync();
+            if(active.Any(c=>VietnamTime.End(c.NgaySuDung,c.GioKetThuc)>now)) throw new BusinessException("Chưa đến giờ kết thúc buổi.");
             if(await Paid(d.Id)<(d.TongTienPhaiTra ?? 0m)) throw new BusinessException("Chưa thu đủ tiền.");
-            Transition(d,"HOAN_THANH","HOAN_THANH",Now);
+            Transition(d,"HOAN_THANH","HOAN_THANH",now);
             orderId = d.Id;
             customerId = d.NguoiDungId;
         });
@@ -176,14 +182,15 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             if(d.TrangThai is not("CHO_THANH_TOAN" or "DA_XAC_NHAN") || string.IsNullOrWhiteSpace(f.Reason) || f.Reason.Length>1000) throw new BusinessException("Đơn không thể hủy hoặc chưa nhập lý do hợp lệ.");
             if(await db.ThanhToanDons.AnyAsync(p=>p.DonDatSanId==d.Id && (p.TrangThai=="THANH_CONG" || p.TrangThai=="DANG_XU_LY"))) throw new BusinessException("Đơn đã thu tiền hoặc đang xử lý tiền; phải đi qua quy trình hoàn tiền.");
             var active=ActiveSlots(d);
-            if(active.Any(c=>VietnamTime.Start(c.NgaySuDung,c.GioBatDau)<=Now)) throw new BusinessException("Đã đến giờ sử dụng, không thể hủy theo luồng chưa thu tiền.");
-            foreach(var c in active) db.LichSuHuySans.Add(new LichSuHuySan { ChiTietDatSanId=c.Id,NguoiYeuCauId=actor,NguoiXuLyId=actor,SoGioTruocTran=decimal.Round((decimal)(VietnamTime.Start(c.NgaySuDung,c.GioBatDau)-Now).TotalHours,2),LyDoHuy=f.Reason.Trim(),NgayHuy=Now });
+            var now = await CurrentNowAsync();
+            if(active.Any(c=>VietnamTime.Start(c.NgaySuDung,c.GioBatDau)<=now)) throw new BusinessException("Đã đến giờ sử dụng, không thể hủy theo luồng chưa thu tiền.");
+            foreach(var c in active) db.LichSuHuySans.Add(new LichSuHuySan { ChiTietDatSanId=c.Id,NguoiYeuCauId=actor,NguoiXuLyId=actor,SoGioTruocTran=decimal.Round((decimal)(VietnamTime.Start(c.NgaySuDung,c.GioBatDau)-now).TotalHours,2),LyDoHuy=f.Reason.Trim(),NgayHuy=now });
             var openQrs = await db.GiaoDichCongThanhToans.Where(g => g.DonDatSanId == d.Id && g.TrangThai == "KHOI_TAO").ToListAsync();
-            foreach (var qr in openQrs) { qr.TrangThai = "DA_HUY"; qr.NgayCapNhat = Now; }
+            foreach (var qr in openQrs) { qr.TrangThai = "DA_HUY"; qr.NgayCapNhat = now; }
             courts=active.Select(c=>c.SanId).Distinct().ToList();
             orderId = d.Id;
             customerId = d.NguoiDungId;
-            Transition(d,"DA_HUY","DA_HUY",Now);d.TongTienSan=0;d.TongTienDichVu=0;d.TongPhiPhat=0;d.TienGiamGia=0;d.TienCocYeuCau=0;
+            Transition(d,"DA_HUY","DA_HUY",now);d.TongTienSan=0;d.TongTienDichVu=0;d.TongPhiPhat=0;d.TienGiamGia=0;d.TienCocYeuCau=0;
         });
         if(updates is not null)
         {
@@ -212,7 +219,7 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             .Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.LichSuCheckIns).ThenInclude(h=>h.NhanVienCheckin)
             .Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.LichSuHuySan).ThenInclude(h=>h!.NguoiXuLy)
             .SingleOrDefaultAsync(d=>d.Id==id) ?? throw new BusinessException("Không tìm thấy đơn.");
-        await Require(actor,d.CoSoId,"XEM_LICH");return new() { Order=d,Paid=await Paid(id),Collect=await access.HasPermission(actor,d.CoSoId,"THU_TIEN"),CheckIn=await access.HasPermission(actor,d.CoSoId,"CHECK_IN"),Cancel=await access.HasPermission(actor,d.CoSoId,"DOI_HUY_DON") };
+        await Require(actor,d.CoSoId,"XEM_LICH");return new() { Order=d,Paid=await Paid(id),Collect=await access.HasOperationalPermission(actor,d.CoSoId,"THU_TIEN"),CheckIn=await access.HasOperationalPermission(actor,d.CoSoId,"CHECK_IN"),Cancel=await access.HasOperationalPermission(actor,d.CoSoId,"DOI_HUY_DON") };
     }
 }
 

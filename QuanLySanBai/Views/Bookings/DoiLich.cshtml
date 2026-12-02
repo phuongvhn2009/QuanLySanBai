@@ -22,13 +22,17 @@
 }
 else
 {
-    <form method="get" class="card p-3 mb-4 d-flex flex-row gap-2 align-items-end flex-wrap">
+    <form method="get" class="card p-3 mb-4">
         <input type="hidden" name="id" value="@Model.Order.Id" />
-        <label class="mb-0">
-            Xem khung giờ trống ngày
-            <input type="date" name="date" min="@QuanLySanBai.Services.VietnamTime.Today.ToString("yyyy-MM-dd")" value="@Model.SelectedDate.ToString("yyyy-MM-dd")" class="form-control" />
-        </label>
-        <button type="submit" class="btn btn-outline-primary">Tìm khung giờ trống</button>
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-sm-auto flex-sm-grow-1">
+                <label class="form-label small fw-semibold mb-1" for="reschedDateInput">Xem khung giờ trống ngày</label>
+                <input id="reschedDateInput" type="date" name="date" min="@QuanLySanBai.Services.VietnamTime.Today.ToString("yyyy-MM-dd")" value="@Model.SelectedDate.ToString("yyyy-MM-dd")" class="form-control w-100" />
+            </div>
+            <div class="col-12 col-sm-auto">
+                <button type="submit" class="btn btn-outline-primary w-100">Tìm khung giờ trống</button>
+            </div>
+        </div>
     </form>
 
     @if (Model.AvailableSlots.Count == 0)
@@ -53,10 +57,11 @@ else
                     {
                         var priceDiff = opt.NewPrice - Model.CurrentSlot.GiaThue;
                         var newTotalDue = Math.Max(0m, opt.NewPrice + Model.Order.TongTienDichVu + Model.Order.TongPhiPhat + Model.ChangeFeeAmount - Model.Order.TienGiamGia);
+                        var effectiveDeposit = Math.Min(newTotalDue, Math.Max(Model.Order.TienCocYeuCau, opt.NewDeposit));
                         var delta = newTotalDue - Model.PaidAmount;
                         var neededNow = Model.Order.TrangThai == "DA_XAC_NHAN"
                             ? Math.Min(Math.Max(0m, delta), Math.Max(0m, (priceDiff > 0 ? priceDiff : 0m) + Model.ChangeFeeAmount))
-                            : Math.Min(Math.Max(0m, delta), Math.Max(0m, Model.Order.TienCocYeuCau - Model.PaidAmount));
+                            : Math.Min(Math.Max(0m, delta), Math.Max(0m, effectiveDeposit - Model.PaidAmount));
                         <tr>
                             <td data-label="Sân"><strong>@opt.CourtName</strong></td>
                             <td data-label="Khung giờ mới"><span>@Model.SelectedDate.ToString("dd/MM/yyyy") · @opt.Start.ToString("HH:mm")–@(opt.End == TimeOnly.MinValue ? "24:00" : opt.End.ToString("HH:mm"))</span></td>
@@ -79,7 +84,7 @@ else
                                     <span>0 đ</span>
                                 }
                             </td>
-                            <td data-label="Thao tác">
+                            <td data-label="Thao tác" class="sb-mobile-action-cell">
                                 <form asp-action="DoiLich" method="post" class="d-flex gap-2 align-items-center justify-content-end" data-confirm="Xác nhận đổi sang khung giờ này?">
                                     <input type="hidden" name="OrderId" value="@Model.Order.Id" />
                                     <input type="hidden" name="Version" value="@version" />
@@ -87,7 +92,7 @@ else
                                     <input type="hidden" name="NewSlotId" value="@opt.SlotId" />
                                     <input type="hidden" name="NewDate" value="@Model.SelectedDate.ToString("yyyy-MM-dd")" />
                                     <input type="hidden" name="PayExtraByWallet" value="true" />
-                                    <button type="submit" class="btn btn-sm btn-primary">Chọn đổi lịch</button>
+                                    <button type="submit" class="btn btn-sm btn-primary text-nowrap">Chọn đổi lịch</button>
                                 </form>
                             </td>
                         </tr>
