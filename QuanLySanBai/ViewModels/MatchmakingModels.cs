@@ -56,7 +56,9 @@ public class EligibleBookingOption
     public string OrderCode { get; set; } = "";
     public string FacilityName { get; set; } = "";
     public string CourtName { get; set; } = "";
+    public string CourtTypeName { get; set; } = "";
     public int SportId { get; set; }
+    public string SportCode { get; set; } = "";
     public string SportName { get; set; } = "";
     public int CourtCapacity { get; set; }
     public DateOnly Date { get; set; }

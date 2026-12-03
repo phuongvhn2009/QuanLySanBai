@@ -302,6 +302,29 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         };
     }
 
+    public static int GetRecommendedMaxPlayers(string sportCode, string roomType, int courtCapacity)
+    {
+        var maxCap = Math.Max(2, courtCapacity);
+        var code = (sportCode ?? "").Trim().ToUpperInvariant();
+        if (roomType == "TIM_DOI")
+        {
+            var target = code switch
+            {
+                "CAU_LONG" or "TENNIS" or "PICKLEBALL" => Math.Min(4, maxCap),
+                _ => maxCap
+            };
+            return target >= 2 && target % 2 != 0 ? Math.Max(2, target - 1) : Math.Max(2, target);
+        }
+
+        return code switch
+        {
+            "CAU_LONG" or "TENNIS" or "PICKLEBALL" => 2,
+            "BONG_RO" => Math.Min(6, maxCap),
+            "BONG_DA" => Math.Clamp(maxCap / 2, 2, maxCap),
+            _ => Math.Clamp((maxCap + 1) / 2, 2, maxCap)
+        };
+    }
+
     public async Task<CreateRoomVM> GetCreateRoomViewModelAsync(long userId, long? preselectedSlotId = null)
     {
         var now = await ServerNowAsync();
@@ -336,7 +359,9 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
                 OrderCode = c.DonDatSan.MaDatSan,
                 FacilityName = c.DonDatSan.CoSo.TenCoSo,
                 CourtName = c.San.TenSan,
+                CourtTypeName = c.San.LoaiSan.TenLoai,
                 SportId = c.San.LoaiSan.MonTheThaoId,
+                SportCode = c.San.LoaiSan.MonTheThao.MaMon,
                 SportName = c.San.LoaiSan.MonTheThao.TenMon,
                 CourtCapacity = Math.Max(2, c.San.LoaiSan.SucChuaNguoi),
                 Date = c.NgaySuDung,
@@ -354,7 +379,7 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         {
             form.ChiTietDatSanId = selected.SlotId;
             form.MonTheThaoId = selected.SportId;
-            form.SoLuongToiDa = Math.Clamp(selected.CourtCapacity, 2, 50);
+            form.SoLuongToiDa = GetRecommendedMaxPlayers(selected.SportCode, form.TheLoai, selected.CourtCapacity);
             form.TieuDe = $"{selected.SportName} - {selected.CourtName} ({selected.Date:dd/MM})";
             form.TienChiaMoiNguoi = form.SoLuongToiDa > 0
                 ? decimal.Round(selected.SlotPrice / form.SoLuongToiDa, 0, MidpointRounding.AwayFromZero)
@@ -414,6 +439,13 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         var actualSportId = slot.San.LoaiSan.MonTheThaoId;
         if (form.MonTheThaoId > 0 && form.MonTheThaoId != actualSportId)
             throw new BusinessException("Môn thể thao của phòng không khớp với môn của sân đã đặt.");
+
+        var maxPlayersForCourt = Math.Max(2, slot.San.LoaiSan.SucChuaNguoi);
+        if (form.SoLuongToiDa < 2 || form.SoLuongToiDa > maxPlayersForCourt)
+            throw new BusinessException($"Loại sân \"{slot.San.LoaiSan.TenLoai}\" chỉ hỗ trợ từ 2 đến {maxPlayersForCourt} người.");
+
+        if (form.TheLoai == "TIM_DOI" && form.SoLuongToiDa % 2 != 0)
+            throw new BusinessException("Thể loại Tìm đội giao hữu cần số người tối đa là số chẵn để chia đều 2 đội.");
 
         var hasActiveRoom = await db.PhongGhepTrans.AnyAsync(r =>
             r.ChiTietDatSanId == slot.Id &&

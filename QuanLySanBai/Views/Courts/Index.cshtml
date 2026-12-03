@@ -5,7 +5,9 @@
     ViewData["Title"] = "Tìm sân";
     var currentPage = (int)ViewBag.Page;
     var sports = (List<QuanLySanBai.Models.Entities.MonTheThao>)ViewBag.Sports;
+    var courtTypes = ViewBag.CourtTypes as List<QuanLySanBai.Models.Entities.LoaiSan> ?? new();
     var sportId = ViewBag.SportId as int?;
+    var courtTypeId = ViewBag.CourtTypeId as int?;
     var minPrices = ViewBag.MinPrices as Dictionary<long, decimal> ?? new();
     var preview = ViewBag.PreviewCalendar as CourtCalendar;
     var selectedCourtId = ViewBag.SelectedCourtId as long?;
@@ -19,7 +21,7 @@
 
     <form method="get" class="mt-3">
         <div class="row g-3 align-items-end">
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label small fw-semibold mb-1" for="filterSport">Môn thể thao</label>
                 <select id="filterSport" name="sportId" class="form-select">
                     <option value="">Tất cả môn</option>
@@ -29,11 +31,23 @@
                     }
                 </select>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold mb-1" for="filterCourtType">Loại sân phù hợp</label>
+                <select id="filterCourtType" name="courtTypeId" class="form-select">
+                    <option value="">Tất cả loại sân</option>
+                    @foreach (var t in courtTypes)
+                    {
+                        <option value="@t.Id" data-sport-id="@t.MonTheThaoId" selected="@(courtTypeId == t.Id)">
+                            @t.TenLoai (@t.SucChuaNguoi người)
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
                 <label class="form-label small fw-semibold mb-1" for="filterArea">Khu vực / địa chỉ</label>
                 <input id="filterArea" name="area" value="@ViewBag.Area" class="form-control" placeholder="Quận, huyện hoặc tên đường..." />
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label small fw-semibold mb-1" for="filterDate">Ngày còn chỗ</label>
                 <input id="filterDate" name="date" type="date" value="@(selectedDate?.ToString("yyyy-MM-dd"))" class="form-control" />
             </div>
@@ -99,7 +113,7 @@ else
                                     </div>
                                     <div class="small fw-semibold mb-1">@s.CoSo.TenCoSo</div>
                                     <div class="small text-muted mb-2">
-                                        @s.CoSo.DiaChi &bull; @s.LoaiSan.MonTheThao.TenMon
+                                        @s.CoSo.DiaChi &bull; @s.LoaiSan.MonTheThao.TenMon &bull; Tối đa @s.LoaiSan.SucChuaNguoi người
                                         @if (s.DangBaoTri)
                                         {
                                             <span class="sb-pill sb-pill-pending ms-1">Đang bảo trì</span>
@@ -112,6 +126,7 @@ else
                                     {
                                         <a asp-action="Index"
                                            asp-route-sportId="@ViewBag.SportId"
+                                           asp-route-courtTypeId="@ViewBag.CourtTypeId"
                                            asp-route-area="@ViewBag.Area"
                                            asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))"
                                            asp-route-selectedCourtId="@s.Id"
@@ -133,11 +148,11 @@ else
                 <div class="d-flex gap-2">
                     @if (currentPage > 1)
                     {
-                        <a asp-route-page="@(currentPage - 1)" asp-route-area="@ViewBag.Area" asp-route-sportId="@ViewBag.SportId" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" class="btn btn-outline-secondary btn-sm">Trang trước</a>
+                        <a asp-route-page="@(currentPage - 1)" asp-route-area="@ViewBag.Area" asp-route-sportId="@ViewBag.SportId" asp-route-courtTypeId="@ViewBag.CourtTypeId" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" class="btn btn-outline-secondary btn-sm">Trang trước</a>
                     }
                     @if (Model.Count == 24)
                     {
-                        <a asp-route-page="@(currentPage + 1)" asp-route-area="@ViewBag.Area" asp-route-sportId="@ViewBag.SportId" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" class="btn btn-outline-secondary btn-sm">Trang sau</a>
+                        <a asp-route-page="@(currentPage + 1)" asp-route-area="@ViewBag.Area" asp-route-sportId="@ViewBag.SportId" asp-route-courtTypeId="@ViewBag.CourtTypeId" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" class="btn btn-outline-secondary btn-sm">Trang sau</a>
                     }
                 </div>
                 <span class="small text-muted">Chọn "Xem lịch và đặt sân" để xem đầy đủ thư viện ảnh và lịch theo ngày.</span>
@@ -272,6 +287,25 @@ else
 @section Scripts {
     <script>
         (() => {
+            const sportSel = document.getElementById('filterSport');
+            const typeSel = document.getElementById('filterCourtType');
+            if (sportSel && typeSel) {
+                const syncCourtTypes = () => {
+                    const sid = sportSel.value;
+                    let selectedVisible = false;
+                    Array.from(typeSel.options).forEach(opt => {
+                        if (!opt.value) return;
+                        const match = !sid || opt.dataset.sportId === sid;
+                        opt.hidden = !match;
+                        opt.disabled = !match;
+                        if (opt.selected && match) selectedVisible = true;
+                    });
+                    if (typeSel.value && !selectedVisible) typeSel.value = '';
+                };
+                sportSel.addEventListener('change', syncCourtTypes);
+                syncCourtTypes();
+            }
+
             const panel = document.getElementById('quickSlotPanel');
             if (!panel) return;
             const rows = panel.querySelectorAll('[data-quick-slot]');
