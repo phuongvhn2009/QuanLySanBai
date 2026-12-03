@@ -92,7 +92,12 @@ else
                     var img = CourtImageResolver.PrimaryForCourt(s);
                     var hasMinPrice = minPrices.TryGetValue(s.Id, out var minPrice);
                     var isSelected = selectedCourtId == s.Id;
-                    <article class="sb-court-list-card sb-card-interactive @(isSelected ? "is-selected" : "")">
+                    var selectUrl = Url.Action("Index", new { sportId = ViewBag.SportId, courtTypeId = ViewBag.CourtTypeId, area = ViewBag.Area, date = selectedDate?.ToString("yyyy-MM-dd"), selectedCourtId = s.Id, page = currentPage });
+                    <article class="sb-court-list-card sb-card-interactive @(isSelected ? "is-selected" : "")"
+                             @if (!isSelected)
+                             {
+                                 <text>data-select-court-url="@selectUrl" style="cursor:pointer;"</text>
+                             }>
                         <div class="d-flex flex-column flex-sm-row gap-3">
                             <div class="sb-court-thumb-wrap">
                                 <img src="@img.Url" alt="@s.TenSan — @s.LoaiSan.TenLoai" loading="lazy" />
@@ -335,6 +340,14 @@ else
                 row.addEventListener('click', () => selectRow(row));
                 row.addEventListener('keydown', e => {
                     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRow(row); }
+                });
+            });
+
+            document.querySelectorAll('[data-select-court-url]').forEach(card => {
+                card.addEventListener('click', e => {
+                    if (e.target.closest('a, button, input, select, label')) return;
+                    const url = card.dataset.selectCourtUrl;
+                    if (url) window.location.href = url;
                 });
             });
         })();
