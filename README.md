@@ -6,8 +6,6 @@
 
 ## Video Demo Nghiệm Thu Lab 6 (Nhánh `lab6`)
 
-Video ghi hình tự động bằng Playwright kiểm thử đầy đủ **Bài 1** (Quản lý hóa đơn & chi tiết đơn), **Bài 2** (Thống kê doanh thu theo khoảng ngày & Top 5 sân đặt nhiều nhất) và **Bài 3** (Biểu đồ Chart.js `#myChart`):
-
 <video src="https://raw.githubusercontent.com/phuongvhn2009/QuanLySanBai/lab6/docs/demo-video/Video_KetQua_Lab6.mp4" controls preload="metadata" width="100%"></video>
 
 - **Xem trực tiếp trên trình duyệt (Stream MP4 H.264):** https://github.com/phuongvhn2009/QuanLySanBai/blob/lab6/docs/demo-video/Video_KetQua_Lab6.mp4?raw=true
