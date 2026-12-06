@@ -1,0 +1,198 @@
+@using QuanLySanBai.ViewModels
+@{
+    ViewData["Title"] = "Báo cáo Thống kê";
+    var fromDate = ViewBag.FromDate as string ?? DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd");
+    var toDate = ViewBag.ToDate as string ?? DateTime.Today.ToString("yyyy-MM-dd");
+    var totalRevenue = (decimal)(ViewBag.TotalRevenue ?? 0m);
+    var totalOrders = (int)(ViewBag.TotalOrders ?? 0);
+    var topCourts = ViewBag.TopCourts as List<TopCourtStatVM> ?? [];
+    var facilities = ViewBag.Facilities as List<QuanLySanBai.Models.Entities.CoSo> ?? [];
+    var selectedFacilityId = ViewBag.SelectedFacilityId as long?;
+    var isAdmin = (bool)(ViewBag.IsAdmin ?? false);
+    var dateRangeError = ViewBag.DateRangeError as string;
+    var actionPath = isAdmin ? "/Admin/ThongKe" : "/CoSo/ThongKe";
+}
+
+<div class="page-heading mb-3">
+    <div>
+        <a href="@(isAdmin ? "/Admin" : "/CoSo")">← @(isAdmin ? "Tổng quan quản trị" : "Quản lý cơ sở")</a>
+        <h1 class="mt-2 mb-1">Báo cáo Thống kê</h1>
+        <p class="text-muted small mb-0">Theo dõi tổng doanh thu theo khoảng ngày, bảng xếp hạng Top 5 sân đặt nhiều nhất và biểu đồ trực quan.</p>
+    </div>
+</div>
+
+<div class="alert alert-danger @(string.IsNullOrWhiteSpace(dateRangeError) ? "d-none" : "")" role="alert" id="tkDateErrorBanner">
+    <strong>Lỗi bộ lọc ngày:</strong> <span id="tkDateErrorText">@dateRangeError</span>
+</div>
+
+<form method="get" action="@actionPath" id="tkFilterForm" class="card p-3 p-sm-4 mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-12 col-sm-6 col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="tkFromDate">Từ ngày</label>
+            <input id="tkFromDate" type="date" name="fromDate" value="@fromDate" max="@toDate" class="form-control" style="min-height:44px" required />
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="tkToDate">Đến ngày</label>
+            <input id="tkToDate" type="date" name="toDate" value="@toDate" min="@fromDate" class="form-control" style="min-height:44px" required />
+        </div>
+        @if (isAdmin || facilities.Count > 1)
+        {
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold mb-1" for="tkFacility">Cơ sở</label>
+                <select id="tkFacility" name="facilityId" class="form-select" style="min-height:44px">
+                    @if (isAdmin)
+                    {
+                        <option value="" selected="@(!selectedFacilityId.HasValue)">-- Toàn sàn (Tất cả cơ sở) --</option>
+                    }
+                    @foreach (var f in facilities)
+                    {
+                        <option value="@f.Id" selected="@(selectedFacilityId == f.Id)">@f.TenCoSo</option>
+                    }
+                </select>
+            </div>
+        }
+        else if (selectedFacilityId.HasValue)
+        {
+            <input type="hidden" name="facilityId" value="@selectedFacilityId.Value" />
+        }
+        <div class="col-12 col-md-2 d-grid">
+            <button type="submit" class="btn btn-primary" style="min-height:44px; min-width:44px;">Lọc thống kê</button>
+        </div>
+    </div>
+</form>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-5">
+        <div class="card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="text-muted small text-uppercase fw-semibold mb-1">Tổng doanh thu</div>
+                <div class="fs-2 fw-bold text-primary mb-2" id="tkTotalRevenue">@totalRevenue.ToString("N0") VNĐ</div>
+                <div class="small text-muted">
+                    Khoảng thời gian: <strong>@fromDate</strong> → <strong>@toDate</strong>
+                </div>
+            </div>
+            <div class="mt-3 pt-3 border-top d-flex justify-content-between align-items-center small">
+                <span class="text-muted">Số đơn hợp lệ (Đã xác nhận / Đang dùng / Hoàn thành)</span>
+                <span class="sb-pill sb-pill-success">@totalOrders đơn</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="card p-4 h-100">
+            <h2 class="h5 mt-0 mb-3">Top 5 sân được đặt nhiều nhất</h2>
+            @if (topCourts.Count == 0)
+            {
+                <div class="empty-state py-4 mb-0">Chưa có dữ liệu</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col" style="width:80px">Hạng</th>
+                                <th scope="col">Tên sân</th>
+                                <th scope="col" class="text-end">Số lượt đặt</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (int i = 0; i < topCourts.Count; i++)
+                            {
+                                var item = topCourts[i];
+                                <tr>
+                                    <td><span class="sb-pill @(i == 0 ? "sb-pill-success" : "sb-pill-neutral")">#@(i + 1)</span></td>
+                                    <td class="fw-semibold">@item.TenSan</td>
+                                    <td class="text-end fw-bold text-primary">@item.SoLuotDat</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card p-3 p-sm-4">
+    <h2 class="h5 mt-0 mb-3">Biểu đồ số lượt đặt theo Top 5 sân</h2>
+    <div style="width: 100%; max-width: 800px; margin: auto;">
+        <canvas id="myChart"></canvas>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        (() => {
+            const form = document.getElementById('tkFilterForm');
+            const fromInput = document.getElementById('tkFromDate');
+            const toInput = document.getElementById('tkToDate');
+            const errBox = document.getElementById('tkDateErrorBanner');
+            const errText = document.getElementById('tkDateErrorText');
+
+            function syncDateBounds() {
+                if (!fromInput || !toInput) return true;
+                if (toInput.value) fromInput.max = toInput.value;
+                else fromInput.removeAttribute('max');
+                if (fromInput.value) toInput.min = fromInput.value;
+                else toInput.removeAttribute('min');
+
+                const invalid = Boolean(fromInput.value && toInput.value && fromInput.value > toInput.value);
+                if (invalid) {
+                    fromInput.setCustomValidity('Từ ngày không được lớn hơn Đến ngày.');
+                    if (errBox && errText) {
+                        errText.textContent = 'Khoảng ngày không hợp lệ: Từ ngày không được lớn hơn Đến ngày.';
+                        errBox.classList.remove('d-none');
+                    }
+                } else {
+                    fromInput.setCustomValidity('');
+                    if (errBox && errText) {
+                        errText.textContent = '';
+                        errBox.classList.add('d-none');
+                    }
+                }
+                return !invalid;
+            }
+
+            fromInput?.addEventListener('change', syncDateBounds);
+            toInput?.addEventListener('change', syncDateBounds);
+            fromInput?.addEventListener('input', syncDateBounds);
+            toInput?.addEventListener('input', syncDateBounds);
+
+            form?.addEventListener('submit', e => {
+                if (!syncDateBounds()) {
+                    e.preventDefault();
+                    fromInput?.focus();
+                }
+            });
+            syncDateBounds();
+        })();
+
+        const labels = @Json.Serialize((ViewBag.Labels as List<string>) ?? new List<string>());
+        const dataValues = @Json.Serialize((ViewBag.Values as List<int>) ?? new List<int>());
+        const ctx = document.getElementById('myChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Số lượt đặt sân',
+                    data: dataValues,
+                    backgroundColor: 'rgba(54, 162, 235, 0.5)',
+                    borderColor: 'rgba(54, 162, 235, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { stepSize: 1 }
+                    }
+                }
+            }
+        });
+    </script>
+}

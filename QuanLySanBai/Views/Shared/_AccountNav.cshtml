@@ -81,29 +81,41 @@
                 @if (admin)
                 {
                     var isAdminHome = path == "/Admin";
-                    var isFacilities = path.Contains("Facilities");
-                    var isUsers = path.Contains("Users");
-                    var isCatalog = path.Contains("Catalog");
-                    var isPayouts = path.Contains("Payouts");
-                    var isReviews = path.Contains("/Admin/Reviews");
-                    var isVouchers = path.Contains("/Admin/Vouchers");
+                    var isManageCatalog = path.Contains("Facilities") || path.Contains("Users") || path.Contains("Catalog") || path.Contains("Payouts") || path.Contains("/Admin/Reviews") || path.Contains("/Admin/Vouchers");
+                    var isStats = path.StartsWith("/Admin/ThongKe");
                     <a class="nav-link @(isAdminHome ? "active" : "")" aria-current="@(isAdminHome ? "page" : null)" href="/Admin">Tổng quan</a>
-                    <a class="nav-link @(isFacilities ? "active" : "")" aria-current="@(isFacilities ? "page" : null)" href="/Admin/Management/Facilities">Duyệt cơ sở</a>
-                    <a class="nav-link @(isUsers ? "active" : "")" aria-current="@(isUsers ? "page" : null)" href="/Admin/Management/Users">Người dùng</a>
-                    <a class="nav-link @(isCatalog ? "active" : "")" aria-current="@(isCatalog ? "page" : null)" href="/Admin/Catalog">Danh mục thể thao</a>
-                    <a class="nav-link @(isPayouts ? "active" : "")" aria-current="@(isPayouts ? "page" : null)" href="/Admin/Payouts">Tài chính</a>
-                    <a class="nav-link @(isReviews ? "active" : "")" aria-current="@(isReviews ? "page" : null)" href="/Admin/Reviews">Kiểm duyệt đánh giá</a>
-                    <a class="nav-link @(isVouchers ? "active" : "")" aria-current="@(isVouchers ? "page" : null)" href="/Admin/Vouchers">Voucher</a>
+                    <div class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle @(isManageCatalog ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Mục lục quản trị
+                        </a>
+                        <ul class="dropdown-menu" data-bs-theme="light">
+                            <li><h6 class="dropdown-header">Hệ thống &amp; Cơ sở</h6></li>
+                            <li><a class="dropdown-item @(path.Contains("Facilities") ? "active" : "")" href="/Admin/Management/Facilities">Duyệt cơ sở</a></li>
+                            <li><a class="dropdown-item @(path.Contains("Users") ? "active" : "")" href="/Admin/Management/Users">Người dùng</a></li>
+                            <li><a class="dropdown-item @(path.Contains("Catalog") ? "active" : "")" href="/Admin/Catalog">Danh mục thể thao</a></li>
+                            <li><hr class="dropdown-divider" /></li>
+                            <li><h6 class="dropdown-header">Tài chính &amp; Vận hành</h6></li>
+                            <li><a class="dropdown-item @(path.Contains("Payouts") ? "active" : "")" href="/Admin/Payouts">Tài chính &amp; Webhook</a></li>
+                            <li><a class="dropdown-item @(path.Contains("/Admin/Reviews") ? "active" : "")" href="/Admin/Reviews">Kiểm duyệt đánh giá</a></li>
+                            <li><a class="dropdown-item @(path.Contains("/Admin/Vouchers") ? "active" : "")" href="/Admin/Vouchers">Voucher &amp; Hạn mức</a></li>
+                            <li><a class="dropdown-item @(isStats ? "active" : "")" href="/Admin/ThongKe">Báo cáo Thống kê</a></li>
+                        </ul>
+                    </div>
+                    <a class="nav-link @(isStats ? "active" : "")" aria-current="@(isStats ? "page" : null)" href="/Admin/ThongKe">Thống kê</a>
                 }
                 else
                 {
-                    var isCoSo = path.StartsWith("/CoSo");
+                    var isCoSo = path.StartsWith("/CoSo") && !path.StartsWith("/CoSo/ThongKe");
+                    var isThongKe = path.StartsWith("/CoSo/ThongKe");
                     var isCourts = path.StartsWith("/Courts");
                     var isBookings = path.StartsWith("/Bookings");
                     var isWallet = path.StartsWith("/Wallet");
                     @if (hasFacilities)
                     {
                         <a class="nav-link @(isCoSo ? "active" : "")" aria-current="@(isCoSo ? "page" : null)" href="/CoSo">@(owner ? "Quản lý cơ sở" : "Cơ sở làm việc")</a>
+                        <li class="nav-item list-unstyled">
+                            <a class="nav-link @(isThongKe ? "active" : "")" aria-current="@(isThongKe ? "page" : null)" href="/CoSo/ThongKe">Thống kê</a>
+                        </li>
                     }
                     else if (applications)
                     {

@@ -50,6 +50,7 @@
                         @if (await Access.HasPermission(actor, c.Id, "XEM_LICH"))
                         {
                             <a class="btn btn-outline-primary btn-sm" href="/CoSo/Orders?facilityId=@c.Id">Lịch và đơn đặt</a>
+                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/ThongKe?facilityId=@c.Id">Thống kê</a>
                             <a class="btn btn-outline-primary btn-sm" href="/CoSo/Reviews?facilityId=@c.Id">Đánh giá khách hàng</a>
                         }
                         else if (c.ChuSoHuuId == actor)
