@@ -5,10 +5,16 @@
     var now = (DateTime)ViewBag.ServerNow;
     var remaining = Math.Max(0, (int)((Model.ThoiGianHetHanGiuCho ?? now) - now).TotalSeconds);
     var paid = (decimal)(ViewBag.Paid ?? 0m);
-    var totalDue = Model.TongTienPhaiTra ?? 0m;
+    var totalDue = OrderFinance.GrandTotalDue(Model);
     var balanceLeft = Math.Max(0m, totalDue - paid);
+    var requiredDeposit = OrderFinance.RequiredDeposit(Model);
     var canPay = (bool)(ViewBag.CanPay ?? false);
     var canReschedule = (bool)(ViewBag.CanReschedule ?? false);
+    var canCancel = (bool)(ViewBag.CanCancel ?? false);
+    var isHoldExpired = Model.TrangThai == "CHO_THANH_TOAN" && (!Model.ThoiGianHetHanGiuCho.HasValue || Model.ThoiGianHetHanGiuCho.Value <= now);
+    var isFreeConfirmReady = Model.TrangThai == "CHO_THANH_TOAN" && !isHoldExpired && totalDue == 0m && requiredDeposit == 0m && balanceLeft == 0m;
+    var hasPaidOrPending = Model.ThanhToanDons.Any(p => p.TrangThai is "THANH_CONG" or "DANG_XU_LY");
+    var rowVer = Convert.ToBase64String(Model.RowVersion);
     var cancelPreview = ViewBag.CancelPreview as QuanLySanBai.ViewModels.CancelPreviewVM;
     var checkInQrUri = ViewBag.CheckInQrUri as string;
     var primarySlot = Model.ChiTietDatSans.FirstOrDefault(x => x.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")) ?? Model.ChiTietDatSans.FirstOrDefault();
@@ -42,7 +48,15 @@
                 Hết hạn lúc @Model.ThoiGianHetHanGiuCho?.ToString("HH:mm:ss dd/MM/yyyy") (giờ VN), sân sẽ tự mở lại. Đơn chưa được xác nhận.
             </p>
         </div>
-        @if (canPay)
+        @if (isFreeConfirmReady)
+        {
+            <form asp-controller="ThanhToan" asp-action="XacNhanMienPhi" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="orderId" value="@Model.Id" />
+                <button type="submit" class="btn btn-success">Xác nhận đơn miễn phí (0 đ) →</button>
+            </form>
+        }
+        else if (canPay)
         {
             <a asp-controller="ThanhToan" asp-action="Index" asp-route-id="@Model.Id" class="btn btn-primary">
                 Thanh toán ngay (VietQR / Ví / Quầy) →
@@ -132,11 +146,42 @@
     <div class="col-lg-5">
         <div class="card p-4 h-100">
             <h2 class="h5 mt-0 mb-3">Chi phí đặt sân</h2>
-            <div class="small text-muted">Tổng tiền thuê sân</div>
+            <div class="small text-muted">Tổng thanh toán (gồm cọc đồ nếu có)</div>
             <div class="fs-2 fw-bold mb-2">@totalDue.ToString("N0") đ</div>
             <div class="d-flex justify-content-between small mb-1">
-                <span class="text-muted">Cọc yêu cầu</span>
-                <strong>@Model.TienCocYeuCau.ToString("N0") đ</strong>
+                <span class="text-muted">Tiền sân</span>
+                <span>@Model.TongTienSan.ToString("N0") đ</span>
+            </div>
+            @if (Model.TongTienDichVu > 0)
+            {
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Dịch vụ &amp; Đồ thuê</span>
+                    <span>@Model.TongTienDichVu.ToString("N0") đ</span>
+                </div>
+            }
+            @if (Model.TongTienCocDo > 0)
+            {
+                <div class="d-flex justify-content-between small mb-1 text-warning-emphasis">
+                    <span>Cọc đồ thuê (@OrderLabels.RentalDepositStatus(Model.TrangThaiCocDo))</span>
+                    <span>@Model.TongTienCocDo.ToString("N0") đ</span>
+                </div>
+            }
+            @if (Model.TienGiamGia > 0 || !string.IsNullOrEmpty(Model.MaVoucherSnapshot))
+            {
+                <div class="d-flex justify-content-between small mb-1 text-success">
+                    <span>
+                        Voucher
+                        @if (!string.IsNullOrEmpty(Model.MaVoucherSnapshot))
+                        {
+                            <span class="sb-voucher-code-badge ms-1">@Model.MaVoucherSnapshot</span>
+                        }
+                    </span>
+                    <strong>-@Model.TienGiamGia.ToString("N0") đ</strong>
+                </div>
+            }
+            <div class="d-flex justify-content-between small mb-1">
+                <span class="text-muted">Cọc yêu cầu (sân + đồ)</span>
+                <strong>@requiredDeposit.ToString("N0") đ</strong>
             </div>
             <div class="d-flex justify-content-between small mb-1">
                 <span class="text-muted">Đã thanh toán</span>
@@ -148,7 +193,15 @@
             </div>
 
             <div class="d-grid gap-2 mb-3">
-                @if (canPay)
+                @if (isFreeConfirmReady)
+                {
+                    <form asp-controller="ThanhToan" asp-action="XacNhanMienPhi" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="orderId" value="@Model.Id" />
+                        <button type="submit" class="btn btn-success w-100">Xác nhận đơn miễn phí (0 đ)</button>
+                    </form>
+                }
+                else if (canPay)
                 {
                     <a asp-controller="ThanhToan" asp-action="Index" asp-route-id="@Model.Id" class="btn btn-primary w-100">Thanh toán ngay</a>
                 }
@@ -157,6 +210,29 @@
                     <a asp-action="DoiLich" asp-route-id="@Model.Id" class="btn btn-outline-secondary w-100">Đổi lịch đặt sân</a>
                 }
             </div>
+
+            @if (Model.TrangThai == "CHO_THANH_TOAN" && !isHoldExpired && !hasPaidOrPending)
+            {
+                <div class="sb-voucher-box mb-3">
+                    <div class="small fw-semibold mb-2">@(string.IsNullOrEmpty(Model.MaVoucherSnapshot) ? "Áp dụng mã Voucher" : "Đổi / Gỡ mã Voucher")</div>
+                    <form asp-action="ApplyVoucher" method="post" class="sb-voucher-input-row">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <input type="hidden" name="version" value="@rowVer" />
+                        <input type="text" name="code" value="@Model.MaVoucherSnapshot" maxlength="30" required class="form-control form-control-sm" placeholder="Nhập mã voucher" />
+                        <button type="submit" class="btn btn-outline-primary btn-sm">Áp dụng</button>
+                    </form>
+                    @if (!string.IsNullOrEmpty(Model.MaVoucherSnapshot))
+                    {
+                        <form asp-action="RemoveVoucher" method="post" class="mt-2">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <input type="hidden" name="version" value="@rowVer" />
+                            <button type="submit" class="btn btn-outline-secondary btn-sm w-100">Gỡ voucher @Model.MaVoucherSnapshot</button>
+                        </form>
+                    }
+                </div>
+            }
 
             @if (primarySlot?.ChinhSachHuyDoi is not null)
             {
@@ -171,6 +247,37 @@
         </div>
     </div>
 </div>
+
+@if (Model.ChiTietDichVuDons.Any())
+{
+    <div class="card p-3 p-sm-4 mb-3">
+        <h2 class="h5 mt-0 mb-3">Dịch vụ thuê thêm &amp; Đồ thuê</h2>
+        <div class="d-flex flex-column gap-2">
+            @foreach (var item in Model.ChiTietDichVuDons.OrderBy(x => x.Id))
+            {
+                var name = item.TenDichVuSnapshot ?? item.DichVu?.TenDichVu ?? $"Dịch vụ #{item.DichVuId}";
+                var type = item.LoaiDichVuSnapshot ?? item.DichVu?.LoaiDichVu ?? "DICH_VU";
+                var lineTotal = item.ThanhTien ?? decimal.Round(item.SoLuong * item.DonGiaLucBan, 2);
+                <div class="sb-service-item">
+                    <div class="sb-service-meta">
+                        <div class="fw-semibold small">@item.SoLuong × @name (@OrderLabels.ServiceType(type))</div>
+                        <div class="text-muted" style="font-size:.78rem">
+                            @OrderLabels.ServicePricingMode(item.HinhThucTinh)@(item.HinhThucTinh == "THEO_GIO" ? $" × {item.SoGioApDung:0.##}h" : "") · @item.DonGiaLucBan.ToString("N0") đ/@(item.DonViTinhSnapshot ?? item.DichVu?.DonViTinh ?? "đơn vị")
+                            @(item.TongCocDo > 0 ? $" · Cọc đồ: {item.TongCocDo:N0} đ" : "")
+                        </div>
+                    </div>
+                    <div class="text-end flex-shrink-0">
+                        <div class="fw-bold small">@lineTotal.ToString("N0") đ</div>
+                        @if (type == "DO_THUE")
+                        {
+                            <span class="sb-pill @(item.TrangThaiThuHoi == "DA_THU_HOI" ? "sb-pill-success" : "sb-pill-pending")">@OrderLabels.RentalReturnStatus(item.TrangThaiThuHoi)</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
 
 @if (Model.ThanhToanDons.Any())
 {
@@ -221,9 +328,17 @@ else if (cancelPreview is not null && Model.TrangThai is "CHO_THANH_TOAN" or "DA
     <details class="editor-section mb-3">
         <summary>Yêu cầu hủy đơn có hoàn tiền (theo chính sách)</summary>
         <div class="alert alert-warning mt-2 small">
-            <p class="mb-1">Số tiền đã thanh toán: <strong>@cancelPreview.TotalPaid.ToString("N0") đ</strong></p>
-            <p class="mb-1">Còn <strong>@cancelPreview.HoursBeforeStart.ToString("0.##") giờ</strong> trước trận · Phí phạt hủy (@cancelPreview.PenaltyPercent.ToString("0.##")%): <strong class="text-danger">@cancelPreview.PenaltyAmount.ToString("N0") đ</strong></p>
-            <p class="mb-0">Số tiền hoàn lại vào Ví của bạn: <strong class="text-success">@cancelPreview.RefundAmount.ToString("N0") đ</strong></p>
+            <p class="mb-1">Tổng tiền thực tế đã thanh toán: <strong>@cancelPreview.TotalPaid.ToString("N0") đ</strong></p>
+            <p class="mb-1">Còn <strong>@cancelPreview.HoursBeforeStart.ToString("0.##") giờ</strong> trước trận · Phạt hủy sân (@cancelPreview.PenaltyPercent.ToString("0.##")% trên @cancelPreview.CourtPaidBase.ToString("N0") đ thực trả sân): <strong class="text-danger">@cancelPreview.PenaltyAmount.ToString("N0") đ</strong></p>
+            @if (cancelPreview.ServiceRefundAmount > 0)
+            {
+                <p class="mb-1">Hoàn 100% tiền dịch vụ chưa sử dụng (đã thực thu): <strong class="text-success">@cancelPreview.ServiceRefundAmount.ToString("N0") đ</strong></p>
+            }
+            @if (cancelPreview.RentalDepositRefundAmount > 0)
+            {
+                <p class="mb-1">Hoàn 100% tiền cọc đồ thuê đã thu: <strong class="text-success">@cancelPreview.RentalDepositRefundAmount.ToString("N0") đ</strong></p>
+            }
+            <p class="mb-0">Tổng tiền hoàn lại vào Ví của bạn: <strong class="text-success">@cancelPreview.RefundAmount.ToString("N0") đ</strong></p>
         </div>
         <form asp-action="HuyCoHoanTien" method="post" data-confirm="Xác nhận hủy đơn và nhận hoàn tiền vào ví theo chính sách?" class="mt-2">
             <input name="Id" value="@Model.Id" type="hidden" />
@@ -233,6 +348,8 @@ else if (cancelPreview is not null && Model.TrangThai is "CHO_THANH_TOAN" or "DA
         </form>
     </details>
 }
+
+<partial name="~/Views/Shared/_OrderReviewPartial.cshtml" model="ViewBag.ReviewEligibility as QuanLySanBai.ViewModels.CanReviewResult" />
 
 @section Scripts {
     <script>

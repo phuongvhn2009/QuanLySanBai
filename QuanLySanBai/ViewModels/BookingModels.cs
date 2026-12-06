@@ -8,6 +8,8 @@ public class BookingForm
     public DateOnly Date { get; set; }
     [StringLength(1000)] public string? Note { get; set; }
     [StringLength(30)] public string? PaymentChoice { get; set; }
+    [StringLength(30)] public string? VoucherCode { get; set; }
+    public List<OrderServiceSelection> Services { get; set; } = [];
 }
 public record AvailableSlot(int SlotId, TimeOnly Start, TimeOnly End, decimal? Price, decimal? Deposit, string Status, bool CanBook);
 public record CourtCalendar(San Court, DateOnly Date, DateTime ServerNow, List<AvailableSlot> Slots, ChinhSachHuyDoi? Policy);

@@ -1,0 +1,140 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using QuanLySanBai.Data;
+using QuanLySanBai.Services;
+using QuanLySanBai.ViewModels;
+
+namespace QuanLySanBai.Areas.CoSo.Controllers;
+
+[Area("CoSo")]
+[Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public class RecurringController(
+    QuanLySanBaiContext db,
+    OperationService operations,
+    BookingService bookingService,
+    IRecurringBookingService recurring) : Controller
+{
+    private long Actor => AccessService.UserId(User);
+
+    [HttpGet]
+    public async Task<IActionResult> Index(long facilityId)
+    {
+        var items = await recurring.ListForFacilityAsync(Actor, facilityId);
+        ViewBag.IsStaffView = true;
+        ViewBag.FacilityId = facilityId;
+        var access = new AccessService(db);
+        ViewBag.CanCreate = await db.CoSos.AnyAsync(c => c.Id == facilityId && c.ChuSoHuuId == Actor)
+            || await access.HasPermission(Actor, facilityId, "TAO_DON");
+        return View(items);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Create(long facilityId)
+    {
+        await operations.Require(Actor, facilityId, "TAO_DON");
+        await PopulateFacilityOptionsAsync(facilityId);
+        var courts = (List<Models.Entities.San>)ViewBag.Courts;
+        var slots = (List<Models.Entities.KhungGioMacDinh>)ViewBag.Slots;
+        var today = DateOnly.FromDateTime(await bookingService.ServerNow());
+
+        var input = new RecurringRuleInput
+        {
+            FacilityId = facilityId,
+            CourtId = courts.FirstOrDefault()?.Id ?? 0,
+            SlotId = slots.FirstOrDefault()?.Id ?? 0,
+            StartDate = today.AddDays(1),
+            EndDate = today.AddDays(14),
+            DaysOfWeek = [VietnamTime.Weekday(today.AddDays(1))],
+            SkipConflicts = true
+        };
+        ViewBag.IsStaffView = true;
+        ViewBag.FacilityId = facilityId;
+        ViewBag.Preview = null;
+        return View(input);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Preview(RecurringRuleInput input)
+    {
+        await operations.Require(Actor, input.FacilityId, "TAO_DON");
+        await PopulateFacilityOptionsAsync(input.FacilityId);
+        ViewBag.IsStaffView = true;
+        ViewBag.FacilityId = input.FacilityId;
+        try
+        {
+            ViewBag.Preview = await recurring.PreviewAsync(Actor, input, isStaffMode: true);
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            ViewBag.Preview = null;
+        }
+        return View(nameof(Create), input);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create(RecurringRuleInput input)
+    {
+        try
+        {
+            var result = await recurring.CreateRecurringSeriesAsync(Actor, input, isStaffMode: true);
+            TempData["SuccessMessage"] = $"Đã tạo chuỗi {result.MaNhom}: {result.CreatedCount} buổi đặt sân" +
+                (result.SkippedConflictCount > 0 ? $" (bỏ qua {result.SkippedConflictCount} buổi xung đột)." : ".");
+            return RedirectToAction(nameof(Details), new { maNhom = result.MaNhom });
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            await PopulateFacilityOptionsAsync(input.FacilityId);
+            ViewBag.IsStaffView = true;
+            ViewBag.FacilityId = input.FacilityId;
+            try { ViewBag.Preview = await recurring.PreviewAsync(Actor, input, isStaffMode: true); } catch { ViewBag.Preview = null; }
+            return View(input);
+        }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Details(string maNhom)
+    {
+        if (string.IsNullOrWhiteSpace(maNhom))
+            return NotFound();
+        var model = await recurring.GetSeriesDetailsAsync(Actor, maNhom.Trim(), isStaffMode: true);
+        return View(model);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> GenerateMissing(string maNhom)
+    {
+        var result = await recurring.GenerateMissingSessionsAsync(Actor, maNhom, isStaffMode: true);
+        TempData["SuccessMessage"] = result.CreatedCount > 0
+            ? $"Đã sinh bổ sung {result.CreatedCount} buổi còn thiếu (bỏ qua {result.SkippedExistingCount} buổi đã tồn tại)."
+            : $"Không có buổi mới cần sinh (đã tồn tại {result.SkippedExistingCount}, xung đột {result.SkippedConflictCount}).";
+        return RedirectToAction(nameof(Details), new { maNhom });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CancelSeries(string maNhom, string reason)
+    {
+        var (count, totalRefund, totalPenalty) = await recurring.CancelSeriesAsync(Actor, maNhom, reason, isStaffMode: true);
+        TempData["SuccessMessage"] = $"Đã hủy {count} buổi trong chuỗi {maNhom}. Tổng hoàn: {totalRefund:N0} đ · Phí phạt: {totalPenalty:N0} đ.";
+        return RedirectToAction(nameof(Details), new { maNhom });
+    }
+
+    private async Task PopulateFacilityOptionsAsync(long facilityId)
+    {
+        var courts = await db.Sans.AsNoTracking()
+            .Include(s => s.CoSo)
+            .Where(s => s.CoSoId == facilityId && s.DangHoatDong && !s.DangBaoTri)
+            .OrderBy(s => s.TenSan)
+            .ToListAsync();
+        var slots = await db.KhungGioMacDinhs.AsNoTracking()
+            .Where(k => k.CoSoId == facilityId)
+            .OrderBy(k => k.GioBatDau)
+            .ToListAsync();
+        ViewBag.Courts = courts;
+        ViewBag.Slots = slots;
+    }
+}
+

@@ -66,7 +66,22 @@
     </div>
     <div class="col-lg-7">
         <div class="mb-3">
-            <span class="sb-pill sb-pill-info mb-2">@Model.Court.LoaiSan.MonTheThao.TenMon &bull; @Model.Court.LoaiSan.TenLoai</span>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="sb-pill sb-pill-info">@Model.Court.LoaiSan.MonTheThao.TenMon &bull; @Model.Court.LoaiSan.TenLoai</span>
+                @if (Model.Court.CoSo.SoLuotDanhGia > 0)
+                {
+                    <a href="#reviews" class="sb-rating-badge text-decoration-none">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        </svg>
+                        <span>@Model.Court.CoSo.DiemDanhGiaTrungBinh.ToString("0.00") (@Model.Court.CoSo.SoLuotDanhGia đánh giá)</span>
+                    </a>
+                }
+                else
+                {
+                    <a href="#reviews" class="small text-muted text-decoration-none">Chưa có đánh giá</a>
+                }
+            </div>
             <h1 class="mb-1">@Model.Court.TenSan</h1>
             <p class="text-muted mb-1"><strong>@Model.Court.CoSo.TenCoSo</strong> &bull; @Model.Court.CoSo.DiaChi</p>
             @if (!string.IsNullOrWhiteSpace(Model.Court.CoSo.SoDienThoaiHotline))
@@ -204,6 +219,8 @@
     </details>
 }
 
+<partial name="~/Views/Shared/_CourtReviewsPartial.cshtml" model="ViewBag.ReviewsPage as QuanLySanBai.ViewModels.FacilityReviewsPageVM" />
+
 @if (User.Identity?.IsAuthenticated == true)
 {
     var bal = walletBalance ?? 0m;
@@ -215,6 +232,7 @@
                     <input name="SlotId" id="bmSlotId" value="" type="hidden" />
                     <input name="Date" value="@Model.Date.ToString("yyyy-MM-dd")" type="hidden" />
                     <input name="PaymentChoice" id="bmPaymentChoice" value="QR_COC" type="hidden" />
+                    <input name="VoucherCode" id="bmVoucherCode" value="" type="hidden" />
 
                     <div class="modal-header">
                         <div>
@@ -231,13 +249,50 @@
                                 <strong>@Model.Date.ToString("dd/MM/yyyy") · <span id="bmTime"></span></strong>
                             </div>
                             <div class="d-flex justify-content-between small mb-1">
-                                <span class="text-muted">Tổng tiền sân</span>
+                                <span class="text-muted">Tiền thuê sân</span>
                                 <strong class="text-primary" id="bmPriceText"></strong>
                             </div>
-                            <div class="d-flex justify-content-between small">
-                                <span class="text-muted">Tiền cọc tối thiểu</span>
+                            <div class="d-flex justify-content-between small mb-1 d-none" id="bmServiceSummaryRow">
+                                <span class="text-muted">Dịch vụ thuê thêm</span>
+                                <strong id="bmServiceTotalText">0 đ</strong>
+                            </div>
+                            <div class="d-flex justify-content-between small mb-1 d-none" id="bmDepositRentalRow">
+                                <span class="text-muted">Cọc đồ thuê (hoàn khi trả)</span>
+                                <strong class="text-warning-emphasis" id="bmDepositRentalText">0 đ</strong>
+                            </div>
+                            <div class="d-flex justify-content-between small mb-1 d-none text-success" id="bmDiscountSummaryRow">
+                                <span id="bmDiscountLabel">Giảm giá Voucher</span>
+                                <strong id="bmDiscountTotalText">-0 đ</strong>
+                            </div>
+                            <div class="d-flex justify-content-between small pt-1 mt-1 border-top">
+                                <span class="text-muted">Tổng thanh toán dự kiến</span>
+                                <strong class="text-primary" id="bmGrandTotalText"></strong>
+                            </div>
+                            <div class="d-flex justify-content-between small mt-1">
+                                <span class="text-muted">Cọc tối thiểu (sân + đồ)</span>
                                 <strong class="text-body" id="bmDepositText"></strong>
                             </div>
+                        </div>
+
+                        <div id="bmServicesSection" class="mb-3 d-none">
+                            <div class="small fw-semibold mb-2">Dịch vụ &amp; Đồ thuê tại sân (tùy chọn)</div>
+                            <div id="bmServicesList" class="d-flex flex-column gap-2"></div>
+                            <div id="bmSelectedServicesInputs"></div>
+                        </div>
+
+                        <div id="bmVoucherSection" class="sb-voucher-box mb-3">
+                            <div class="small fw-semibold mb-2">Mã giảm giá / Voucher (tùy chọn)</div>
+                            <div class="sb-voucher-input-row">
+                                <input type="text" id="bmVoucherInput" maxlength="30" class="form-control form-control-sm" placeholder="Nhập mã (VD: GIAM50)" autocomplete="off" />
+                                <button type="button" id="bmApplyVoucherBtn" class="btn btn-outline-primary btn-sm">Áp dụng</button>
+                                <button type="button" id="bmClearVoucherBtn" class="btn btn-outline-secondary btn-sm d-none">Gỡ mã</button>
+                            </div>
+                            <div id="bmVoucherFeedback" class="small mt-2 d-none" role="status"></div>
+                            <div id="bmVoucherSuggestions" class="d-flex flex-column gap-2 mt-2 d-none"></div>
+                        </div>
+
+                        <div id="bmFreeConfirmBanner" class="alert alert-success small mb-3 d-none" role="status">
+                            <strong>Đơn 0 đ:</strong> Voucher đã giảm 100% giá trị đặt sân. Nhấn nút bên dưới để xác nhận đơn ngay lập tức!
                         </div>
 
                         <div id="bmScopeSection" class="mb-3">
@@ -266,7 +321,7 @@
                             </div>
                         </div>
 
-                        <div class="mb-3">
+                        <div class="mb-3" id="bmMethodSection">
                             <div class="small fw-semibold mb-2" id="bmMethodHeading">2. Chọn cách thanh toán</div>
                             <div class="d-grid gap-2">
                                 <label class="choice-card is-selected" data-choice-group="method">
@@ -420,8 +475,325 @@
             let currentPrice = 0;
             let currentDeposit = 0;
             let hasSplitDeposit = false;
+            let availableServices = [];
+            const selectedQtys = new Map();
+            let appliedVoucher = null;
+
+            const servicesSection = document.getElementById('bmServicesSection');
+            const servicesListEl = document.getElementById('bmServicesList');
+            const selectedInputsEl = document.getElementById('bmSelectedServicesInputs');
+            const serviceSummaryRow = document.getElementById('bmServiceSummaryRow');
+            const serviceTotalText = document.getElementById('bmServiceTotalText');
+            const depositRentalRow = document.getElementById('bmDepositRentalRow');
+            const depositRentalText = document.getElementById('bmDepositRentalText');
+            const discountSummaryRow = document.getElementById('bmDiscountSummaryRow');
+            const discountLabel = document.getElementById('bmDiscountLabel');
+            const discountTotalText = document.getElementById('bmDiscountTotalText');
+            const grandTotalText = document.getElementById('bmGrandTotalText');
+
+            const voucherHiddenInput = document.getElementById('bmVoucherCode');
+            const voucherInput = document.getElementById('bmVoucherInput');
+            const applyVoucherBtn = document.getElementById('bmApplyVoucherBtn');
+            const clearVoucherBtn = document.getElementById('bmClearVoucherBtn');
+            const voucherFeedbackEl = document.getElementById('bmVoucherFeedback');
+            const voucherSuggestionsEl = document.getElementById('bmVoucherSuggestions');
+            const freeConfirmBanner = document.getElementById('bmFreeConfirmBanner');
+            const methodSection = document.getElementById('bmMethodSection');
 
             const fmt = n => Math.round(n).toLocaleString('vi-VN') + ' đ';
+
+            function setVoucherFeedback(msg, isError) {
+                if (!msg) {
+                    voucherFeedbackEl.classList.add('d-none');
+                    voucherFeedbackEl.textContent = '';
+                    return;
+                }
+                voucherFeedbackEl.className = 'small mt-2 ' + (isError ? 'text-danger fw-semibold' : 'text-success fw-semibold');
+                voucherFeedbackEl.textContent = msg;
+            }
+
+            function computeRawTotals() {
+                let svcTotal = 0;
+                let rentalDepTotal = 0;
+                for (const item of availableServices) {
+                    const qty = selectedQtys.get(item.serviceId) || 0;
+                    if (qty > 0) {
+                        svcTotal += qty * Number(item.unitPriceApplied || 0);
+                        rentalDepTotal += qty * Number(item.tienCocDo || 0);
+                    }
+                }
+                return { svcTotal, rentalDepTotal };
+            }
+
+            function computeTotals() {
+                const { svcTotal, rentalDepTotal } = computeRawTotals();
+                const discountAmount = appliedVoucher ? Number(appliedVoucher.discountAmount || 0) : 0;
+                const netPayableNoRental = Math.max(0, currentPrice + svcTotal - discountAmount);
+                const adjustedCourtDep = Math.min(currentDeposit, netPayableNoRental);
+                return {
+                    svcTotal,
+                    rentalDepTotal,
+                    discountAmount,
+                    grandTotal: netPayableNoRental + rentalDepTotal,
+                    depositTotal: adjustedCourtDep + rentalDepTotal
+                };
+            }
+
+            function clearAppliedVoucher(clearInput) {
+                appliedVoucher = null;
+                voucherHiddenInput.value = '';
+                clearVoucherBtn.classList.add('d-none');
+                if (clearInput) {
+                    voucherInput.value = '';
+                    setVoucherFeedback('', false);
+                }
+                refreshState();
+            }
+
+            async function previewVoucher(code, silent = false) {
+                const clean = (code || '').trim().toUpperCase();
+                if (!clean) {
+                    clearAppliedVoucher(false);
+                    if (!silent) setVoucherFeedback('Vui lòng nhập mã voucher.', true);
+                    return;
+                }
+                const { svcTotal, rentalDepTotal } = computeRawTotals();
+                const courtIdVal = form.querySelector('input[name="CourtId"]')?.value || '';
+                const dateVal = form.querySelector('input[name="Date"]')?.value || '';
+                const sid = slotInput.value || '';
+                const csrfToken = form.querySelector('input[name="__RequestVerificationToken"]')?.value
+                    || document.querySelector('meta[name="request-verification-token"]')?.content
+                    || '';
+
+                const body = new URLSearchParams({
+                    courtId: courtIdVal,
+                    date: dateVal,
+                    slotId: sid,
+                    code: clean,
+                    serviceAmount: String(svcTotal),
+                    rentalDeposit: String(rentalDepTotal)
+                });
+
+                try {
+                    const resp = await fetch('/Courts/PreviewVoucher', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                            'RequestVerificationToken': csrfToken
+                        },
+                        body: body.toString()
+                    });
+                    if (!resp.ok) {
+                        clearAppliedVoucher(false);
+                        setVoucherFeedback('Không kiểm tra được mã voucher. Vui lòng thử lại.', true);
+                        return;
+                    }
+                    const data = await resp.json();
+                    if (!data.success) {
+                        clearAppliedVoucher(false);
+                        setVoucherFeedback(data.errorMessage || 'Mã voucher không hợp lệ.', true);
+                        return;
+                    }
+                    appliedVoucher = data;
+                    voucherInput.value = data.maVoucher;
+                    voucherHiddenInput.value = data.maVoucher;
+                    clearVoucherBtn.classList.remove('d-none');
+                    setVoucherFeedback(`Đã áp dụng ${data.maVoucher}: giảm ${fmt(data.discountAmount)}`, false);
+                    refreshState();
+                } catch {
+                    clearAppliedVoucher(false);
+                    setVoucherFeedback('Không kết nối được máy chủ kiểm tra voucher.', true);
+                }
+            }
+
+            function renderVoucherSuggestions(list) {
+                voucherSuggestionsEl.innerHTML = '';
+                if (!list || list.length === 0) {
+                    voucherSuggestionsEl.classList.add('d-none');
+                    return;
+                }
+                voucherSuggestionsEl.classList.remove('d-none');
+                for (const v of list) {
+                    const row = document.createElement('div');
+                    row.className = 'sb-voucher-chip';
+
+                    const meta = document.createElement('div');
+                    meta.className = 'sb-voucher-chip-meta';
+
+                    const top = document.createElement('div');
+                    top.className = 'd-flex align-items-center gap-1 flex-wrap';
+                    const codeSpan = document.createElement('span');
+                    codeSpan.className = 'sb-voucher-code-badge';
+                    codeSpan.textContent = v.maVoucher;
+                    const titleSpan = document.createElement('span');
+                    titleSpan.className = 'small fw-semibold';
+                    titleSpan.textContent = v.tieuDe;
+                    top.appendChild(codeSpan);
+                    top.appendChild(titleSpan);
+
+                    const sub = document.createElement('div');
+                    sub.className = 'text-muted';
+                    sub.style.fontSize = '.76rem';
+                    const valueDesc = v.loaiGiam === 'PHAN_TRAM'
+                        ? `Giảm ${v.giaTriGiam}%` + (v.giamToiDa ? ` (tối đa ${fmt(v.giamToiDa)})` : '')
+                        : `Giảm ${fmt(v.giaTriGiam)}`;
+                    const quotaDesc = ` · Còn ${v.soLuongConLai} lượt`;
+                    const reasonDesc = !v.eligibleForCurrentContext && v.ineligibleReason ? ` · ${v.ineligibleReason}` : '';
+                    sub.textContent = valueDesc + quotaDesc + reasonDesc;
+
+                    meta.appendChild(top);
+                    meta.appendChild(sub);
+
+                    const pickBtn = document.createElement('button');
+                    pickBtn.type = 'button';
+                    pickBtn.className = v.eligibleForCurrentContext ? 'btn btn-outline-primary btn-sm' : 'btn btn-outline-secondary btn-sm';
+                    pickBtn.style.minHeight = '44px';
+                    pickBtn.textContent = 'Chọn';
+                    pickBtn.disabled = !v.eligibleForCurrentContext;
+                    pickBtn.addEventListener('click', () => previewVoucher(v.maVoucher));
+
+                    row.appendChild(meta);
+                    row.appendChild(pickBtn);
+                    voucherSuggestionsEl.appendChild(row);
+                }
+            }
+
+            async function loadAvailableVouchers() {
+                const { svcTotal } = computeRawTotals();
+                const courtIdVal = form.querySelector('input[name="CourtId"]')?.value || '';
+                const dateVal = form.querySelector('input[name="Date"]')?.value || '';
+                const sid = slotInput.value || '';
+                if (!courtIdVal || !dateVal || !sid) return;
+                try {
+                    const r = await fetch(`/Courts/AvailableVouchers?courtId=${encodeURIComponent(courtIdVal)}&date=${encodeURIComponent(dateVal)}&slotId=${encodeURIComponent(sid)}&serviceAmount=${encodeURIComponent(svcTotal)}`);
+                    if (r.ok) {
+                        const data = await r.json();
+                        renderVoucherSuggestions(Array.isArray(data) ? data : []);
+                    }
+                } catch { }
+            }
+
+            applyVoucherBtn.addEventListener('click', () => previewVoucher(voucherInput.value));
+            clearVoucherBtn.addEventListener('click', () => clearAppliedVoucher(true));
+            voucherInput.addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    previewVoucher(voucherInput.value);
+                }
+            });
+
+            function syncServiceInputs() {
+                selectedInputsEl.innerHTML = '';
+                let idx = 0;
+                for (const item of availableServices) {
+                    const qty = selectedQtys.get(item.serviceId) || 0;
+                    if (qty <= 0) continue;
+                    const idInput = document.createElement('input');
+                    idInput.type = 'hidden';
+                    idInput.name = `Services[${idx}].ServiceId`;
+                    idInput.value = String(item.serviceId);
+                    const qtyInput = document.createElement('input');
+                    qtyInput.type = 'hidden';
+                    qtyInput.name = `Services[${idx}].Quantity`;
+                    qtyInput.value = String(qty);
+                    selectedInputsEl.appendChild(idInput);
+                    selectedInputsEl.appendChild(qtyInput);
+                    idx++;
+                }
+            }
+
+            function renderServicesList() {
+                servicesListEl.innerHTML = '';
+                if (!availableServices || availableServices.length === 0) {
+                    servicesSection.classList.add('d-none');
+                    syncServiceInputs();
+                    return;
+                }
+                servicesSection.classList.remove('d-none');
+                for (const item of availableServices) {
+                    const row = document.createElement('div');
+                    row.className = 'sb-service-item';
+
+                    const meta = document.createElement('div');
+                    meta.className = 'sb-service-meta';
+
+                    const title = document.createElement('div');
+                    title.className = 'fw-semibold small';
+                    title.textContent = item.tenDichVu;
+
+                    const sub = document.createElement('div');
+                    sub.className = 'text-muted';
+                    sub.style.fontSize = '.78rem';
+                    const priceNote = item.hinhThucTinh === 'THEO_GIO'
+                        ? `${fmt(item.donGiaGoc)}/${item.donViTinh}/giờ × ${item.hoursApplied}h = ${fmt(item.unitPriceApplied)}`
+                        : `${fmt(item.unitPriceApplied)}/${item.donViTinh}`;
+                    const stockNote = item.availableStock !== null && item.availableStock !== undefined
+                        ? ` · Còn ${item.availableStock}`
+                        : '';
+                    const depNote = Number(item.tienCocDo || 0) > 0
+                        ? ` · Cọc ${fmt(item.tienCocDo)}`
+                        : '';
+                    sub.textContent = priceNote + stockNote + depNote;
+
+                    meta.appendChild(title);
+                    meta.appendChild(sub);
+
+                    const stepper = document.createElement('div');
+                    stepper.className = 'sb-stepper';
+
+                    const minusBtn = document.createElement('button');
+                    minusBtn.type = 'button';
+                    minusBtn.className = 'sb-stepper-btn';
+                    minusBtn.textContent = '−';
+                    minusBtn.setAttribute('aria-label', `Giảm ${item.tenDichVu}`);
+
+                    const qtySpan = document.createElement('span');
+                    qtySpan.className = 'sb-stepper-qty';
+
+                    const plusBtn = document.createElement('button');
+                    plusBtn.type = 'button';
+                    plusBtn.className = 'sb-stepper-btn';
+                    plusBtn.textContent = '+';
+                    plusBtn.setAttribute('aria-label', `Tăng ${item.tenDichVu}`);
+
+                    const maxAvail = item.availableStock !== null && item.availableStock !== undefined ? Number(item.availableStock) : 99;
+                    const syncBtns = () => {
+                        const q = selectedQtys.get(item.serviceId) || 0;
+                        qtySpan.textContent = String(q);
+                        minusBtn.disabled = q <= 0;
+                        plusBtn.disabled = q >= maxAvail;
+                    };
+
+                    minusBtn.addEventListener('click', () => {
+                        const q = selectedQtys.get(item.serviceId) || 0;
+                        if (q > 0) selectedQtys.set(item.serviceId, q - 1);
+                        syncBtns();
+                        syncServiceInputs();
+                        refreshState();
+                        loadAvailableVouchers();
+                        if (voucherHiddenInput.value) previewVoucher(voucherHiddenInput.value, true);
+                    });
+                    plusBtn.addEventListener('click', () => {
+                        const q = selectedQtys.get(item.serviceId) || 0;
+                        if (q < maxAvail) selectedQtys.set(item.serviceId, q + 1);
+                        syncBtns();
+                        syncServiceInputs();
+                        refreshState();
+                        loadAvailableVouchers();
+                        if (voucherHiddenInput.value) previewVoucher(voucherHiddenInput.value, true);
+                    });
+
+                    syncBtns();
+                    stepper.appendChild(minusBtn);
+                    stepper.appendChild(qtySpan);
+                    stepper.appendChild(plusBtn);
+
+                    row.appendChild(meta);
+                    row.appendChild(stepper);
+                    servicesListEl.appendChild(row);
+                }
+                syncServiceInputs();
+            }
 
             function syncSelectionStyles() {
                 form.querySelectorAll('.choice-card').forEach(card => {
@@ -431,6 +803,34 @@
             }
 
             function refreshState() {
+                const totals = computeTotals();
+                serviceSummaryRow.classList.toggle('d-none', totals.svcTotal <= 0);
+                serviceTotalText.textContent = fmt(totals.svcTotal);
+                depositRentalRow.classList.toggle('d-none', totals.rentalDepTotal <= 0);
+                depositRentalText.textContent = fmt(totals.rentalDepTotal);
+                discountSummaryRow.classList.toggle('d-none', totals.discountAmount <= 0);
+                discountLabel.textContent = appliedVoucher ? `Giảm giá (${appliedVoucher.maVoucher})` : 'Giảm giá Voucher';
+                discountTotalText.textContent = '-' + fmt(totals.discountAmount);
+                grandTotalText.textContent = fmt(totals.grandTotal);
+                document.getElementById('bmDepositText').textContent = fmt(totals.depositTotal);
+
+                const isFreeOrder = totals.grandTotal <= 0 && totals.depositTotal <= 0;
+                freeConfirmBanner.classList.toggle('d-none', !isFreeOrder);
+                methodSection.classList.toggle('d-none', isFreeOrder);
+
+                if (isFreeOrder) {
+                    scopeSection.classList.add('d-none');
+                    choiceInput.value = 'FREE_CONFIRM';
+                    submitBtn.className = 'btn btn-success w-100';
+                    submitBtn.textContent = 'Xác nhận đơn miễn phí (0 đ)';
+                    syncSelectionStyles();
+                    return;
+                }
+
+                hasSplitDeposit = totals.depositTotal > 0 && totals.depositTotal < totals.grandTotal;
+                document.getElementById('bmScopeCocAmount').textContent = fmt(totals.depositTotal);
+                document.getElementById('bmScopeFullAmount').textContent = fmt(totals.grandTotal);
+
                 const method = form.querySelector('input[name="bmMethod"]:checked')?.value || 'QR';
                 const scope = hasSplitDeposit
                     ? (form.querySelector('input[name="bmScope"]:checked')?.value || 'COC')
@@ -441,7 +841,7 @@
                     ? 'Chọn cách thanh toán'
                     : '2. Chọn cách thanh toán';
 
-                const due = scope === 'COC' ? currentDeposit : currentPrice;
+                const due = scope === 'COC' ? totals.depositTotal : totals.grandTotal;
                 const enough = walletBal >= due;
 
                 walletBadge.className = enough ? 'sb-pill sb-pill-success' : 'sb-pill sb-pill-pending';
@@ -474,18 +874,25 @@
                 btn.addEventListener('click', () => {
                     currentPrice = Number(btn.dataset.price || 0);
                     currentDeposit = Number(btn.dataset.deposit || 0);
-                    hasSplitDeposit = currentDeposit > 0 && currentDeposit < currentPrice;
+                    selectedQtys.clear();
+                    availableServices = [];
+                    appliedVoucher = null;
+                    voucherHiddenInput.value = '';
+                    voucherInput.value = '';
+                    clearVoucherBtn.classList.add('d-none');
+                    setVoucherFeedback('', false);
+                    voucherSuggestionsEl.innerHTML = '';
+                    voucherSuggestionsEl.classList.add('d-none');
+                    renderServicesList();
 
-                    slotInput.value = btn.dataset.slotId || '';
+                    const sid = btn.dataset.slotId || '';
+                    slotInput.value = sid;
                     document.getElementById('bmTime').textContent = btn.dataset.time || '';
                     document.getElementById('bmPriceText').textContent = fmt(currentPrice);
-                    document.getElementById('bmDepositText').textContent = fmt(currentDeposit);
-                    document.getElementById('bmScopeCocAmount').textContent = fmt(currentDeposit);
-                    document.getElementById('bmScopeFullAmount').textContent = fmt(currentPrice);
 
                     const cocRadio = form.querySelector('input[name="bmScope"][value="COC"]');
                     const fullRadio = form.querySelector('input[name="bmScope"][value="FULL"]');
-                    if (hasSplitDeposit && cocRadio) cocRadio.checked = true;
+                    if (currentDeposit > 0 && currentDeposit < currentPrice && cocRadio) cocRadio.checked = true;
                     else if (fullRadio) fullRadio.checked = true;
 
                     const qrRadio = form.querySelector('input[name="bmMethod"][value="QR"]');
@@ -493,6 +900,20 @@
 
                     refreshState();
                     modal.show();
+
+                    const courtIdVal = form.querySelector('input[name="CourtId"]')?.value || '';
+                    const dateVal = form.querySelector('input[name="Date"]')?.value || '';
+                    if (courtIdVal && dateVal && sid) {
+                        fetch(`/Courts/AvailableServices?courtId=${encodeURIComponent(courtIdVal)}&date=${encodeURIComponent(dateVal)}&slotId=${encodeURIComponent(sid)}`)
+                            .then(r => r.ok ? r.json() : [])
+                            .then(data => {
+                                availableServices = Array.isArray(data) ? data : [];
+                                renderServicesList();
+                                refreshState();
+                                loadAvailableVouchers();
+                            })
+                            .catch(() => { loadAvailableVouchers(); });
+                    }
                 });
             });
         })();

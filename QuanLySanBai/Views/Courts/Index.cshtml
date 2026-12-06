@@ -105,7 +105,22 @@ else
                                             <span class="sb-price fs-5 text-nowrap">Từ @minPrice.ToString("N0") đ/giờ</span>
                                         }
                                     </div>
-                                    <div class="small fw-semibold mb-1">@s.CoSo.TenCoSo</div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                        <span class="small fw-semibold">@s.CoSo.TenCoSo</span>
+                                        @if (s.CoSo.SoLuotDanhGia > 0)
+                                        {
+                                            <span class="sb-rating-badge">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                                </svg>
+                                                <span>@s.CoSo.DiemDanhGiaTrungBinh.ToString("0.00") (@s.CoSo.SoLuotDanhGia)</span>
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="small text-muted">· Chưa có đánh giá</span>
+                                        }
+                                    </div>
                                     <div class="small text-muted mb-2">
                                         @s.CoSo.DiaChi &bull; @s.LoaiSan.MonTheThao.TenMon
                                         @if (s.DangBaoTri)

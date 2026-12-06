@@ -7,7 +7,7 @@ using QuanLySanBai.Models.Entities;
 using QuanLySanBai.ViewModels;
 namespace QuanLySanBai.Services;
 
-public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> options, RealtimeUpdates? updates = null)
+public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> options, RealtimeUpdates? updates = null, INotificationService? notifications = null, IRentalService? rentals = null, IVoucherService? vouchers = null)
 {
     public IQueryable<San> PublicCourts => db.Sans.AsNoTracking().Where(s=>s.DangHoatDong && s.CoSo.DangHoatDong && s.CoSo.TrangThaiDuyet=="DA_DUYET" && s.LoaiSan.MonTheThao.TrangThai);
     public async Task<CourtCalendar?> Calendar(long courtId, DateOnly date)
@@ -58,7 +58,94 @@ public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> opt
             if(!await reader.ReadAsync(ct)) throw new BusinessException("Không nhận được kết quả đặt sân. Hãy kiểm tra Đơn của tôi trước khi thử lại.");
             var id=reader.GetInt64(reader.GetOrdinal("don_dat_san_id"));
             await reader.DisposeAsync();
+
+            var selectedServices = form.Services?.Where(s => s.ServiceId > 0 && s.Quantity > 0).ToList();
+            var hasServices = selectedServices is { Count: > 0 } && rentals is not null;
+            var hasVoucher = !string.IsNullOrWhiteSpace(form.VoucherCode) && vouchers is not null;
+            if (hasServices || hasVoucher)
+            {
+                await using var svcTx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+                try
+                {
+                    var now = await ServerNow();
+                    // Thứ tự khóa 3 tầng bất biến: Layer 2 (DICH_VU_CO_SO) -> Layer 3 (VOUCHER)
+                    if (hasServices)
+                        await rentals!.AddServicesInLockedTxAsync(id, selectedServices!, "ONLINE", actor, now);
+                    if (hasVoucher)
+                        await vouchers!.ApplyVoucherInBookingAsync(id, actor, form.VoucherCode!, now);
+                    await db.SaveChangesAsync(ct);
+                    await svcTx.CommitAsync(ct);
+                }
+                catch
+                {
+                    await svcTx.RollbackAsync(CancellationToken.None);
+                    db.ChangeTracker.Clear();
+                    var orphan = await db.DonDatSans.Include(d => d.ChiTietDatSans).SingleOrDefaultAsync(d => d.Id == id, CancellationToken.None);
+                    if (orphan is not null && orphan.TrangThai == "CHO_THANH_TOAN")
+                    {
+                        var now = await ServerNow();
+                        orphan.TrangThai = "DA_HUY";
+                        orphan.ThoiGianHetHanGiuCho = null;
+                        orphan.TongTienSan = 0m;
+                        orphan.TongTienDichVu = 0m;
+                        orphan.TongTienCocDo = 0m;
+                        orphan.TienGiamGia = 0m;
+                        orphan.VoucherIdSnapshot = null;
+                        orphan.MaVoucherSnapshot = null;
+                        orphan.LoaiGiamSnapshot = null;
+                        orphan.GiaTriGiamSnapshot = null;
+                        orphan.BenChiuGiamSnapshot = null;
+                        orphan.TienCocYeuCau = 0m;
+                        orphan.NgayCapNhat = now;
+                        foreach (var s in orphan.ChiTietDatSans)
+                        {
+                            s.TrangThaiSlot = "DA_HUY";
+                            s.NgayCapNhat = now;
+                        }
+                        await db.SaveChangesAsync(CancellationToken.None);
+                    }
+                    if (updates is not null) await updates.Calendar(form.CourtId);
+                    throw;
+                }
+            }
+
             if(updates is not null) await updates.Calendar(form.CourtId);
+            if(notifications is not null)
+            {
+                var created = await db.DonDatSans.AsNoTracking()
+                    .Where(d => d.Id == id)
+                    .Select(d => new
+                    {
+                        d.MaDatSan,
+                        d.ThoiGianHetHanGiuCho,
+                        Slot = d.ChiTietDatSans.Select(c => new
+                        {
+                            TenSan = c.San.TenSan,
+                            c.NgaySuDung,
+                            c.GioBatDau,
+                            c.GioKetThuc
+                        }).FirstOrDefault()
+                    })
+                    .SingleOrDefaultAsync(ct);
+                if (created is not null)
+                {
+                    var slotInfo = created.Slot is null
+                        ? ""
+                        : $"{created.Slot.TenSan} ({created.Slot.NgaySuDung:dd/MM/yyyy} {VietnamTime.FormatSlot(created.Slot.GioBatDau, created.Slot.GioKetThuc)}) ";
+                    var holdText = created.ThoiGianHetHanGiuCho.HasValue
+                        ? $" Vui lòng thanh toán trước {created.ThoiGianHetHanGiuCho.Value:HH:mm dd/MM/yyyy}."
+                        : "";
+                    await notifications.TaoThongBaoAsync(
+                        actor,
+                        $"Đặt sân giữ chỗ #{created.MaDatSan}",
+                        $"Đơn {created.MaDatSan} tại {slotInfo}đã được tạo.{holdText}",
+                        NotificationTypes.DatSan,
+                        $"/Bookings/Details/{id}",
+                        $"NOTIF:ORDER_CREATED:{id}",
+                        id,
+                        "DON_DAT_SAN");
+                }
+            }
             return id;
         }
         finally { await db.Database.CloseConnectionAsync(); }
@@ -68,6 +155,7 @@ public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> opt
         var now=await ServerNow();
         var courts=updates is null ? [] : await db.ChiTietDatSans.Where(c=>c.TrangThaiSlot=="GIU_CHO" && c.DonDatSan.ThoiGianHetHanGiuCho<=now).Select(c=>c.SanId).Distinct().ToListAsync(ct);
         await db.Database.ExecuteSqlRawAsync("EXEC dbo.usp_GiaiPhongGiuChoHetHan",ct);
+        if (vouchers is not null) await vouchers.ReleaseExpiredVoucherHoldsAsync(now);
         if(updates is not null) foreach(var court in courts) await updates.Calendar(court);
     }
 }

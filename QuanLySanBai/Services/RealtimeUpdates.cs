@@ -50,6 +50,8 @@ public class RealtimeUpdates(IHubContext<UpdatesHub> hub, ILogger<RealtimeUpdate
         if (userId.HasValue)
             await hub.Clients.User(userId.Value.ToString(CultureInfo.InvariantCulture)).SendAsync("PaymentChanged");
     });
+    public Task Notification(long userId, NotificationPushDto payload) => Send(() =>
+        hub.Clients.User(userId.ToString(CultureInfo.InvariantCulture)).SendAsync("ThongBaoMoi", payload));
 
     private async Task Send(Func<Task> send)
     {

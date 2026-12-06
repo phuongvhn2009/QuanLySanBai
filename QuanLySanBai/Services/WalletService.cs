@@ -14,7 +14,9 @@ public class WalletService(
     VietQrService vietQr,
     TimeProvider clock,
     IOptions<SePayOptions> sepayOptions,
-    RealtimeUpdates? updates = null)
+    RealtimeUpdates? updates = null,
+    INotificationService? notifications = null,
+    IVoucherService? vouchers = null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime.AddHours(7);
 
@@ -155,6 +157,9 @@ public class WalletService(
 
         long? courtIdToNotify = null;
         long paymentId = 0;
+        string orderCode = "";
+        decimal confirmedPaidAmount = 0m;
+        long confirmedOrderId = 0;
 
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlRawAsync(
@@ -187,19 +192,20 @@ public class WalletService(
             throw new BusinessException("Đơn đã hết hạn giữ chỗ.");
 
         var paid = await OrderFinance.NetPaidAsync(db, order.Id);
-        var totalDue = order.TongTienPhaiTra ?? 0m;
+        var totalDue = OrderFinance.GrandTotalDue(order);
+        var requiredDeposit = OrderFinance.RequiredDeposit(order);
         var remaining = totalDue - paid;
         if (remaining <= 0)
             throw new BusinessException("Đơn đã thanh toán đủ.");
 
-        decimal amountToPay = form.Purpose == "COC" && order.TrangThai == "CHO_THANH_TOAN" && order.TienCocYeuCau > paid
-            ? Math.Min(remaining, order.TienCocYeuCau - paid)
+        decimal amountToPay = form.Purpose == "COC" && order.TrangThai == "CHO_THANH_TOAN" && requiredDeposit > paid
+            ? Math.Min(remaining, requiredDeposit - paid)
             : remaining;
         if (amountToPay <= 0)
             amountToPay = remaining;
 
-        if (order.TrangThai == "CHO_THANH_TOAN" && paid + amountToPay < order.TienCocYeuCau)
-            throw new BusinessException("Lần thanh toán đầu phải đạt ít nhất tiền cọc yêu cầu.");
+        if (order.TrangThai == "CHO_THANH_TOAN" && paid + amountToPay < requiredDeposit)
+            throw new BusinessException("Lần thanh toán đầu phải đạt ít nhất tiền cọc yêu cầu (bao gồm cọc đồ thuê nếu có).");
 
         var lockedWallet = await LockWalletByUserIdAsync(userId);
         if (lockedWallet.TrangThai != "HOAT_DONG")
@@ -218,7 +224,7 @@ public class WalletService(
         await db.SaveChangesAsync();
 
         var activeSlots = order.ChiTietDatSans.Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")).ToList();
-        if (order.TrangThai == "CHO_THANH_TOAN" && paid + amountToPay >= order.TienCocYeuCau)
+        if (order.TrangThai == "CHO_THANH_TOAN" && paid + amountToPay >= requiredDeposit)
         {
             order.TrangThai = "DA_XAC_NHAN";
             order.ThoiGianHetHanGiuCho = null;
@@ -228,12 +234,15 @@ public class WalletService(
                 c.TrangThaiSlot = "DA_XAC_NHAN";
                 c.NgayCapNhat = now;
             }
+            if (vouchers is not null)
+                await vouchers.ConfirmVoucherUsageInTxAsync(order.Id, now);
             courtIdToNotify = activeSlots.FirstOrDefault()?.SanId;
         }
         else
         {
             order.NgayCapNhat = now;
         }
+        OrderFinance.SyncRentalDepositCaptured(order, paid + amountToPay);
 
         var payment = new ThanhToanDon
         {
@@ -252,6 +261,9 @@ public class WalletService(
         db.ThanhToanDons.Add(payment);
         await db.SaveChangesAsync();
         paymentId = payment.Id;
+        orderCode = order.MaDatSan;
+        confirmedPaidAmount = amountToPay;
+        confirmedOrderId = order.Id;
 
         await tx.CommitAsync();
 
@@ -260,6 +272,19 @@ public class WalletService(
             if (courtIdToNotify.HasValue)
                 await updates.Calendar(courtIdToNotify.Value);
             await updates.PaymentChanged(order.Id, userId);
+        }
+
+        if (notifications is not null && courtIdToNotify.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                userId,
+                $"Xác nhận thanh toán #{orderCode}",
+                $"Đơn {orderCode} đã thanh toán {confirmedPaidAmount:N0} đ qua ví điện tử và xác nhận thành công.",
+                NotificationTypes.XacNhan,
+                $"/Bookings/Details/{confirmedOrderId}",
+                $"NOTIF:ORDER_CONFIRMED:{confirmedOrderId}",
+                confirmedOrderId,
+                "DON_DAT_SAN");
         }
 
         return paymentId;

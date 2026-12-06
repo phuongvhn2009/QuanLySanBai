@@ -7,7 +7,7 @@ using QuanLySanBai.Models.Entities;
 using QuanLySanBai.ViewModels;
 namespace QuanLySanBai.Services;
 
-public class OperationService(QuanLySanBaiContext db,AccessService access,TimeProvider clock,IOptions<OperationOptions> options,RealtimeUpdates? updates=null)
+public class OperationService(QuanLySanBaiContext db,AccessService access,TimeProvider clock,IOptions<OperationOptions> options,RealtimeUpdates? updates=null,INotificationService? notifications=null,ILogger<OperationService>? logger=null,IRentalService? rentals=null,IVoucherService? vouchers=null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime.AddHours(7);
     private Task<DateTime> CurrentNowAsync() =>
@@ -26,7 +26,7 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         await db.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'QLSB:LICH_SAN',@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=10000; IF @r<0 THROW 51305,N'Lịch đang được thao tác, hãy thử lại.',1;");
         await work(); await db.SaveChangesAsync(); await tx.CommitAsync();
     }
-    private async Task<DonDatSan> Load(long id) => await db.DonDatSans.Include(d=>d.ChiTietDatSans).SingleOrDefaultAsync(d=>d.Id==id) ?? throw new BusinessException("Không tìm thấy đơn.");
+    private async Task<DonDatSan> Load(long id) => await db.DonDatSans.Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.San).Include(d=>d.ChiTietDichVuDons).ThenInclude(cd=>cd.DichVu).SingleOrDefaultAsync(d=>d.Id==id) ?? throw new BusinessException("Không tìm thấy đơn.");
     private static void Version(DonDatSan d,string version)
     {
         if(Convert.ToBase64String(d.RowVersion)!=version) throw new BusinessException("Đơn đã thay đổi. Tải lại trang trước khi thao tác.");
@@ -41,9 +41,13 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         var active = ActiveSlots(d);
         if(d.TrangThai!="CHO_THANH_TOAN" || active.Count!=1 || active.Any(c=>c.TrangThaiSlot!="GIU_CHO")) throw new BusinessException("Đơn không còn ở trạng thái giữ chỗ.");
         if(d.ThoiGianHetHanGiuCho is null || d.ThoiGianHetHanGiuCho<=now) throw new BusinessException("Đã hết hạn giữ chỗ; không được nhận tiền/xác nhận đơn này.");
-        if(paid<d.TienCocYeuCau) throw new BusinessException("Lần thu đầu phải đạt mức cọc yêu cầu để xác nhận đơn.");
+        var requiredDeposit = OrderFinance.RequiredDeposit(d);
+        if(paid<requiredDeposit) throw new BusinessException("Lần thu đầu phải đạt mức cọc yêu cầu (bao gồm cọc đồ thuê nếu có) để xác nhận đơn.");
         d.ThoiGianHetHanGiuCho=null;
-        Transition(d,"DA_XAC_NHAN","DA_XAC_NHAN",now); await Task.CompletedTask;
+        Transition(d,"DA_XAC_NHAN","DA_XAC_NHAN",now);
+        if (vouchers is not null) await vouchers.ConfirmVoucherUsageInTxAsync(d.Id, now);
+        OrderFinance.SyncRentalDepositCaptured(d, paid);
+        await Task.CompletedTask;
     }
     public async Task Collect(long actor,CollectForm f)
     {
@@ -51,6 +55,8 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         long? customerId = null;
         long? courtId = null;
         var recorded = false;
+        string orderCode = "";
+        decimal collectedAmount = 0m;
         await Locked(async()=>
         {
             var d=await Load(f.Id);await Require(actor,d.CoSoId,"THU_TIEN");
@@ -59,7 +65,7 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             if(prior!=null) { if(prior.DonDatSanId!=d.Id || prior.NhanVienThuId!=actor || prior.SoTien!=f.Amount || prior.PhuongThuc!=f.Method || prior.MucDich!=f.Purpose || prior.MaThamChieuNgoai!=f.Reference) throw new BusinessException("Khóa thu tiền đã được dùng cho yêu cầu khác.");return; }
             Version(d,f.Version);
             if(d.TrangThai is not("CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG")) throw new BusinessException("Không thể thu tiền ở trạng thái hiện tại.");
-            var paid=await Paid(d.Id);if(paid+f.Amount>(d.TongTienPhaiTra ?? 0m)) throw new BusinessException("Khoản thu vượt số tiền còn phải trả.");
+            var paid=await Paid(d.Id);if(paid+f.Amount>OrderFinance.GrandTotalDue(d)) throw new BusinessException("Khoản thu vượt số tiền còn phải trả.");
             var now=await db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync();
             if(d.TrangThai=="CHO_THANH_TOAN")
             {
@@ -67,9 +73,12 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
                 courtId = ActiveSlots(d).FirstOrDefault()?.SanId;
             }
             else { d.NgayCapNhat=now;db.Entry(d).Property(x=>x.NgayCapNhat).IsModified=true; }
+            OrderFinance.SyncRentalDepositCaptured(d, paid + f.Amount);
             db.ThanhToanDons.Add(new ThanhToanDon { MaThanhToan=Guid.NewGuid().ToString("N"),DonDatSanId=d.Id,NguoiThanhToanId=d.NguoiDungId,NhanVienThuId=actor,PhuongThuc=f.Method,MucDich=f.Purpose,SoTien=f.Amount,MaThamChieuNgoai=f.Reference,KhoaChongLap=f.Key,TrangThai="THANH_CONG",NgayTao=now,NgayThanhToan=now });
             orderId = d.Id;
             customerId = d.NguoiDungId;
+            orderCode = d.MaDatSan;
+            collectedAmount = f.Amount;
             recorded = true;
         });
         if (updates is not null && recorded)
@@ -78,12 +87,25 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
                 await updates.Calendar(courtId.Value);
             await updates.PaymentChanged(orderId, customerId);
         }
+        if (notifications is not null && recorded && courtId.HasValue && customerId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                customerId.Value,
+                $"Xác nhận thanh toán #{orderCode}",
+                $"Đơn {orderCode} đã được ghi nhận {collectedAmount:N0} đ tại quầy và xác nhận thành công.",
+                NotificationTypes.XacNhan,
+                $"/Bookings/Details/{orderId}",
+                $"NOTIF:ORDER_CONFIRMED:{orderId}",
+                orderId,
+                "DON_DAT_SAN");
+        }
     }
     public async Task Confirm(long actor,OrderActionForm f)
     {
         long orderId = 0;
         long? customerId = null;
         long? courtId = null;
+        string orderCode = "";
         await Locked(async()=>
         {
             var d=await Load(f.Id);await Require(actor,d.CoSoId,"THU_TIEN");Version(d,f.Version);
@@ -91,6 +113,7 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             await ConfirmPending(d,await Paid(d.Id),now);
             orderId = d.Id;
             customerId = d.NguoiDungId;
+            orderCode = d.MaDatSan;
             courtId = ActiveSlots(d).FirstOrDefault()?.SanId;
         });
         if (updates is not null)
@@ -99,8 +122,20 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
                 await updates.Calendar(courtId.Value);
             await updates.PaymentChanged(orderId, customerId);
         }
+        if (notifications is not null && customerId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                customerId.Value,
+                $"Xác nhận đơn đặt sân #{orderCode}",
+                $"Đơn {orderCode} đã được quầy xác nhận thành công.",
+                NotificationTypes.XacNhan,
+                $"/Bookings/Details/{orderId}",
+                $"NOTIF:ORDER_CONFIRMED:{orderId}",
+                orderId,
+                "DON_DAT_SAN");
+        }
     }
-    private void ApplyCheckIn(DonDatSan d, long actor, string? code, DateTime now)
+    private (string OrderCode, string SlotSummary, string MethodLabel) ApplyCheckIn(DonDatSan d, long actor, string? code, DateTime now)
     {
         var trimmed = code?.Trim();
         var active = ActiveSlots(d);
@@ -111,50 +146,86 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         var c = active.Single();
         if (now < VietnamTime.Start(c.NgaySuDung, c.GioBatDau).AddMinutes(-options.Value.CheckInEarlyMinutes) || now >= VietnamTime.End(c.NgaySuDung, c.GioKetThuc))
             throw new BusinessException($"Ngoài thời gian được check-in (mở từ {options.Value.CheckInEarlyMinutes} phút trước giờ chơi đến hết giờ chơi).");
-        db.LichSuCheckIns.Add(new LichSuCheckIn { ChiTietDatSanId = c.Id, NhanVienCheckinId = actor, ThoiGianCheckin = now, PhuongThuc = string.Equals(trimmed, d.MaQrCheckin, StringComparison.Ordinal) ? "QR" : "THU_CONG" });
+        var method = string.Equals(trimmed, d.MaQrCheckin, StringComparison.Ordinal) ? "QR" : "THU_CONG";
+        db.LichSuCheckIns.Add(new LichSuCheckIn { ChiTietDatSanId = c.Id, NhanVienCheckinId = actor, ThoiGianCheckin = now, PhuongThuc = method });
         Transition(d, "DANG_SU_DUNG", "DA_CHECK_IN", now);
+        rentals?.MarkRentalsHandedOverInTx(d, now);
+        var slotSummary = $"{c.San?.TenSan ?? "Sân"} ({c.NgaySuDung:dd/MM/yyyy} {VietnamTime.FormatSlot(c.GioBatDau, c.GioKetThuc)})";
+        return (d.MaDatSan, slotSummary, OrderLabels.CheckInMethod(method));
     }
     public async Task CheckIn(long actor,OrderActionForm f)
     {
         long orderId = 0;
         long? customerId = null;
+        string orderCode = "";
+        string slotSummary = "";
+        string methodLabel = "";
         await Locked(async()=>
         {
             var d=await Load(f.Id);await Require(actor,d.CoSoId,"CHECK_IN");Version(d,f.Version);
             var now = await CurrentNowAsync();
-            ApplyCheckIn(d, actor, f.Code, now);
+            (orderCode, slotSummary, methodLabel) = ApplyCheckIn(d, actor, f.Code, now);
             orderId = d.Id;
             customerId = d.NguoiDungId;
         });
         if (updates is not null)
             await updates.PaymentChanged(orderId, customerId);
+        if (notifications is not null && customerId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                customerId.Value,
+                $"Check-in thành công #{orderCode}",
+                $"Đơn {orderCode} tại {slotSummary} đã check-in ({methodLabel}). Chúc bạn chơi vui vẻ!",
+                NotificationTypes.CheckIn,
+                $"/Bookings/Details/{orderId}",
+                $"NOTIF:ORDER_CHECKIN:{orderId}",
+                orderId,
+                "DON_DAT_SAN");
+        }
     }
     public async Task<long> CheckInByCode(long actor, long facilityId, string? code)
     {
         long matchedId = 0;
         long? customerId = null;
+        string orderCode = "";
+        string slotSummary = "";
+        string methodLabel = "";
         await Locked(async () =>
         {
             await Require(actor, facilityId, "CHECK_IN");
             var trimmed = code?.Trim();
             if (string.IsNullOrWhiteSpace(trimmed) || trimmed.Length > 255)
                 throw new BusinessException("Vui lòng quét hoặc nhập mã QR / mã đặt sân hợp lệ.");
-            var d = await db.DonDatSans.Include(x => x.ChiTietDatSans)
+            var d = await db.DonDatSans.Include(x => x.ChiTietDatSans).ThenInclude(c => c.San)
                 .SingleOrDefaultAsync(x => x.CoSoId == facilityId && (x.MaQrCheckin == trimmed || x.MaDatSan == trimmed))
                 ?? throw new BusinessException("Không tìm thấy đơn phù hợp với mã QR/mã đặt sân tại cơ sở này.");
             var now = await CurrentNowAsync();
-            ApplyCheckIn(d, actor, trimmed, now);
+            (orderCode, slotSummary, methodLabel) = ApplyCheckIn(d, actor, trimmed, now);
             matchedId = d.Id;
             customerId = d.NguoiDungId;
         });
         if (updates is not null)
             await updates.PaymentChanged(matchedId, customerId);
+        if (notifications is not null && customerId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                customerId.Value,
+                $"Check-in thành công #{orderCode}",
+                $"Đơn {orderCode} tại {slotSummary} đã check-in ({methodLabel}). Chúc bạn chơi vui vẻ!",
+                NotificationTypes.CheckIn,
+                $"/Bookings/Details/{matchedId}",
+                $"NOTIF:ORDER_CHECKIN:{matchedId}",
+                matchedId,
+                "DON_DAT_SAN");
+        }
         return matchedId;
     }
-    public async Task Complete(long actor,OrderActionForm f)
+    public async Task Complete(long actor, OrderActionForm f, bool confirmRentalsReturned = false, string depositRefundMethod = "VI")
     {
         long orderId = 0;
         long? customerId = null;
+        string orderCode = "";
+        string slotSummary = "";
         await Locked(async()=>
         {
             var d=await Load(f.Id);await Require(actor,d.CoSoId,"CHECK_IN");Version(d,f.Version);
@@ -162,13 +233,46 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             if(d.TrangThai!="DANG_SU_DUNG" || active.Count!=1 || active.Any(c=>c.TrangThaiSlot!="DA_CHECK_IN")) throw new BusinessException("Đơn chưa check-in hoặc đã kết thúc.");
             var now = await CurrentNowAsync();
             if(active.Any(c=>VietnamTime.End(c.NgaySuDung,c.GioKetThuc)>now)) throw new BusinessException("Chưa đến giờ kết thúc buổi.");
-            if(await Paid(d.Id)<(d.TongTienPhaiTra ?? 0m)) throw new BusinessException("Chưa thu đủ tiền.");
+            if(await Paid(d.Id)<OrderFinance.GrandTotalDue(d)) throw new BusinessException("Chưa thu đủ tiền (bao gồm dịch vụ và cọc đồ thuê nếu có).");
+            if(rentals is not null) await rentals.CompleteRentalsAndDepositAsync(d, actor, confirmRentalsReturned, depositRefundMethod, now);
             Transition(d,"HOAN_THANH","HOAN_THANH",now);
             orderId = d.Id;
             customerId = d.NguoiDungId;
+            orderCode = d.MaDatSan;
+            var s = active[0];
+            slotSummary = $"{s.San?.TenSan ?? "Sân"} ({s.NgaySuDung:dd/MM/yyyy} {VietnamTime.FormatSlot(s.GioBatDau, s.GioKetThuc)})";
         });
         if (updates is not null)
             await updates.PaymentChanged(orderId, customerId);
+        if (notifications is not null && customerId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                customerId.Value,
+                $"Hoàn tất buổi chơi #{orderCode}",
+                $"Đơn {orderCode} tại {slotSummary} đã kết thúc và hoàn tất. Cảm ơn bạn đã sử dụng dịch vụ!",
+                NotificationTypes.HoanTat,
+                $"/Bookings/Details/{orderId}",
+                $"NOTIF:ORDER_COMPLETED:{orderId}",
+                orderId,
+                "DON_DAT_SAN");
+
+            try
+            {
+                await notifications.TaoThongBaoAsync(
+                    customerId.Value,
+                    $"Đánh giá trải nghiệm đơn #{orderCode}",
+                    $"Buổi chơi tại {slotSummary} đã hoàn tất. Chia sẻ đánh giá của bạn để giúp cơ sở phục vụ tốt hơn!",
+                    NotificationTypes.DanhGia,
+                    $"/Bookings/Details/{orderId}#danh-gia",
+                    $"NOTIF:REVIEW_PROMPT:{orderId}",
+                    orderId,
+                    "DON_DAT_SAN");
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Không thể tạo thông báo gợi ý đánh giá cho đơn #{OrderId}", orderId);
+            }
+        }
     }
     public async Task Cancel(long actor,OrderActionForm f)
     {
@@ -190,7 +294,9 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             courts=active.Select(c=>c.SanId).Distinct().ToList();
             orderId = d.Id;
             customerId = d.NguoiDungId;
-            Transition(d,"DA_HUY","DA_HUY",now);d.TongTienSan=0;d.TongTienDichVu=0;d.TongPhiPhat=0;d.TienGiamGia=0;d.TienCocYeuCau=0;
+            if (vouchers is not null && active.All(c => now < VietnamTime.Start(c.NgaySuDung, c.GioBatDau)))
+                await vouchers.ReleaseVoucherInTxAsync(d.Id, now);
+            Transition(d,"DA_HUY","DA_HUY",now);d.TongTienSan=0;d.TongTienDichVu=0;d.TongTienCocDo=0;d.TienCocDoDaThu=0;d.TrangThaiCocDo="KHONG_CO";d.TongPhiPhat=0;d.TienGiamGia=0;d.TienCocYeuCau=0;
         });
         if(updates is not null)
         {

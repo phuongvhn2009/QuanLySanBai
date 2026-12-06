@@ -1,0 +1,96 @@
+@model List<QuanLySanBai.ViewModels.ReviewManageItemVM>
+@{
+    ViewData["Title"] = "Đánh giá khách hàng";
+    var facilities = ViewBag.Facilities as List<QuanLySanBai.Models.Entities.CoSo> ?? [];
+    var selectedFacilityId = ViewBag.SelectedFacilityId as long?;
+    var replyFilter = ViewBag.ReplyFilter as string;
+}
+
+<div class="page-heading mb-3">
+    <div>
+        <a href="/CoSo">← Quản lý cơ sở</a>
+        <h1 class="mt-2 mb-1">Đánh giá khách hàng</h1>
+        <p class="text-muted small mb-0">Xem nhận xét sau sử dụng và gửi 1 phản hồi chính thức cho mỗi đánh giá thuộc cơ sở bạn quản lý.</p>
+    </div>
+</div>
+
+<form method="get" class="card p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-5">
+            <label class="form-label small fw-semibold" for="fFacility">Cơ sở</label>
+            <select id="fFacility" name="facilityId" class="form-select form-select-sm">
+                <option value="">Tất cả cơ sở được phân quyền</option>
+                @foreach (var f in facilities)
+                {
+                    <option value="@f.Id" selected="@(selectedFacilityId == f.Id)">@f.TenCoSo (@f.DiemDanhGiaTrungBinh.ToString("0.00")★ · @f.SoLuotDanhGia lượt)</option>
+                }
+            </select>
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold" for="fReply">Trạng thái phản hồi</label>
+            <select id="fReply" name="replyFilter" class="form-select form-select-sm">
+                <option value="" selected="@(string.IsNullOrEmpty(replyFilter))">Tất cả</option>
+                <option value="UNREPLIED" selected="@(replyFilter == "UNREPLIED")">Chưa phản hồi</option>
+                <option value="REPLIED" selected="@(replyFilter == "REPLIED")">Đã phản hồi</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-3">
+            <button type="submit" class="btn btn-primary btn-sm w-100">Lọc đánh giá</button>
+        </div>
+    </div>
+</form>
+
+@if (Model.Count == 0)
+{
+    <div class="empty-state">Chưa có đánh giá nào phù hợp bộ lọc.</div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var r in Model)
+        {
+            <article class="sb-review-card">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <div class="fw-bold">@r.CustomerName <span class="text-muted fw-normal small">(@r.CustomerPhone)</span></div>
+                        <div class="small text-muted">@r.TenCoSo · @r.TenSan · Đơn <code>@r.MaDatSan</code> · @r.NgayTao.ToString("dd/MM/yyyy HH:mm")</div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="sb-rating-badge">@r.SoSao ★</span>
+                        @if (r.DaAn)
+                        {
+                            <span class="sb-pill sb-pill-danger">Đã bị Admin ẩn</span>
+                        }
+                    </div>
+                </div>
+
+                <p class="mb-2 text-break">@r.NhanXet</p>
+
+                @if (!string.IsNullOrWhiteSpace(r.PhanHoiChuSan))
+                {
+                    <div class="sb-owner-reply">
+                        <div class="small fw-bold mb-1">
+                            Đã phản hồi @(r.NguoiPhanHoiName is not null ? $"bởi {r.NguoiPhanHoiName}" : "") @(r.NgayPhanHoi.HasValue ? $"· {r.NgayPhanHoi.Value:dd/MM/yyyy HH:mm}" : "")
+                        </div>
+                        <div class="small text-break">@r.PhanHoiChuSan</div>
+                    </div>
+                }
+                else
+                {
+                    <form asp-area="CoSo" asp-controller="Reviews" asp-action="Reply" method="post" class="mt-3 pt-2 border-top">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="reviewId" value="@r.Id" />
+                        <input type="hidden" name="facilityId" value="@selectedFacilityId" />
+                        <input type="hidden" name="replyFilter" value="@replyFilter" />
+                        <label class="form-label small fw-semibold" for="reply-@r.Id">Gửi phản hồi chính thức (chỉ gửi 1 lần, tự động thông báo khách)</label>
+                        <div class="d-flex flex-column flex-sm-row gap-2">
+                            <input id="reply-@r.Id" name="replyContent" class="form-control form-control-sm" minlength="5" maxlength="1000" required placeholder="Cảm ơn bạn đã ghé sân, cơ sở xin ghi nhận..." />
+                            <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Gửi phản hồi</button>
+                        </div>
+                    </form>
+                }
+            </article>
+        }
+    </div>
+}
+

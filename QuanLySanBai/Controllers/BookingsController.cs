@@ -84,6 +84,17 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
 
         try
         {
+            var createdOrder = await db.DonDatSans.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id);
+            if (createdOrder is not null
+                && OrderFinance.GrandTotalDue(createdOrder) == 0m
+                && OrderFinance.RequiredDeposit(createdOrder) == 0m
+                && form.PaymentChoice is "FREE_CONFIRM" or "QR_COC" or "QR_FULL" or "VI_COC" or "VI_FULL")
+            {
+                await paymentService.ConfirmZeroTotalOrderAsync(userId, id);
+                TempData["SuccessMessage"] = "Đặt sân thành công! Voucher giảm 100% (0 đ) — Đơn đã được xác nhận ngay.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
             if (form.PaymentChoice is "QR_COC" or "QR_FULL")
             {
                 var gwId = await paymentService.CreateBookingQr(userId, id, form.PaymentChoice == "QR_COC" ? "COC" : "THANH_TOAN");
@@ -130,7 +141,7 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
         .ToListAsync());
 
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> Details([FromServices] RefundService refunds, long id)
+    public async Task<IActionResult> Details([FromServices] RefundService refunds, [FromServices] IReviewService reviews, long id)
     {
         var userId = AccessService.UserId(User);
         var order = await db.DonDatSans.AsNoTracking()
@@ -138,9 +149,12 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
             .Include(d => d.ChiTietDatSans).ThenInclude(c => c.San).ThenInclude(s => s.LoaiSan).ThenInclude(t => t.MonTheThao)
             .Include(d => d.ChiTietDatSans).ThenInclude(c => c.San).ThenInclude(s => s.HinhAnhSans)
             .Include(d => d.ChiTietDatSans).ThenInclude(c => c.ChinhSachHuyDoi).ThenInclude(p => p.MucPhiHuyDois)
+            .Include(d => d.ChiTietDichVuDons).ThenInclude(cd => cd.DichVu)
             .Include(d => d.ThanhToanDons).ThenInclude(p => p.HoanTiens)
             .SingleOrDefaultAsync(d => d.Id == id && d.NguoiDungId == userId);
         if (order is null) return NotFound();
+
+        ViewBag.ReviewEligibility = await reviews.CheckCanReviewAsync(id, userId);
 
         var paid = OrderFinance.ComputeNetPaid(order.ThanhToanDons);
         var now = await service.ServerNow();
@@ -168,5 +182,35 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
         }
 
         return View(order);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> ApplyVoucher([FromServices] IVoucherService vouchers, long id, string code, string version)
+    {
+        try
+        {
+            var res = await vouchers.ApplyVoucherToExistingOrderAsync(AccessService.UserId(User), id, code, version);
+            TempData["SuccessMessage"] = $"Đã áp dụng voucher {res.MaVoucher} (giảm {res.DiscountAmount:N0} đ).";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> RemoveVoucher([FromServices] IVoucherService vouchers, long id, string version)
+    {
+        try
+        {
+            await vouchers.RemoveVoucherFromUnpaidOrderAsync(AccessService.UserId(User), id, version);
+            TempData["SuccessMessage"] = "Đã gỡ mã voucher khỏi đơn.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id });
     }
 }

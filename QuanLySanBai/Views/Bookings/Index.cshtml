@@ -7,7 +7,10 @@
         <h1 class="mb-1">Đơn của tôi</h1>
         <p class="text-muted mb-0">Theo dõi 100 đơn đặt sân gần nhất, thanh toán hoặc mở mã QR Check-in nhanh.</p>
     </div>
-    <a asp-controller="Courts" asp-action="Index" class="btn btn-primary btn-sm">Tìm &amp; đặt sân mới</a>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="LichCoDinh" asp-action="Index" class="btn btn-outline-primary btn-sm">Lịch cố định</a>
+        <a asp-controller="Courts" asp-action="Index" class="btn btn-primary btn-sm">Tìm &amp; đặt sân mới</a>
+    </div>
 </div>
 
 @if (Model.Count == 0)

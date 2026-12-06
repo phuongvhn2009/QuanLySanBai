@@ -2,10 +2,18 @@
 @using QuanLySanBai.Services
 @{
     var d = Model.Order;
-    var remaining = Math.Max(0m, (d.TongTienPhaiTra ?? 0) - Model.Paid);
+    var grandTotalDue = OrderFinance.GrandTotalDue(d);
+    var requiredDeposit = OrderFinance.RequiredDeposit(d);
+    var remaining = Math.Max(0m, grandTotalDue - Model.Paid);
     ViewData["Title"] = "Chi tiết đơn";
     var refunds = ViewBag.Refunds as List<QuanLySanBai.Models.Entities.HoanTien> ?? new();
     var cancelPreview = ViewBag.CancelPreview as QuanLySanBai.ViewModels.CancelPreviewVM;
+    var availableServices = ViewBag.AvailableServices as List<QuanLySanBai.ViewModels.AvailableServiceItemVM> ?? new();
+    var rentalDetails = ViewBag.RentalDetails as List<QuanLySanBai.Models.Entities.ChiTietDichVuDon> ?? d.ChiTietDichVuDons.ToList();
+    var availableVouchers = ViewBag.AvailableVouchers as List<QuanLySanBai.ViewModels.VoucherCardVM> ?? new();
+    var rentalItemsOnly = rentalDetails.Where(x => string.Equals(x.LoaiDichVuSnapshot ?? x.DichVu?.LoaiDichVu, "DO_THUE", StringComparison.OrdinalIgnoreCase)).ToList();
+    var unreturnedRentals = rentalItemsOnly.Where(x => x.TrangThaiThuHoi != "DA_THU_HOI").ToList();
+    var pendingRentalDeposit = Math.Max(0m, d.TienCocDoDaThu - d.TienCocDoDaHoan);
     var serverNow = (DateTime)(ViewBag.ServerNow ?? VietnamTime.Now);
     var isHoldExpired = d.TrangThai == "CHO_THANH_TOAN" && (!d.ThoiGianHetHanGiuCho.HasValue || d.ThoiGianHetHanGiuCho.Value <= serverNow);
     var hasPendingOrPaid = d.ThanhToanDons.Any(p => p.TrangThai is "THANH_CONG" or "DANG_XU_LY");
@@ -23,7 +31,12 @@
 <p><span class="status-label">@OrderLabels.Status(d.TrangThai)</span></p>
 <p class="text-break">@d.TenKhachHang · @d.SdtKhachHang · @(d.NguonDat == "TAI_QUAY" ? "Tại quầy" : "Khách đặt online")</p>
 <div class="card p-3 mb-3">
-    <p>Tổng tiền: <strong>@((d.TongTienPhaiTra ?? 0m).ToString("#,##0.##")) đ</strong> · Cọc yêu cầu: @d.TienCocYeuCau.ToString("#,##0.##") đ</p>
+    <p>Tiền sân: <strong>@d.TongTienSan.ToString("#,##0.##") đ</strong> · Dịch vụ: <strong>@d.TongTienDichVu.ToString("#,##0.##") đ</strong>@(d.TongTienCocDo > 0 ? $" · Cọc đồ thuê: {d.TongTienCocDo:#,##0.##} đ ({OrderLabels.RentalDepositStatus(d.TrangThaiCocDo)})" : "")</p>
+    @if (d.TienGiamGia > 0 || !string.IsNullOrEmpty(d.MaVoucherSnapshot))
+    {
+        <p class="text-success mb-2">Voucher @(!string.IsNullOrEmpty(d.MaVoucherSnapshot) ? $"({d.MaVoucherSnapshot})" : ""): <strong>-@d.TienGiamGia.ToString("#,##0.##") đ</strong></p>
+    }
+    <p>Tổng cần thu: <strong>@grandTotalDue.ToString("#,##0.##") đ</strong> · Cọc yêu cầu (sân + đồ): @requiredDeposit.ToString("#,##0.##") đ</p>
     <p>Đã thu: <strong>@Model.Paid.ToString("#,##0.##") đ</strong> · Còn phải thu: <strong>@remaining.ToString("#,##0.##") đ</strong></p>
     @foreach (var c in d.ChiTietDatSans.OrderByDescending(x => x.TrangThaiSlot != "DA_DOI"))
     {
@@ -53,18 +66,144 @@
         </form>
     </details>
 }
-@if (Model.Collect && !isHoldExpired && d.TrangThai == "CHO_THANH_TOAN" && d.TienCocYeuCau == 0)
+@if (Model.Collect && !isHoldExpired && d.TrangThai == "CHO_THANH_TOAN" && d.TienCocYeuCau == 0 && d.TongTienCocDo == 0)
 {
     <form asp-action="Confirm" method="post" class="mb-3">
         <input name="Id" value="@d.Id" type="hidden" />
         <input name="Version" value="@Model.Version" type="hidden" />
-        <button class="btn btn-primary">Xác nhận đơn không yêu cầu cọc</button>
+        <button class="btn btn-success">@(grandTotalDue == 0 ? "Xác nhận đơn miễn phí (0 đ)" : "Xác nhận đơn không yêu cầu cọc")</button>
     </form>
+}
+@if (Model.Collect && !isHoldExpired && d.TrangThai == "CHO_THANH_TOAN" && !hasPendingOrPaid)
+{
+    <section class="card p-3 mb-3">
+        <h2 class="h6 mt-0 mb-2">Áp dụng / Đổi Voucher (POS)</h2>
+        @if (!d.NguoiDungId.HasValue)
+        {
+            <p class="small text-muted mb-0">Đơn khách vãng lai chưa gắn tài khoản khách hàng — không áp dụng được voucher có hạn mức theo tài khoản.</p>
+        }
+        else
+        {
+            <form asp-action="ApplyVoucher" method="post" class="sb-voucher-input-row mb-2">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@d.Id" />
+                <input type="hidden" name="version" value="@Model.Version" />
+                <input type="text" name="code" value="@d.MaVoucherSnapshot" maxlength="30" required class="form-control form-control-sm" placeholder="Nhập mã voucher" />
+                <button type="submit" class="btn btn-outline-primary btn-sm">Áp dụng voucher</button>
+            </form>
+            @if (!string.IsNullOrEmpty(d.MaVoucherSnapshot))
+            {
+                <form asp-action="RemoveVoucher" method="post" class="mb-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@d.Id" />
+                    <input type="hidden" name="version" value="@Model.Version" />
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Gỡ mã @d.MaVoucherSnapshot</button>
+                </form>
+            }
+            @if (availableVouchers.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-2 mt-1">
+                    @foreach (var v in availableVouchers.Where(x => x.EligibleForCurrentContext).Take(6))
+                    {
+                        <form asp-action="ApplyVoucher" method="post" class="m-0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@d.Id" />
+                            <input type="hidden" name="version" value="@Model.Version" />
+                            <input type="hidden" name="code" value="@v.MaVoucher" />
+                            <button type="submit" class="btn btn-outline-primary btn-sm" style="min-height:44px">
+                                @v.MaVoucher (-@((v.EstimatedDiscount ?? 0m).ToString("N0")) đ · còn @v.SoLuongConLai)
+                            </button>
+                        </form>
+                    }
+                </div>
+            }
+        }
+    </section>
+}
+@if (rentalDetails.Count > 0 || (availableServices.Count > 0 && !isHoldExpired && d.TrangThai is "CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG"))
+{
+    <section class="card p-3 mb-3">
+        <h2 class="h6 mt-0 mb-2">Dịch vụ thuê thêm &amp; Đồ thuê</h2>
+        @if (rentalDetails.Count > 0)
+        {
+            <div class="d-flex flex-column gap-2 mb-3">
+                @foreach (var item in rentalDetails)
+                {
+                    var name = item.TenDichVuSnapshot ?? item.DichVu?.TenDichVu ?? $"Dịch vụ #{item.DichVuId}";
+                    var type = item.LoaiDichVuSnapshot ?? item.DichVu?.LoaiDichVu ?? "DICH_VU";
+                    var lineTotal = item.ThanhTien ?? decimal.Round(item.SoLuong * item.DonGiaLucBan, 2);
+                    <div class="sb-service-item">
+                        <div class="sb-service-meta">
+                            <div class="fw-semibold small">@item.SoLuong × @name (@OrderLabels.ServiceType(type))</div>
+                            <div class="text-muted" style="font-size:.78rem">
+                                @OrderLabels.ServicePricingMode(item.HinhThucTinh)@(item.HinhThucTinh == "THEO_GIO" ? $" × {item.SoGioApDung:0.##}h" : "") · @item.DonGiaLucBan.ToString("N0") đ/@(item.DonViTinhSnapshot ?? item.DichVu?.DonViTinh ?? "đơn vị")
+                                @(item.TongCocDo > 0 ? $" · Cọc đồ: {item.TongCocDo:N0} đ" : "")
+                            </div>
+                        </div>
+                        <div class="text-end flex-shrink-0">
+                            <div class="fw-bold small">@lineTotal.ToString("N0") đ</div>
+                            @if (type == "DO_THUE")
+                            {
+                                <span class="sb-pill @(item.TrangThaiThuHoi == "DA_THU_HOI" ? "sb-pill-success" : item.TrangThaiThuHoi == "DA_BAN_GIAO" ? "sb-pill-info" : "sb-pill-pending")">@OrderLabels.RentalReturnStatus(item.TrangThaiThuHoi)</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        @if (availableServices.Count > 0 && !isHoldExpired && d.TrangThai is "CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG")
+        {
+            <details class="editor-section" @(rentalDetails.Count == 0 ? "" : "")>
+                <summary class="fw-semibold">Thêm nước / thuê thêm vợt tại quầy (POS)</summary>
+                <form asp-action="AddService" method="post" class="mt-2" id="posAddServiceForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@d.Id" />
+                    <div class="d-flex flex-column gap-2 mb-2">
+                        @for (int i = 0; i < availableServices.Count; i++)
+                        {
+                            var svc = availableServices[i];
+                            var maxStock = svc.AvailableStock ?? 99;
+                            <div class="sb-service-item">
+                                <div class="sb-service-meta">
+                                    <div class="fw-semibold small">@svc.TenDichVu</div>
+                                    <div class="text-muted" style="font-size:.78rem">
+                                        @svc.UnitPriceApplied.ToString("N0") đ/@svc.DonViTinh
+                                        @(svc.HinhThucTinh == "THEO_GIO" ? $" (theo giờ × {svc.HoursApplied:0.##}h)" : "")
+                                        @(svc.AvailableStock.HasValue ? $" · Còn {svc.AvailableStock}" : "")
+                                        @(svc.TienCocDo > 0 ? $" · Cọc {svc.TienCocDo:N0} đ" : "")
+                                    </div>
+                                </div>
+                                <div class="sb-stepper">
+                                    <input type="hidden" name="services[@i].ServiceId" value="@svc.ServiceId" />
+                                    <button type="button" class="sb-stepper-btn" data-pos-minus="@i" aria-label="Giảm @svc.TenDichVu">−</button>
+                                    <input type="number" name="services[@i].Quantity" value="0" min="0" max="@maxStock" class="form-control form-control-sm text-center p-1" style="width:48px" data-pos-qty="@i" />
+                                    <button type="button" class="sb-stepper-btn" data-pos-plus="@i" data-pos-max="@maxStock" aria-label="Tăng @svc.TenDichVu">+</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">Thêm vào đơn</button>
+                </form>
+            </details>
+        }
+    </section>
 }
 @if (Model.CheckIn && d.TrangThai == "DA_XAC_NHAN")
 {
     <details class="editor-section" open>
         <summary>Check-in khách (QR / Thủ công)</summary>
+        @if (rentalItemsOnly.Count > 0)
+        {
+            <div class="sb-rental-checklist mt-2 mb-2 small">
+                <div class="fw-bold mb-1">Checklist bàn giao đồ thuê khi Check-in:</div>
+                <ul class="mb-0 ps-3">
+                    @foreach (var r in rentalItemsOnly)
+                    {
+                        <li><strong>@r.SoLuong × @(r.TenDichVuSnapshot ?? r.DichVu?.TenDichVu)</strong>@(r.TongCocDo > 0 ? $" (Cọc: {r.TongCocDo:N0} đ)" : "")</li>
+                    }
+                </ul>
+            </div>
+        }
         <div data-qr-scanner class="mt-2">
             <div class="d-flex gap-2 mb-2 flex-wrap">
                 <button type="button" class="btn btn-success btn-sm" data-qr-start>Quét QR bằng Camera</button>
@@ -85,9 +224,41 @@
 }
 @if (Model.CheckIn && d.TrangThai == "DANG_SU_DUNG")
 {
-    <form asp-action="Complete" method="post" class="mb-3" data-confirm="Kết thúc buổi sử dụng? Chỉ hoàn thành khi hết giờ và đã thu đủ tiền.">
+    <form asp-action="Complete" method="post" class="card p-3 mb-3 border-primary" data-confirm="Kết thúc buổi sử dụng? Chỉ hoàn thành khi hết giờ, thu đủ tiền và thu hồi đồ thuê.">
         <input name="Id" value="@d.Id" type="hidden" />
         <input name="Version" value="@Model.Version" type="hidden" />
+        @if (unreturnedRentals.Count > 0 || pendingRentalDeposit > 0)
+        {
+            <div class="sb-rental-checklist mb-3 small">
+                <div class="fw-bold text-warning-emphasis mb-1">Cảnh báo kiểm tra thu hồi đồ thuê &amp; hoàn cọc (O04):</div>
+                @if (unreturnedRentals.Count > 0)
+                {
+                    <ul class="mb-2 ps-3">
+                        @foreach (var r in unreturnedRentals)
+                        {
+                            <li><strong>@r.SoLuong × @(r.TenDichVuSnapshot ?? r.DichVu?.TenDichVu)</strong> — Trạng thái: @OrderLabels.RentalReturnStatus(r.TrangThaiThuHoi)</li>
+                        }
+                    </ul>
+                    <label class="form-check d-flex align-items-center gap-2 mb-2">
+                        <input class="form-check-input m-0" type="checkbox" name="confirmRentalsReturned" value="true" required />
+                        <span class="fw-semibold">Xác nhận đã kiểm tra và thu hồi đủ toàn bộ đồ thuê</span>
+                    </label>
+                }
+                @if (pendingRentalDeposit > 0)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span>Hoàn cọc đồ thuê <strong>@pendingRentalDeposit.ToString("N0") đ</strong> bằng:</span>
+                        <select name="depositRefundMethod" class="form-select form-select-sm w-auto">
+                            @if (d.NguoiDungId.HasValue)
+                            {
+                                <option value="VI" selected>Ví khách hàng (Tức thì)</option>
+                            }
+                            <option value="TIEN_MAT" selected="@(!d.NguoiDungId.HasValue)">Tiền mặt tại quầy</option>
+                        </select>
+                    </div>
+                }
+            </div>
+        }
         <button class="btn btn-primary">Hoàn thành buổi</button>
     </form>
 }
@@ -178,4 +349,23 @@ else if (cancelPreview is not null && d.TrangThai is "CHO_THANH_TOAN" or "DA_XAC
         <script src="~/lib/jsqr/jsQR.min.js" asp-append-version="true"></script>
         <script src="~/js/qr-checkin.js" asp-append-version="true"></script>
     }
+    <script>
+        (function () {
+            document.querySelectorAll('[data-pos-minus]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = btn.dataset.posMinus;
+                    const inp = document.querySelector(`[data-pos-qty="${idx}"]`);
+                    if (inp) inp.value = String(Math.max(0, Number(inp.value || 0) - 1));
+                });
+            });
+            document.querySelectorAll('[data-pos-plus]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = btn.dataset.posPlus;
+                    const max = Number(btn.dataset.posMax || 99);
+                    const inp = document.querySelector(`[data-pos-qty="${idx}"]`);
+                    if (inp) inp.value = String(Math.min(max, Number(inp.value || 0) + 1));
+                });
+            });
+        })();
+    </script>
 }

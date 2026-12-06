@@ -1,0 +1,67 @@
+@model List<QuanLySanBai.ViewModels.RecurringSeriesSummaryVM>
+@using QuanLySanBai.Services
+@{
+    var isStaff = (bool)(ViewBag.IsStaffView ?? false);
+    var facilityId = ViewBag.FacilityId as long? ?? 0;
+    var canCreate = !isStaff || (bool)(ViewBag.CanCreate ?? false);
+    var createUrl = isStaff ? $"/CoSo/Recurring/Create?facilityId={facilityId}" : "/LichCoDinh/Create";
+    var detailsPrefix = isStaff ? "/CoSo/Recurring/Details?maNhom=" : "/LichCoDinh/Details?maNhom=";
+    var backUrl = isStaff ? $"/CoSo/Orders?facilityId={facilityId}" : "/Bookings";
+    var backLabel = isStaff ? "← Lịch và đơn đặt" : "← Đơn của tôi";
+    var dayNames = new Dictionary<int, string> { [1] = "T2", [2] = "T3", [3] = "T4", [4] = "T5", [5] = "T6", [6] = "T7", [7] = "CN" };
+}
+
+<div class="page-heading mb-3">
+    <div>
+        <a href="@backUrl">@backLabel</a>
+        <h1 class="mt-2 mb-1">Lịch đặt cố định</h1>
+        <p class="text-muted mb-0 small">Theo dõi các chuỗi sân định kỳ theo tuần, xem buổi đã sinh hoặc hủy theo chính sách F03.</p>
+    </div>
+    @if (canCreate)
+    {
+        <a class="btn btn-primary btn-sm" href="@createUrl">+ Tạo lịch cố định</a>
+    }
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="empty-state">
+        <div class="fw-semibold mb-1">Chưa có chuỗi lịch cố định nào</div>
+        <p class="text-muted small mb-3">Chọn sân, thứ trong tuần và khoảng ngày để hệ thống kiểm tra trùng và sinh lịch tự động.</p>
+        @if (canCreate)
+        {
+            <a class="btn btn-primary btn-sm" href="@createUrl">Tạo lịch cố định ngay</a>
+        }
+    </div>
+}
+else
+{
+    <div class="d-grid gap-3">
+        @foreach (var s in Model)
+        {
+            var daysText = string.Join(", ", s.DaysOfWeek.Select(d => dayNames.GetValueOrDefault(d, d.ToString())));
+            <article class="card sb-card-interactive p-3">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <a href="@($"{detailsPrefix}{Uri.EscapeDataString(s.MaNhom)}")" class="fw-bold text-decoration-none">#@s.MaNhom</a>
+                        <span class="ms-2 sb-pill @(s.DangKichHoat ? "sb-pill-success" : "sb-pill-neutral")">@(s.DangKichHoat ? "Đang hoạt động" : "Đã tắt / Hủy")</span>
+                    </div>
+                    <span class="small text-muted">Tạo @s.NgayTao.ToString("dd/MM/yyyy")</span>
+                </div>
+                <div class="fw-semibold">@s.TenCoSo · @s.TenSan</div>
+                <div class="small text-muted mb-2">
+                    @daysText · @VietnamTime.FormatSlot(s.GioBatDau, s.GioKetThuc) · @s.NgayBatDau.ToString("dd/MM/yyyy") → @s.NgayKetThuc.ToString("dd/MM/yyyy")
+                </div>
+                @if (isStaff)
+                {
+                    <div class="small mb-2">Khách hàng: <strong>@s.TenKhachHang</strong> (@s.SdtKhachHang)</div>
+                }
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
+                    <span class="small text-muted">Đã sinh <strong>@s.TongSoDon</strong> buổi (@s.SoDonHoatDong còn hiệu lực)</span>
+                    <a class="btn btn-outline-primary btn-sm" href="@($"{detailsPrefix}{Uri.EscapeDataString(s.MaNhom)}")">Quản lý chuỗi →</a>
+                </div>
+            </article>
+        }
+    </div>
+}
+

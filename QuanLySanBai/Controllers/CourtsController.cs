@@ -50,11 +50,12 @@ public class CourtsController(QuanLySanBaiContext db, BookingService service) : 
         ViewBag.Sports=await db.MonTheThaos.Where(m=>m.TrangThai).ToListAsync(); ViewBag.Date=date; ViewBag.Area=area; ViewBag.SportId=sportId; ViewBag.Page=page; ViewBag.SelectedCourtId=previewTarget?.Id;
         return View(courts);
     }
-    public async Task<IActionResult> Details(long id,DateOnly? date)
+    public async Task<IActionResult> Details([FromServices] IReviewService reviews, long id, DateOnly? date, int? star = null, int reviewPage = 1)
     {
         if(!ModelState.IsValid) return BadRequest();
         var calendar=await service.Calendar(id,date ?? VietnamTime.Today);
         if (calendar is null) return NotFound();
+        ViewBag.ReviewsPage = await reviews.GetFacilityReviewsAsync(calendar.Court.CoSoId, id, star, reviewPage);
         if (User.Identity?.IsAuthenticated == true)
         {
             var uid = AccessService.UserId(User);
@@ -78,5 +79,60 @@ public class CourtsController(QuanLySanBaiContext db, BookingService service) : 
                 .ToDictionary(g => g.Key, g => (g.First().DonDatSanId, g.First().TrangThai));
         }
         return View(calendar);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> AvailableServices([FromServices] IRentalService rentals, long courtId, DateOnly date, int slotId)
+    {
+        var court = await service.PublicCourts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == courtId);
+        if (court is null) return NotFound();
+        var slot = await db.KhungGioMacDinhs.AsNoTracking().SingleOrDefaultAsync(k => k.Id == slotId && k.CoSoId == court.CoSoId);
+        if (slot is null) return BadRequest();
+        var items = await rentals.GetAvailableForSlotAsync(court.CoSoId, date, slot.GioBatDau, slot.GioKetThuc);
+        return Json(items);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> AvailableVouchers([FromServices] IVoucherService vouchers, long courtId, DateOnly date, int slotId, decimal serviceAmount = 0m)
+    {
+        var court = await service.PublicCourts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == courtId);
+        if (court is null) return NotFound();
+        var slot = await db.KhungGioMacDinhs.AsNoTracking().SingleOrDefaultAsync(k => k.Id == slotId && k.CoSoId == court.CoSoId);
+        if (slot is null) return BadRequest();
+        var weekday = VietnamTime.Weekday(date);
+        var price = await db.BangGia.AsNoTracking().SingleOrDefaultAsync(p =>
+            p.SanId == courtId && p.KhungGioId == slotId && p.ThuTrongTuan == weekday && p.DangApDung &&
+            p.NgayHieuLucTu <= date && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date));
+        var eligible = Math.Max(0m, (price?.GiaThue ?? 0m) + Math.Max(0m, serviceAmount));
+        var uid = User.Identity?.IsAuthenticated == true ? AccessService.UserId(User) : 0;
+        var list = await vouchers.GetAvailableForBookingAsync(uid, court.CoSoId, eligible, slot.GioBatDau, slot.GioKetThuc);
+        return Json(list);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> PreviewVoucher([FromServices] IVoucherService vouchers, long courtId, DateOnly date, int slotId, string? code, decimal serviceAmount = 0m, decimal rentalDeposit = 0m)
+    {
+        var court = await service.PublicCourts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == courtId);
+        if (court is null) return NotFound();
+        var slot = await db.KhungGioMacDinhs.AsNoTracking().SingleOrDefaultAsync(k => k.Id == slotId && k.CoSoId == court.CoSoId);
+        if (slot is null) return BadRequest();
+        var weekday = VietnamTime.Weekday(date);
+        var price = await db.BangGia.AsNoTracking().SingleOrDefaultAsync(p =>
+            p.SanId == courtId && p.KhungGioId == slotId && p.ThuTrongTuan == weekday && p.DangApDung &&
+            p.NgayHieuLucTu <= date && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date));
+        var courtAmount = price?.GiaThue ?? 0m;
+        var courtDeposit = price?.TienCocToiThieu ?? 0m;
+        var uid = User.Identity?.IsAuthenticated == true ? AccessService.UserId(User) : 0;
+        var res = await vouchers.ValidateVoucherAsync(
+            uid,
+            court.CoSoId,
+            code,
+            courtAmount,
+            Math.Max(0m, serviceAmount),
+            courtDeposit,
+            Math.Max(0m, rentalDeposit),
+            slot.GioBatDau,
+            slot.GioKetThuc);
+        return Json(res);
     }
 }

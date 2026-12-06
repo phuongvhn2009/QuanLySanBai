@@ -50,14 +50,23 @@
                         @if (await Access.HasPermission(actor, c.Id, "XEM_LICH"))
                         {
                             <a class="btn btn-outline-primary btn-sm" href="/CoSo/Orders?facilityId=@c.Id">Lịch và đơn đặt</a>
+                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Reviews?facilityId=@c.Id">Đánh giá khách hàng</a>
+                        }
+                        else if (c.ChuSoHuuId == actor)
+                        {
+                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Reviews?facilityId=@c.Id">Đánh giá khách hàng</a>
                         }
                         @if (c.ChuSoHuuId == actor)
                         {
                             <a class="btn btn-primary btn-sm" href="/CoSo/Configuration?id=@c.Id">Quản lý sân và cấu hình</a>
+                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Services?facilityId=@c.Id">Dịch vụ &amp; Đồ thuê</a>
+                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Vouchers?facilityId=@c.Id">Voucher khuyến mãi</a>
                         }
                         else if (await Access.HasPermission(actor, c.Id, "QUAN_LY_GIA"))
                         {
                             <a class="btn btn-primary btn-sm" href="/CoSo/Configuration?id=@c.Id">Quản lý bảng giá</a>
+                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Services?facilityId=@c.Id">Dịch vụ &amp; Đồ thuê</a>
+                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Vouchers?facilityId=@c.Id">Voucher khuyến mãi</a>
                         }
                         @if (manages.Contains(c.Id))
                         {

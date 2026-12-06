@@ -89,6 +89,28 @@ public static class OrderLabels
         _ => d ?? "-"
     };
 
+    public static string VoucherUsageStatus(string? s) => s switch
+    {
+        "GIU_CHO" => "Đang giữ chỗ",
+        "DA_AP_DUNG" => "Đã sử dụng",
+        "DA_GIAI_TOA" => "Đã hoàn trả",
+        _ => s ?? "-"
+    };
+
+    public static string VoucherIssuer(string? s) => s switch
+    {
+        "TOAN_SAN" => "Toàn sàn",
+        "CO_SO" => "Cơ sở",
+        _ => s ?? "-"
+    };
+
+    public static string VoucherSponsor(string? s) => s switch
+    {
+        "SAN" => "Sân bãi tài trợ",
+        "CO_SO" => "Cơ sở tài trợ",
+        _ => s ?? "-"
+    };
+
     public static string WebhookStatus(string? s) => s switch
     {
         "HOP_LE_DA_XU_LY" => "Hợp lệ — Đã xử lý",
@@ -99,6 +121,54 @@ public static class OrderLabels
         "BO_QUA_TIEN_RA" => "Bỏ qua chuyển ra",
         "KHONG_TIM_THAY_MA" => "Không khớp mã thanh toán",
         "LOI_XU_LY" => "Lỗi xử lý",
+        _ => s ?? "-"
+    };
+
+    public static string NotificationType(string? type) => type switch
+    {
+        "DAT_SAN" => "Đặt sân",
+        "XAC_NHAN" => "Xác nhận",
+        "HUY_DON" => "Hủy đơn",
+        "DOI_LICH" => "Đổi lịch",
+        "CHECK_IN" => "Check-in",
+        "HOAN_TAT" => "Hoàn tất",
+        "DANH_GIA" => "Đánh giá",
+        "HE_THONG" => "Hệ thống",
+        _ => "Thông báo"
+    };
+
+    public static string ServiceType(string? s) => s?.ToUpperInvariant() switch
+    {
+        "DO_THUE" => "Đồ thuê",
+        "DICH_VU" => "Dịch vụ / Đồ dùng",
+        _ => s ?? "-"
+    };
+
+    public static string ServicePricingMode(string? s) => s?.ToUpperInvariant() switch
+    {
+        "THEO_GIO" => "Theo giờ",
+        "THEO_LUOT" => "Theo lượt",
+        _ => s ?? "-"
+    };
+
+    public static string RentalReturnStatus(string? s) => s?.ToUpperInvariant() switch
+    {
+        "CHUA_BAN_GIAO" => "Chưa bàn giao",
+        "DA_BAN_GIAO" => "Đã bàn giao",
+        "DA_THU_HOI" => "Đã thu hồi",
+        "HU_HONG_MAT" => "Hư hỏng / Mất",
+        "KHONG_CAN_THU_HOI" => "Không thu hồi",
+        _ => s ?? "-"
+    };
+
+    public static string RentalDepositStatus(string? s) => s?.ToUpperInvariant() switch
+    {
+        "KHONG_CO" => "Không có",
+        "CHO_THU" => "Chờ thu cọc đồ",
+        "DA_THU" => "Đã thu cọc đồ",
+        "DA_HOAN_VI" => "Đã hoàn vào Ví",
+        "DA_HOAN_TIEN_MAT" => "Đã hoàn tiền mặt",
+        "DA_GIU_BOI_THUONG" => "Đã giữ bồi thường",
         _ => s ?? "-"
     };
 }

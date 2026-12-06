@@ -1,0 +1,235 @@
+@model QuanLySanBai.ViewModels.CanReviewResult?
+@if (Model is not null && Model.HasOrder)
+{
+    var orderId = ViewContext.RouteData.Values["id"];
+    var existing = Model.ExistingReview;
+    <section id="danh-gia" class="card p-3 p-sm-4 mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h2 class="h5 mt-0 mb-1">Đánh giá sau sử dụng</h2>
+                <p class="small text-muted mb-0">Chỉ khách hàng đã hoàn tất buổi chơi mới có thể đánh giá.</p>
+            </div>
+            @if (existing is not null)
+            {
+                if (existing.DaAn)
+                {
+                    <span class="sb-pill sb-pill-danger">Đánh giá đã bị quản trị viên ẩn</span>
+                }
+                else if (Model.CanEdit)
+                {
+                    <span class="sb-pill sb-pill-info">Có thể chỉnh sửa (còn @Model.RemainingEditDays ngày)</span>
+                }
+                else
+                {
+                    <span class="sb-pill sb-pill-neutral">Đã khóa chỉnh sửa sau 7 ngày</span>
+                }
+            }
+        </div>
+
+        @if (existing is not null)
+        {
+            <div class="sb-review-card mb-3">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div class="sb-star-row" aria-label="@existing.SoSao trên 5 sao">
+                        @for (var i = 1; i <= 5; i++)
+                        {
+                            <svg class="@(i <= existing.SoSao ? "" : "is-empty")" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                            </svg>
+                        }
+                        <span class="ms-2 fw-bold text-body small">@existing.SoSao/5 sao</span>
+                    </div>
+                    <span class="small text-muted">@existing.NgayTao.ToString("dd/MM/yyyy HH:mm")</span>
+                </div>
+
+                @if (existing.DiemMatSan.HasValue || existing.DiemDichVu.HasValue || existing.DiemTienIch.HasValue)
+                {
+                    <div class="d-flex flex-wrap gap-2 mb-2 small">
+                        @if (existing.DiemMatSan.HasValue)
+                        {
+                            <span class="badge text-bg-light border text-dark">Mặt sân: @existing.DiemMatSan★</span>
+                        }
+                        @if (existing.DiemDichVu.HasValue)
+                        {
+                            <span class="badge text-bg-light border text-dark">Dịch vụ: @existing.DiemDichVu★</span>
+                        }
+                        @if (existing.DiemTienIch.HasValue)
+                        {
+                            <span class="badge text-bg-light border text-dark">Vệ sinh &amp; Tiện ích: @existing.DiemTienIch★</span>
+                        }
+                    </div>
+                }
+
+                <p class="mb-0 text-break">@existing.NhanXet</p>
+
+                @if (!string.IsNullOrWhiteSpace(existing.PhanHoiChuSan))
+                {
+                    <div class="sb-owner-reply">
+                        <div class="small fw-bold text-dark mb-1">
+                            Phản hồi từ cơ sở @(existing.NgayPhanHoi.HasValue ? $"· {existing.NgayPhanHoi.Value:dd/MM/yyyy HH:mm}" : "")
+                        </div>
+                        <div class="small text-break">@existing.PhanHoiChuSan</div>
+                    </div>
+                }
+            </div>
+
+            @if (Model.CanEdit)
+            {
+                <details class="editor-section">
+                    <summary class="fw-semibold">Chỉnh sửa đánh giá (hạn đến @Model.EditDeadline?.ToString("dd/MM/yyyy HH:mm"))</summary>
+                    <form action="/Reviews/Update" method="post" class="mt-3 sb-review-form" data-review-form>
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="ReviewId" value="@existing.Id" />
+                        <input type="hidden" name="OrderId" value="@existing.DonDatSanId" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold d-block">Đánh giá tổng quan (bắt buộc)</label>
+                            <input type="hidden" name="SoSao" value="@existing.SoSao" data-star-input />
+                            <div class="sb-star-picker" role="radiogroup" aria-label="Chọn số sao">
+                                @for (var s = 1; s <= 5; s++)
+                                {
+                                    <button type="button" class="sb-star-btn @(s <= existing.SoSao ? "is-active" : "")" data-star-value="@s" aria-label="@s sao">
+                                        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                        </svg>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-12 col-md-4">
+                                <label class="form-label small fw-semibold" for="editMatSan">Mặt sân (tùy chọn)</label>
+                                <select id="editMatSan" name="DiemMatSan" class="form-select form-select-sm">
+                                    <option value="">-- Không chọn --</option>
+                                    @for (var s = 5; s >= 1; s--)
+                                    {
+                                        <option value="@s" selected="@(existing.DiemMatSan == s)">@s sao</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <label class="form-label small fw-semibold" for="editDichVu">Dịch vụ &amp; thái độ (tùy chọn)</label>
+                                <select id="editDichVu" name="DiemDichVu" class="form-select form-select-sm">
+                                    <option value="">-- Không chọn --</option>
+                                    @for (var s = 5; s >= 1; s--)
+                                    {
+                                        <option value="@s" selected="@(existing.DiemDichVu == s)">@s sao</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <label class="form-label small fw-semibold" for="editTienIch">Vệ sinh &amp; tiện ích (tùy chọn)</label>
+                                <select id="editTienIch" name="DiemTienIch" class="form-select form-select-sm">
+                                    <option value="">-- Không chọn --</option>
+                                    @for (var s = 5; s >= 1; s--)
+                                    {
+                                        <option value="@s" selected="@(existing.DiemTienIch == s)">@s sao</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="editReviewText">Nhận xét chi tiết (10–1.000 ký tự)</label>
+                            <textarea id="editReviewText" name="NhanXet" class="form-control" rows="3" minlength="10" maxlength="1000" required>@existing.NhanXet</textarea>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary">Lưu cập nhật đánh giá</button>
+                    </form>
+                </details>
+            }
+        }
+        else if (Model.CanCreate)
+        {
+            <form action="/Reviews/Submit" method="post" class="sb-review-form" data-review-form>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="OrderId" value="@orderId" />
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold d-block">Chọn mức hài lòng tổng quan (bắt buộc)</label>
+                    <input type="hidden" name="SoSao" value="5" data-star-input />
+                    <div class="sb-star-picker" role="radiogroup" aria-label="Chọn số sao">
+                        @for (var s = 1; s <= 5; s++)
+                        {
+                            <button type="button" class="sb-star-btn is-active" data-star-value="@s" aria-label="@s sao">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                </svg>
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="subMatSan">Chất lượng mặt sân</label>
+                        <select id="subMatSan" name="DiemMatSan" class="form-select form-select-sm">
+                            <option value="">-- Tùy chọn --</option>
+                            @for (var s = 5; s >= 1; s--)
+                            {
+                                <option value="@s">@s sao</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="subDichVu">Dịch vụ &amp; thái độ</label>
+                        <select id="subDichVu" name="DiemDichVu" class="form-select form-select-sm">
+                            <option value="">-- Tùy chọn --</option>
+                            @for (var s = 5; s >= 1; s--)
+                            {
+                                <option value="@s">@s sao</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="subTienIch">Vệ sinh &amp; tiện ích</label>
+                        <select id="subTienIch" name="DiemTienIch" class="form-select form-select-sm">
+                            <option value="">-- Tùy chọn --</option>
+                            @for (var s = 5; s >= 1; s--)
+                            {
+                                <option value="@s">@s sao</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="createReviewText">Cảm nhận của bạn (từ 10 đến 1.000 ký tự)</label>
+                    <textarea id="createReviewText" name="NhanXet" class="form-control" rows="3" minlength="10" maxlength="1000" required placeholder="Chia sẻ chất lượng mặt sân, ánh sáng, thái độ nhân viên..."></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 w-sm-auto">Gửi đánh giá</button>
+            </form>
+        }
+        else
+        {
+            <div class="alert alert-light border small text-muted mb-0">
+                @(Model.BlockedReason ?? "Bạn chưa thể gửi đánh giá cho đơn đặt này.")
+            </div>
+        }
+    </section>
+
+    <script>
+        (function () {
+            document.querySelectorAll('[data-review-form]').forEach(form => {
+                const input = form.querySelector('[data-star-input]');
+                const btns = Array.from(form.querySelectorAll('.sb-star-btn'));
+                if (!input || btns.length === 0) return;
+                function paint(val) {
+                    input.value = String(val);
+                    btns.forEach(b => {
+                        const bv = Number(b.dataset.starValue || 0);
+                        b.classList.toggle('is-active', bv <= val);
+                        b.setAttribute('aria-pressed', bv === val ? 'true' : 'false');
+                    });
+                }
+                btns.forEach(b => {
+                    b.addEventListener('click', () => paint(Number(b.dataset.starValue || 5)));
+                });
+                paint(Number(input.value || 5));
+            });
+        })();
+    </script>
+}
+

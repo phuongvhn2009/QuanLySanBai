@@ -1,0 +1,89 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using QuanLySanBai.Data;
+using QuanLySanBai.Services;
+using QuanLySanBai.ViewModels;
+
+namespace QuanLySanBai.Areas.Admin.Controllers;
+
+[Area("Admin"), Authorize(Roles = "ADMIN")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public class VouchersController(QuanLySanBaiContext db, IVoucherService vouchers) : Controller
+{
+    private long Actor => AccessService.UserId(User);
+
+    [HttpGet]
+    public async Task<IActionResult> Index(string? scopeFilter = null, bool? activeFilter = null, string? keyword = null, long? editId = null)
+    {
+        var items = await vouchers.ListForAdminAsync(scopeFilter, activeFilter, keyword);
+        var editItem = editId.HasValue ? items.FirstOrDefault(x => x.Id == editId.Value) : null;
+        var now = VietnamTime.Now;
+
+        ViewBag.ScopeFilter = scopeFilter;
+        ViewBag.ActiveFilter = activeFilter;
+        ViewBag.Keyword = keyword;
+        ViewBag.Facilities = await db.CoSos.AsNoTracking().Where(c => c.TrangThaiDuyet == "DA_DUYET").OrderBy(c => c.TenCoSo).ToListAsync();
+        ViewBag.FormModel = editItem is not null
+            ? new VoucherForm
+            {
+                Id = editItem.Id,
+                FacilityId = editItem.CoSoId,
+                MaVoucher = editItem.MaVoucher,
+                TieuDe = editItem.TieuDe,
+                MoTa = editItem.MoTa,
+                LoaiPhatHanh = editItem.LoaiPhatHanh,
+                LoaiGiam = editItem.LoaiGiam,
+                GiaTriGiam = editItem.GiaTriGiam,
+                GiamToiDa = editItem.GiamToiDa,
+                GiaTriDonToiThieu = editItem.GiaTriDonToiThieu,
+                SoLuongTong = editItem.SoLuongTong,
+                GioiHanMoiUser = editItem.GioiHanMoiUser,
+                NgayBatDau = editItem.NgayBatDau,
+                NgayKetThuc = editItem.NgayKetThuc,
+                ChiApDungGioThapDiem = editItem.ChiApDungGioThapDiem,
+                GioThapDiemTu = editItem.GioThapDiemTu,
+                GioThapDiemDen = editItem.GioThapDiemDen,
+                TrangThai = editItem.TrangThai,
+                BenChiuGiam = editItem.BenChiuGiam
+            }
+            : new VoucherForm
+            {
+                LoaiPhatHanh = "TOAN_SAN",
+                BenChiuGiam = "SAN",
+                NgayBatDau = now.Date,
+                NgayKetThuc = now.Date.AddDays(30).AddHours(23).AddMinutes(59),
+                SoLuongTong = 100,
+                GioiHanMoiUser = 1,
+                TrangThai = true
+            };
+
+        return View(items);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Save(VoucherForm input)
+    {
+        await vouchers.SaveVoucherAsync(Actor, input, isAdminArea: true);
+        TempData["SuccessMessage"] = input.Id > 0 ? "Đã cập nhật voucher hệ thống." : "Đã phát hành voucher mới.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> ToggleActive(long voucherId, bool active, string? scopeFilter = null, bool? activeFilter = null, string? keyword = null)
+    {
+        await vouchers.ToggleActiveAsync(Actor, voucherId, active, isAdminArea: true);
+        TempData["SuccessMessage"] = active ? "Đã mở lại voucher." : "Đã tạm khóa voucher.";
+        return RedirectToAction(nameof(Index), new { scopeFilter, activeFilter, keyword });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Usage(long voucherId)
+    {
+        var voucher = await db.Vouchers.AsNoTracking().Include(v => v.CoSo).SingleOrDefaultAsync(v => v.Id == voucherId);
+        var rows = await vouchers.GetUsageHistoryAsync(Actor, voucherId, isAdminArea: true);
+        ViewBag.Voucher = voucher;
+        return View(rows);
+    }
+}
+

@@ -10,7 +10,9 @@ public class RefundService(
     AccessService access,
     WalletService walletService,
     TimeProvider clock,
-    RealtimeUpdates? updates = null)
+    RealtimeUpdates? updates = null,
+    INotificationService? notifications = null,
+    IVoucherService? vouchers = null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime.AddHours(7);
 
@@ -38,13 +40,18 @@ public class RefundService(
         var hours = Math.Max(0m, decimal.Round((decimal)(start - now).TotalHours, 2));
         var netPaid = OrderFinance.ComputeRefundablePaid(order.ThanhToanDons);
 
-        var (percent, _, penalty, refund, _) = EvaluateCancelPolicy(order, activeSlot, now, netPaid);
+        var (percent, _, penalty, refund, _, courtPaidBase, serviceRefund, rentalDepositRefund) = EvaluateCancelPolicy(order, activeSlot, now, netPaid);
 
         return new CancelPreviewVM
         {
             OrderId = order.Id,
             MaDatSan = order.MaDatSan,
             TotalPaid = netPaid,
+            TongTienDichVu = order.TongTienDichVu,
+            TienCocDoDaThu = Math.Max(0m, order.TienCocDoDaThu - order.TienCocDoDaHoan),
+            CourtPaidBase = courtPaidBase,
+            ServiceRefundAmount = serviceRefund,
+            RentalDepositRefundAmount = rentalDepositRefund,
             HoursBeforeStart = hours,
             PenaltyPercent = percent,
             PenaltyAmount = penalty,
@@ -65,6 +72,8 @@ public class RefundService(
 
         List<long> affectedCourts = [];
         long? notifyUserId = null;
+        string orderCode = "";
+        string finalStatus = "";
 
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlRawAsync(
@@ -103,6 +112,50 @@ public class RefundService(
         if (activeSlots.Any(c => VietnamTime.Start(c.NgaySuDung, c.GioBatDau) <= now))
             throw new BusinessException("Đã đến hoặc quá giờ sử dụng, không thể hủy đơn.");
 
+        var (courts, penaltyAmount, refundAmount) = await CancelOrderInLockedTxAsync(actorUserId, isOwner, order, form.Reason.Trim(), now);
+        affectedCourts = courts;
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        notifyUserId = order.NguoiDungId;
+        orderCode = order.MaDatSan;
+        finalStatus = order.TrangThai;
+        if (updates is not null)
+        {
+            foreach (var courtId in affectedCourts)
+                await updates.Calendar(courtId);
+            await updates.PaymentChanged(order.Id, notifyUserId);
+        }
+
+        if (notifications is not null && notifyUserId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                notifyUserId.Value,
+                $"Hủy đơn có hoàn tiền #{orderCode}",
+                $"Đơn {orderCode} đã hủy. Tiền hoàn dự kiến/vào ví: {refundAmount:N0} đ · Phí phạt: {penaltyAmount:N0} đ.",
+                NotificationTypes.HuyDon,
+                $"/Bookings/Details/{order.Id}",
+                $"NOTIF:ORDER_CANCELLED:{order.Id}:{finalStatus}",
+                order.Id,
+                "DON_DAT_SAN");
+        }
+    }
+
+    internal async Task<(List<long> AffectedCourts, decimal PenaltyAmount, decimal RefundAmount)> CancelOrderInLockedTxAsync(
+        long actorUserId,
+        bool isOwner,
+        DonDatSan order,
+        string reason,
+        DateTime now)
+    {
+        var activeSlots = order.ChiTietDatSans.Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")).ToList();
+        if (activeSlots.Count == 0)
+            throw new BusinessException("Đơn không còn khung giờ hiệu lực.");
+
+        if (activeSlots.Any(c => VietnamTime.Start(c.NgaySuDung, c.GioBatDau) <= now))
+            throw new BusinessException("Đã đến hoặc quá giờ sử dụng, không thể hủy đơn.");
+
         var successPayments = order.ThanhToanDons
             .Where(p => p.TrangThai == "THANH_CONG")
             .OrderBy(p => p.Id)
@@ -116,7 +169,7 @@ public class RefundService(
         var netPaid = Math.Max(0m, totalPaid - existingRefunded);
         var primarySlot = activeSlots[0];
         var hoursBeforeStart = Math.Max(0m, decimal.Round((decimal)(VietnamTime.Start(primarySlot.NgaySuDung, primarySlot.GioBatDau) - now).TotalHours, 2));
-        var (penaltyPercent, _, penaltyAmount, refundAmount, wasLastMinute) = EvaluateCancelPolicy(order, primarySlot, now, netPaid);
+        var (_, _, penaltyAmount, refundAmount, wasLastMinute, _, _, rentalDepositRefund) = EvaluateCancelPolicy(order, primarySlot, now, netPaid);
 
         if (refundAmount + existingRefunded > totalPaid)
             throw new BusinessException("Tổng tiền hoàn vượt quá số tiền đã thanh toán.");
@@ -130,7 +183,7 @@ public class RefundService(
             SoTienDaPhanBo = netPaid,
             PhiPhatHuy = penaltyAmount,
             SoTienDuKienHoan = refundAmount,
-            LyDoHuy = form.Reason.Trim(),
+            LyDoHuy = reason,
             NgayHuy = now
         };
         db.LichSuHuySans.Add(cancelLog);
@@ -177,7 +230,7 @@ public class RefundService(
                         PhuongThuc = "VI",
                         KhoaChongLap = key,
                         TrangThai = "THANH_CONG",
-                        LyDo = form.Reason.Trim(),
+                        LyDo = reason,
                         NgayTao = now,
                         NgayHoanTien = now
                     });
@@ -195,7 +248,7 @@ public class RefundService(
                         PhuongThuc = p.PhuongThuc == "TIEN_MAT" ? "TIEN_MAT" : "CHUYEN_KHOAN_TAI_QUAY",
                         KhoaChongLap = key,
                         TrangThai = "KHOI_TAO",
-                        LyDo = form.Reason.Trim(),
+                        LyDo = reason,
                         NgayTao = now
                     });
                 }
@@ -203,7 +256,6 @@ public class RefundService(
             }
         }
 
-        // Log violation if last-minute cancellation (< 2 hours, including original slot before reschedule) on confirmed booking
         if (isOwner && order.NguoiDungId.HasValue && wasLastMinute && order.TrangThai == "DA_XAC_NHAN"
             && !await db.NhatKyViPhams.AnyAsync(v => v.DonDatSanId == order.Id && v.LoaiViPham == "HUY_SAT_GIO"))
         {
@@ -224,7 +276,7 @@ public class RefundService(
             });
         }
 
-        affectedCourts = activeSlots.Select(c => c.SanId).Distinct().ToList();
+        var affectedCourts = activeSlots.Select(c => c.SanId).Distinct().ToList();
         foreach (var s in activeSlots)
         {
             s.TrangThaiSlot = "DA_HUY";
@@ -233,6 +285,21 @@ public class RefundService(
         order.TrangThai = "DA_HUY";
         order.TongTienSan = 0m;
         order.TongTienDichVu = 0m;
+        if (rentalDepositRefund > 0m)
+        {
+            order.TienCocDoDaHoan += rentalDepositRefund;
+            order.TrangThaiCocDo = order.NguoiDungId.HasValue ? "DA_HOAN_VI" : "DA_HOAN_TIEN_MAT";
+        }
+        else if (order.TongTienCocDo > 0m && order.TienCocDoDaThu == 0m)
+        {
+            order.TrangThaiCocDo = "KHONG_CO";
+        }
+        // ĐIỂM NGHẼN VI MÔ #4: Chỉ hoàn trả quota voucher (DA_GIAI_TOA) nếu hủy trước giờ chơi
+        var slotStartTime = VietnamTime.Start(primarySlot.NgaySuDung, primarySlot.GioBatDau);
+        if (vouchers is not null && now < slotStartTime)
+            await vouchers.ReleaseVoucherInTxAsync(order.Id, now);
+
+        order.TongTienCocDo = 0m;
         order.TienGiamGia = 0m;
         order.TienCocYeuCau = 0m;
         order.TongPhiPhat = penaltyAmount;
@@ -247,16 +314,7 @@ public class RefundService(
             qr.NgayCapNhat = now;
         }
 
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
-
-        notifyUserId = order.NguoiDungId;
-        if (updates is not null)
-        {
-            foreach (var courtId in affectedCourts)
-                await updates.Calendar(courtId);
-            await updates.PaymentChanged(order.Id, notifyUserId);
-        }
+        return (affectedCourts, penaltyAmount, refundAmount);
     }
 
     public async Task CompleteManualRefund(long staffUserId, long refundId, string? reference)
@@ -289,8 +347,8 @@ public class RefundService(
         await tx.CommitAsync();
     }
 
-    /// <summary>Evaluates effective cancellation fee and non-refundable reschedule fees across rescheduled slot history.</summary>
-    private static (decimal EffectivePenaltyPercent, decimal NonRefundableFees, decimal PenaltyAmount, decimal RefundAmount, bool WasLastMinute) EvaluateCancelPolicy(
+    /// <summary>Evaluates effective cancellation fee on actual court portion only; 100% of actually paid unused services &amp; rental deposits are refunded.</summary>
+    private static (decimal EffectivePenaltyPercent, decimal NonRefundableFees, decimal PenaltyAmount, decimal RefundAmount, bool WasLastMinute, decimal CourtPaidBase, decimal ServiceRefundAmount, decimal RentalDepositRefundAmount) EvaluateCancelPolicy(
         DonDatSan order,
         ChiTietDatSan primarySlot,
         DateTime now,
@@ -325,14 +383,32 @@ public class RefundService(
             rescheduleFees = order.TongPhiPhat;
 
         var effectivePercent = Math.Max(currentPercent, maxOldPercent);
-        var nonRefundableFees = Math.Min(netPaid, Math.Max(0m, rescheduleFees));
-        var refundableBase = Math.Max(0m, netPaid - nonRefundableFees);
 
-        var (_, slotPenalty, slotRefund) = CalculateCancelAmountsByPercent(effectivePercent, refundableBase);
-        var totalPenalty = nonRefundableFees + slotPenalty;
+        // BẪY 2: Tách phần cọc đồ đã thu và tiền dịch vụ thực tế đã thu ra khỏi vùng phạt hủy sân
+        var rentalDepositCaptured = Math.Max(0m, order.TienCocDoDaThu - order.TienCocDoDaHoan);
+        var rentalDepositRefund = Math.Min(netPaid, rentalDepositCaptured);
+        var nonRentalNetPaid = Math.Max(0m, netPaid - rentalDepositRefund);
+
+        var nonRefundableFees = Math.Min(nonRentalNetPaid, Math.Max(0m, rescheduleFees));
+        var refundableBase = Math.Max(0m, nonRentalNetPaid - nonRefundableFees);
+
+        var courtNetPrice = Math.Max(0m, order.TongTienSan - order.TienGiamGia);
+        var actualPaidCourt = Math.Min(refundableBase, courtNetPrice);
+        var actualPaidServices = Math.Max(0m, refundableBase - actualPaidCourt);
+
+        var (_, courtPenalty, courtRefund) = CalculateCancelAmountsByPercent(effectivePercent, actualPaidCourt);
+        var totalPenalty = nonRefundableFees + courtPenalty;
+        var totalRefund = courtRefund + actualPaidServices + rentalDepositRefund;
         var wasLastMinute = hoursBeforeStart < 2m || wasOldLastMinute;
 
-        return (effectivePercent, nonRefundableFees, totalPenalty, slotRefund, wasLastMinute);
+        return (effectivePercent, nonRefundableFees, totalPenalty, totalRefund, wasLastMinute, actualPaidCourt, actualPaidServices, rentalDepositRefund);
+    }
+
+    internal (decimal PenaltyAmount, decimal RefundAmount) PreviewOrderCancel(
+        DonDatSan order, ChiTietDatSan primarySlot, DateTime now, decimal netPaid)
+    {
+        var (_, _, penalty, refund, _, _, _, _) = EvaluateCancelPolicy(order, primarySlot, now, netPaid);
+        return (penalty, refund);
     }
 
     public static (decimal PenaltyPercent, decimal PenaltyAmount, decimal RefundAmount) CalculateCancelAmounts(

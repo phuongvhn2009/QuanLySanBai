@@ -73,8 +73,12 @@ public class TaoThanhToanVM
     public decimal TienGiamGia { get; set; }
     public decimal TongTienPhaiTra { get; set; }
     public decimal TienCocYeuCau { get; set; }
+    public decimal TongTienCocDo { get; set; }
+    public decimal TienCocDoDaThu { get; set; }
+    public decimal TongTienCocYeuCau => TienCocYeuCau + TongTienCocDo;
+    public decimal GrandTotalDue => Math.Max(0m, TongTienPhaiTra + TongTienCocDo);
     public decimal DaThanhToan { get; set; }
-    public decimal ConPhaiThu => Math.Max(0m, TongTienPhaiTra - DaThanhToan);
+    public decimal ConPhaiThu => Math.Max(0m, GrandTotalDue - DaThanhToan);
     public decimal SoDuViKhaDung { get; set; }
     public bool IsStaff { get; set; }
     public bool CanCollectCash { get; set; }
@@ -127,9 +131,12 @@ public class ThanhToanQrVM
     public TimeOnly? GioBatDau { get; set; }
     public TimeOnly? GioKetThuc { get; set; }
     public decimal TongTienPhaiTra { get; set; }
+    public decimal TongTienDichVu { get; set; }
     public decimal TienCocYeuCau { get; set; }
+    public decimal TongTienCocDo { get; set; }
+    public decimal GrandTotalDue => Math.Max(0m, TongTienPhaiTra + TongTienCocDo);
     public decimal DaThanhToan { get; set; }
-    public decimal ConLaiSauGiaoDich => Math.Max(0m, TongTienPhaiTra - DaThanhToan - (Status == "THANH_CONG" ? 0m : Amount));
+    public decimal ConLaiSauGiaoDich => Math.Max(0m, GrandTotalDue - DaThanhToan - (Status == "THANH_CONG" ? 0m : Amount));
 }
 
 public class ThanhToanTienMatVM
@@ -162,14 +169,17 @@ public class KetQuaThanhToanVM
     public string PhuongThuc { get; set; } = "";
     public string MucDich { get; set; } = "";
     public decimal TongTienSan { get; set; }
+    public decimal TongTienDichVu { get; set; }
+    public decimal TongTienCocDo { get; set; }
     public decimal TongPhiPhat { get; set; }
     public decimal TienGiamGia { get; set; }
     public decimal TongTienPhaiTra { get; set; }
+    public decimal GrandTotalDue => Math.Max(0m, TongTienPhaiTra + TongTienCocDo);
     public decimal SoTienThanhToan { get; set; }
     public decimal? SoTienKhachDua { get; set; }
     public decimal? TienThua { get; set; }
     public decimal TongDaThu { get; set; }
-    public decimal ConPhaiThu => Math.Max(0m, TongTienPhaiTra - TongDaThu);
+    public decimal ConPhaiThu => Math.Max(0m, GrandTotalDue - TongDaThu);
     public string? TenNhanVienThu { get; set; }
     public string? MaThamChieuNgoai { get; set; }
     public DateTime NgayThanhToan { get; set; }
@@ -226,6 +236,11 @@ public class CancelPreviewVM
     public long OrderId { get; set; }
     public string MaDatSan { get; set; } = "";
     public decimal TotalPaid { get; set; }
+    public decimal TongTienDichVu { get; set; }
+    public decimal TienCocDoDaThu { get; set; }
+    public decimal CourtPaidBase { get; set; }
+    public decimal ServiceRefundAmount { get; set; }
+    public decimal RentalDepositRefundAmount { get; set; }
     public decimal HoursBeforeStart { get; set; }
     public decimal PenaltyPercent { get; set; }
     public decimal PenaltyAmount { get; set; }

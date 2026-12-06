@@ -1,0 +1,147 @@
+@model List<QuanLySanBai.ViewModels.ServiceCatalogItemVM>
+@using QuanLySanBai.Services
+@{
+    var facility = ViewBag.Facility as QuanLySanBai.Models.Entities.CoSo;
+    var form = ViewBag.FormModel as QuanLySanBai.ViewModels.FacilityServiceForm ?? new();
+    ViewData["Title"] = $"Dịch vụ & Đồ thuê — {facility?.TenCoSo}";
+}
+
+<div class="page-heading mb-3">
+    <div>
+        <a href="/CoSo">← Quản lý cơ sở</a>
+        <h1 class="mt-2 mb-1">Dịch vụ &amp; Đồ thuê</h1>
+        <p class="text-muted small mb-0">@facility?.TenCoSo · Quản lý tồn kho tối đa theo khung giờ, đơn giá theo lượt/giờ và tiền cọc đồ.</p>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-12 col-lg-5">
+        <form asp-action="Save" method="post" class="card p-3 p-sm-4">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="Id" value="@form.Id" />
+            <input type="hidden" name="FacilityId" value="@form.FacilityId" />
+            <h2 class="h5 mt-0 mb-3">@(form.Id > 0 ? "Cập nhật mục dịch vụ" : "Thêm dịch vụ / đồ thuê")</h2>
+
+            <div class="mb-2">
+                <label class="form-label small fw-semibold" for="svcName">Tên dịch vụ / dụng cụ</label>
+                <input id="svcName" name="TenDichVu" value="@form.TenDichVu" class="form-control form-control-sm" required maxlength="100" placeholder="VD: Vợt Yonex Pro / Nước suối" />
+            </div>
+
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label class="form-label small fw-semibold" for="svcType">Loại</label>
+                    <select id="svcType" name="LoaiDichVu" class="form-select form-select-sm">
+                        <option value="DO_THUE" selected="@(form.LoaiDichVu == "DO_THUE")">Đồ thuê (cần thu hồi)</option>
+                        <option value="DICH_VU" selected="@(form.LoaiDichVu == "DICH_VU")">Dịch vụ / Nước uống</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-semibold" for="svcMode">Cách tính giá</label>
+                    <select id="svcMode" name="HinhThucTinh" class="form-select form-select-sm">
+                        <option value="THEO_LUOT" selected="@(form.HinhThucTinh == "THEO_LUOT")">Theo lượt</option>
+                        <option value="THEO_GIO" selected="@(form.HinhThucTinh == "THEO_GIO")">Theo giờ chơi</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label class="form-label small fw-semibold" for="svcPrice">Đơn giá (đ)</label>
+                    <input id="svcPrice" name="DonGia" type="number" step="0.01" min="0" value="@form.DonGia.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" required />
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-semibold" for="svcUnit">Đơn vị tính</label>
+                    <input id="svcUnit" name="DonViTinh" value="@form.DonViTinh" class="form-control form-control-sm" required maxlength="30" placeholder="Cây / Chai / Bộ" />
+                </div>
+            </div>
+
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label class="form-label small fw-semibold" for="svcStock">Tồn kho tối đa (theo khung giờ)</label>
+                    <input id="svcStock" name="SoLuongTonKho" type="number" min="0" value="@form.SoLuongTonKho" class="form-control form-control-sm" placeholder="Trống = không giới hạn" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-semibold" for="svcDeposit">Tiền cọc đồ (đ / đơn vị)</label>
+                    <input id="svcDeposit" name="TienCocDo" type="number" step="0.01" min="0" value="@form.TienCocDo.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" />
+                </div>
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label small fw-semibold" for="svcDesc">Mô tả ngắn</label>
+                <input id="svcDesc" name="MoTa" value="@form.MoTa" class="form-control form-control-sm" maxlength="500" placeholder="Ghi chú chất lượng / quy định thuê..." />
+            </div>
+
+            <div class="d-flex flex-wrap gap-3 mb-3 small">
+                <label class="form-check d-flex align-items-center gap-2 m-0">
+                    <input class="form-check-input m-0" type="checkbox" name="ConHang" value="true" checked="@form.ConHang" />
+                    <span>Còn hàng</span>
+                </label>
+                <label class="form-check d-flex align-items-center gap-2 m-0">
+                    <input class="form-check-input m-0" type="checkbox" name="DangKinhDoanh" value="true" checked="@form.DangKinhDoanh" />
+                    <span>Đang kinh doanh</span>
+                </label>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">@(form.Id > 0 ? "Lưu cập nhật" : "Thêm dịch vụ")</button>
+                @if (form.Id > 0)
+                {
+                    <a asp-action="Index" asp-route-facilityId="@form.FacilityId" class="btn btn-outline-secondary btn-sm">Hủy sửa</a>
+                }
+            </div>
+        </form>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        @if (Model.Count == 0)
+        {
+            <div class="empty-state">Cơ sở chưa có dịch vụ thuê thêm nào. Hãy thêm từ biểu mẫu bên cạnh.</div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-2">
+                @foreach (var item in Model)
+                {
+                    <article class="sb-review-card">
+                        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-1">
+                            <div>
+                                <div class="fw-bold">@item.TenDichVu</div>
+                                <div class="small text-muted">
+                                    @OrderLabels.ServiceType(item.LoaiDichVu) · @OrderLabels.ServicePricingMode(item.HinhThucTinh) · Đơn vị: @item.DonViTinh
+                                </div>
+                            </div>
+                            <span class="sb-pill @(item.DangKinhDoanh && item.ConHang ? "sb-pill-success" : "sb-pill-neutral")">
+                                @(!item.DangKinhDoanh ? "Đã ngừng" : item.ConHang ? "Đang mở bán" : "Hết hàng")
+                            </span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-3 small mb-2">
+                            <span>Giá: <strong>@item.DonGia.ToString("N0") đ</strong>/@item.DonViTinh@(item.HinhThucTinh == "THEO_GIO" ? "/giờ" : "")</span>
+                            <span>Tồn kho: <strong>@(item.SoLuongTonKho.HasValue ? $"{item.SoLuongTonKho} {item.DonViTinh}" : "Không giới hạn")</strong></span>
+                            @if (item.TienCocDo > 0)
+                            {
+                                <span>Cọc đồ: <strong class="text-warning-emphasis">@item.TienCocDo.ToString("N0") đ</strong>/@item.DonViTinh</span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(item.MoTa))
+                        {
+                            <p class="small text-muted mb-2">@item.MoTa</p>
+                        }
+                        <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+                            <a asp-action="Index" asp-route-facilityId="@item.CoSoId" asp-route-editId="@item.Id" class="btn btn-outline-primary btn-sm">Sửa</a>
+                            <form asp-action="ToggleActive" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="facilityId" value="@item.CoSoId" />
+                                <input type="hidden" name="serviceId" value="@item.Id" />
+                                <input type="hidden" name="active" value="@(item.DangKinhDoanh ? "false" : "true")" />
+                                <button type="submit" class="btn btn-sm @(item.DangKinhDoanh ? "btn-outline-danger" : "btn-outline-success")">
+                                    @(item.DangKinhDoanh ? "Ngừng kinh doanh" : "Mở bán lại")
+                                </button>
+                            </form>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </div>
+</div>
+

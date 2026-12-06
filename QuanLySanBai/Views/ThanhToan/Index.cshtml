@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = $"Thanh toán đơn {Model.MaDatSan}";
     var remaining = Model.ConPhaiThu;
-    var depositNeeded = Math.Max(0m, Model.TienCocYeuCau - Model.DaThanhToan);
+    var depositNeeded = Math.Max(0m, Model.TongTienCocYeuCau - Model.DaThanhToan);
     var hasSplitDeposit = depositNeeded > 0 && depositNeeded < remaining;
     var fullPurpose = Model.DaThanhToan > 0 ? "BO_SUNG" : "THANH_TOAN";
     var defaultPurpose = (Model.TrangThaiDon == "CHO_THANH_TOAN" && hasSplitDeposit) ? "COC" : fullPurpose;
@@ -55,10 +55,24 @@
 
 @if (remaining <= 0)
 {
-    <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <span>Đơn này đã được thanh toán đủ.</span>
-        <a asp-controller="Bookings" asp-action="Details" asp-route-id="@Model.OrderId" class="btn btn-success btn-sm">Xem mã QR Check-in</a>
-    </div>
+    if (Model.TrangThaiDon == "CHO_THANH_TOAN" && !isExpired)
+    {
+        <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>Đơn đã được Voucher giảm 100% (còn <strong>0 đ</strong>). Bấm xác nhận để nhận mã QR Check-in ngay!</span>
+            <form asp-action="XacNhanMienPhi" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="orderId" value="@Model.OrderId" />
+                <button type="submit" class="btn btn-success btn-sm">Xác nhận đơn miễn phí (0 đ)</button>
+            </form>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>Đơn này đã được thanh toán đủ.</span>
+            <a asp-controller="Bookings" asp-action="Details" asp-route-id="@Model.OrderId" class="btn btn-success btn-sm">Xem mã QR Check-in</a>
+        </div>
+    }
 }
 else if (isExpired)
 {
@@ -190,6 +204,20 @@ else
                     <span class="text-muted">Tiền sân</span>
                     <span>@Model.TongTienSan.ToString("N0") đ</span>
                 </div>
+                @if (Model.TongTienDichVu > 0)
+                {
+                    <div class="d-flex justify-content-between mb-2 small">
+                        <span class="text-muted">Dịch vụ &amp; đồ thuê</span>
+                        <span>@Model.TongTienDichVu.ToString("N0") đ</span>
+                    </div>
+                }
+                @if (Model.TongTienCocDo > 0)
+                {
+                    <div class="d-flex justify-content-between mb-2 small text-warning-emphasis">
+                        <span>Cọc đồ thuê (hoàn khi trả)</span>
+                        <span>@Model.TongTienCocDo.ToString("N0") đ</span>
+                    </div>
+                }
                 @if (Model.TongPhiPhat > 0)
                 {
                     <div class="d-flex justify-content-between mb-2 small">

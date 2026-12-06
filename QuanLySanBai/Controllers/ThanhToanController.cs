@@ -77,6 +77,17 @@ public class ThanhToanController(
         return RedirectToAction(nameof(HoaDon), new { id = paymentId });
     }
 
+    [HttpPost]
+    public async Task<IActionResult> XacNhanMienPhi(long orderId)
+    {
+        if (orderId <= 0)
+            throw new BusinessException("Mã đơn không hợp lệ.");
+
+        await paymentService.ConfirmZeroTotalOrderAsync(Actor, orderId);
+        TempData["SuccessMessage"] = "Đơn 0 đ đã được xác nhận thành công!";
+        return RedirectToAction("Details", "Bookings", new { id = orderId });
+    }
+
     [HttpGet]
     public async Task<IActionResult> HoaDon(long id)
     {

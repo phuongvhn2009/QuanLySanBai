@@ -1,0 +1,116 @@
+@model QuanLySanBai.ViewModels.DanhSachThongBaoVM
+@{
+    ViewData["Title"] = "Thông báo của tôi";
+    var currentUrl = Model.Page > 1 ? $"/ThongBao?page={Model.Page}" : "/ThongBao";
+}
+
+<div class="page-heading">
+    <div>
+        <h1 class="mb-1">Thông báo của tôi</h1>
+        <p class="text-muted mb-0 small">
+            Theo dõi cập nhật đặt sân, thanh toán, đổi lịch, hoàn tiền và check-in.
+            @if (Model.UnreadCount > 0)
+            {
+                <span class="ms-1 badge text-bg-danger">@Model.UnreadCount chưa đọc</span>
+            }
+        </p>
+    </div>
+    @if (Model.UnreadCount > 0)
+    {
+        <form action="/ThongBao/DocTatCa" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnUrl" value="@currentUrl" />
+            <button type="submit" class="btn btn-outline-primary btn-sm">Đánh dấu tất cả đã đọc</button>
+        </form>
+    }
+</div>
+
+@if (Model.Items.Count == 0)
+{
+    <div class="empty-state">
+        <div class="fw-semibold mb-1">Bạn chưa có thông báo nào</div>
+        <p class="text-muted small mb-3">Khi có cập nhật mới về đơn đặt sân, thanh toán hoặc check-in, thông báo sẽ hiển thị ngay tại đây.</p>
+        <a class="btn btn-primary btn-sm" href="/Courts">Tìm sân đặt ngay</a>
+    </div>
+}
+else
+{
+    <div class="sb-notif-list d-grid gap-3">
+        @foreach (var item in Model.Items)
+        {
+            var badgeClass = item.LoaiThongBao switch
+            {
+                "XAC_NHAN" or "HOAN_TAT" => "text-bg-success",
+                "HUY_DON" => "text-bg-danger",
+                "DOI_LICH" or "CHECK_IN" => "text-bg-warning",
+                _ => "text-bg-secondary"
+            };
+            <article class="card sb-notif-card @(item.DaDoc ? "" : "is-unread")">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            @if (!item.DaDoc)
+                            {
+                                <span class="sb-notif-unread-dot" aria-label="Chưa đọc"></span>
+                            }
+                            <span class="badge @badgeClass">@item.NhanLoai</span>
+                            @if (!item.DaDoc)
+                            {
+                                <span class="small fw-semibold text-danger">Mới</span>
+                            }
+                        </div>
+                        <span class="small text-muted">@item.ThoiGianHienThi</span>
+                    </div>
+                    <h2 class="h6 fw-bold mt-0 mb-1 text-break">@item.TieuDe</h2>
+                    <p class="mb-3 text-muted small text-break">@item.NoiDung</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        @if (!string.IsNullOrWhiteSpace(item.DuongDanDieuHuong))
+                        {
+                            @if (!item.DaDoc)
+                            {
+                                <form action="/ThongBao/Doc/@item.Id" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="returnUrl" value="@item.DuongDanDieuHuong" />
+                                    <button type="submit" class="btn btn-primary btn-sm">Xem chi tiết</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <a class="btn btn-outline-primary btn-sm" href="@item.DuongDanDieuHuong">Xem chi tiết</a>
+                            }
+                        }
+                        @if (!item.DaDoc)
+                        {
+                            <form action="/ThongBao/Doc/@item.Id" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">Đánh dấu đã đọc</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </article>
+        }
+    </div>
+
+    @if (Model.TotalPages > 1)
+    {
+        <nav aria-label="Phân trang thông báo" class="mt-4">
+            <ul class="pagination pagination-sm justify-content-center flex-wrap mb-0">
+                <li class="page-item @(Model.Page <= 1 ? "disabled" : "")">
+                    <a class="page-link" href="/ThongBao?page=@(Model.Page - 1)">Trước</a>
+                </li>
+                @for (int p = 1; p <= Model.TotalPages; p++)
+                {
+                    <li class="page-item @(p == Model.Page ? "active" : "")">
+                        <a class="page-link" href="/ThongBao?page=@p">@p</a>
+                    </li>
+                }
+                <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
+                    <a class="page-link" href="/ThongBao?page=@(Model.Page + 1)">Sau</a>
+                </li>
+            </ul>
+        </nav>
+    }
+}
+

@@ -24,6 +24,7 @@ public static class VietnamTime
     public static DateTime Start(DateOnly date, TimeOnly time) => date.ToDateTime(time);
     public static DateTime End(DateOnly date, TimeOnly time) => time == TimeOnly.MinValue ? date.AddDays(1).ToDateTime(time) : date.ToDateTime(time);
     public static bool ValidHours(TimeOnly start, TimeOnly end) => start < end || end == TimeOnly.MinValue && start > TimeOnly.MinValue;
+    public static string FormatSlot(TimeOnly start, TimeOnly end) => $"{start:HH:mm}–{(end == TimeOnly.MinValue ? "24:00" : end.ToString("HH:mm"))}";
 }
 
 public static class OrderFinance
@@ -51,6 +52,30 @@ public static class OrderFinance
         Math.Max(0m,
             payments.Where(p => p.TrangThai == "THANH_CONG").Sum(p => p.SoTien) -
             payments.Where(p => p.TrangThai == "THANH_CONG").SelectMany(p => p.HoanTiens).Where(h => h.TrangThai is not ("DA_HUY" or "THAT_BAI")).Sum(h => h.SoTien));
+
+    public static decimal GrandTotalDue(DonDatSan order) =>
+        Math.Max(0m, order.TongTienSan + order.TongTienDichVu + order.TongPhiPhat - order.TienGiamGia + order.TongTienCocDo);
+
+    public static decimal RequiredDeposit(DonDatSan order) =>
+        Math.Max(0m, order.TienCocYeuCau + order.TongTienCocDo);
+
+    public static void SyncRentalDepositCaptured(DonDatSan order, decimal totalNetPaid)
+    {
+        if (order.TongTienCocDo <= 0m)
+        {
+            if (order.TrangThaiCocDo is not ("DA_HOAN_VI" or "DA_HOAN_TIEN_MAT" or "DA_GIU_BOI_THUONG"))
+            {
+                order.TienCocDoDaThu = 0m;
+                order.TrangThaiCocDo = "KHONG_CO";
+            }
+            return;
+        }
+
+        var captured = Math.Min(order.TongTienCocDo, Math.Max(0m, totalNetPaid - order.TienCocYeuCau));
+        order.TienCocDoDaThu = Math.Max(order.TienCocDoDaThu, captured);
+        if (order.TrangThaiCocDo is not ("DA_HOAN_VI" or "DA_HOAN_TIEN_MAT" or "DA_GIU_BOI_THUONG"))
+            order.TrangThaiCocDo = order.TienCocDoDaThu >= order.TongTienCocDo ? "DA_THU" : "CHO_THU";
+    }
 
     public static MucPhiHuyDoi? MatchFeeTier(ChinhSachHuyDoi policy, decimal hours) =>
         policy.MucPhiHuyDois.OrderBy(m => m.SoGioTuTruocTran)

@@ -12,7 +12,9 @@ public class WebhookService(
     QuanLySanBaiContext db,
     SePayService sePay,
     WalletService walletService,
-    RealtimeUpdates? updates = null)
+    RealtimeUpdates? updates = null,
+    INotificationService? notifications = null,
+    IVoucherService? vouchers = null)
 {
     private async Task<DateTime> ServerNowAsync() =>
         await db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync();
@@ -72,6 +74,9 @@ public class WebhookService(
         long? notifyOrderId = null;
         long? notifyUserId = null;
         long? notifyCourtId = null;
+        bool orderConfirmed = false;
+        string orderCode = "";
+        decimal confirmedPaidAmount = 0m;
 
         try
         {
@@ -297,6 +302,8 @@ public class WebhookService(
                         gatewayTx.MaGiaoDichNganHang = sepayIdStr;
                         gatewayTx.DuLieuWebhook = rawBody;
                         gatewayTx.NgayCapNhat = now;
+                        if (vouchers is not null)
+                            await vouchers.ReleaseVoucherInTxAsync(order.Id, now);
                         var walletNote = await CreditLateWebhookToWalletAsync(order, payload, now, "Hoàn tiền SePay về muộn (khung giờ đã có người đặt/khóa)");
                         db.NhatKyWebhooks.Add(BuildLog(payload, extractedCode, gatewayTx.Id, "LOI_XU_LY", $"Webhook đến muộn và khung giờ đã có người đặt/khóa.{walletNote}", rawBody, now));
                         await db.SaveChangesAsync();
@@ -307,17 +314,20 @@ public class WebhookService(
                     }
                 }
 
-                // Slot is still free: restore order prices if zeroed by HoldExpiryWorker
+                // Slot is still free: restore order prices (and reclaim released voucher if still valid/available)
                 if (order.TrangThai == "HET_HAN" && order.TongTienSan == 0)
                 {
                     order.TongTienSan = activeOrExpiredSlots.Sum(s => s.GiaThue);
+                    if (vouchers is not null)
+                        await vouchers.TryReclaimReleasedVoucherInTxAsync(order, now);
                     var bangGia = await db.BangGia.AsNoTracking().SingleOrDefaultAsync(b => b.Id == activeOrExpiredSlots[0].BangGiaId);
                     var maxDeposit = Math.Max(0m, order.TongTienSan + order.TongTienDichVu + order.TongPhiPhat - order.TienGiamGia);
                     order.TienCocYeuCau = Math.Min(maxDeposit, bangGia?.TienCocToiThieu ?? Math.Min(gatewayTx.SoTien, maxDeposit));
                 }
             }
 
-            var totalDue = Math.Max(0m, order.TongTienSan + order.TongTienDichVu + order.TongPhiPhat - order.TienGiamGia);
+            var totalDue = OrderFinance.GrandTotalDue(order);
+            var requiredDeposit = OrderFinance.RequiredDeposit(order);
             var remaining = Math.Max(0m, totalDue - paid);
 
             if (order.TrangThai == "HOAN_THANH" || remaining <= 0)
@@ -361,7 +371,7 @@ public class WebhookService(
 
             if (order.TrangThai is "CHO_THANH_TOAN" or "HET_HAN")
             {
-                if (paid + appliedAmount >= order.TienCocYeuCau)
+                if (paid + appliedAmount >= requiredDeposit)
                 {
                     order.TrangThai = "DA_XAC_NHAN";
                     order.ThoiGianHetHanGiuCho = null;
@@ -371,13 +381,17 @@ public class WebhookService(
                         s.TrangThaiSlot = "DA_XAC_NHAN";
                         s.NgayCapNhat = now;
                     }
+                    if (vouchers is not null)
+                        await vouchers.ConfirmVoucherUsageInTxAsync(order.Id, now);
                     notifyCourtId = activeOrExpiredSlots.FirstOrDefault()?.SanId;
+                    orderConfirmed = true;
                 }
             }
             else
             {
                 order.NgayCapNhat = now;
             }
+            OrderFinance.SyncRentalDepositCaptured(order, paid + appliedAmount);
 
             if (excessAmount > 0 && order.NguoiDungId.HasValue)
             {
@@ -404,12 +418,27 @@ public class WebhookService(
 
             notifyOrderId = order.Id;
             notifyUserId = order.NguoiDungId;
+            orderCode = order.MaDatSan;
+            confirmedPaidAmount = appliedAmount;
 
             if (updates is not null)
             {
                 if (notifyCourtId.HasValue)
                     await updates.Calendar(notifyCourtId.Value);
                 await updates.PaymentChanged(notifyOrderId, notifyUserId);
+            }
+
+            if (notifications is not null && orderConfirmed && notifyUserId.HasValue && notifyOrderId.HasValue)
+            {
+                await notifications.TaoThongBaoAsync(
+                    notifyUserId.Value,
+                    $"Xác nhận thanh toán #{orderCode}",
+                    $"Đơn {orderCode} đã nhận {confirmedPaidAmount:N0} đ qua chuyển khoản VietQR/SePay và xác nhận thành công.",
+                    NotificationTypes.XacNhan,
+                    $"/Bookings/Details/{notifyOrderId.Value}",
+                    $"NOTIF:ORDER_CONFIRMED:{notifyOrderId.Value}",
+                    notifyOrderId.Value,
+                    "DON_DAT_SAN");
             }
 
             return new WebhookProcessResult

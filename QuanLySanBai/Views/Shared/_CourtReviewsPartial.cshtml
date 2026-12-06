@@ -1,0 +1,149 @@
+@model QuanLySanBai.ViewModels.FacilityReviewsPageVM?
+@if (Model is not null)
+{
+    var courtId = Model.SanId;
+    var dateQuery = Context.Request.Query["date"].ToString();
+    <section id="reviews" class="card p-3 p-sm-4 mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h2 class="h5 mt-0 mb-1">Đánh giá cơ sở @Model.TenCoSo</h2>
+                <p class="small text-muted mb-0">Tổng hợp từ khách hàng đã hoàn tất sử dụng sân.</p>
+            </div>
+            @if (Model.SoLuotDanhGia > 0)
+            {
+                <span class="sb-rating-badge">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                    <span>@Model.DiemTrungBinh.ToString("0.00") / 5 (@Model.SoLuotDanhGia đánh giá)</span>
+                </span>
+            }
+        </div>
+
+        <div class="row g-3 align-items-center mb-3">
+            <div class="col-12 col-md-4">
+                <div class="p-3 rounded border bg-light text-center">
+                    <div class="display-6 fw-bold mb-1">@(Model.SoLuotDanhGia > 0 ? Model.DiemTrungBinh.ToString("0.0") : "0.0")</div>
+                    <div class="sb-star-row justify-content-center mb-1">
+                        @for (var i = 1; i <= 5; i++)
+                        {
+                            var filled = Model.SoLuotDanhGia > 0 && i <= Math.Round(Model.DiemTrungBinh, MidpointRounding.AwayFromZero);
+                            <svg class="@(filled ? "" : "is-empty")" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                            </svg>
+                        }
+                    </div>
+                    <div class="small text-muted">@Model.SoLuotDanhGia lượt đánh giá</div>
+                </div>
+            </div>
+            <div class="col-12 col-md-8">
+                <div class="d-flex flex-column gap-2">
+                    @foreach (var bar in Model.Breakdown)
+                    {
+                        <div class="d-flex align-items-center gap-2 small">
+                            <span style="min-width: 34px" class="fw-semibold">@bar.Star★</span>
+                            <div class="sb-rating-bar-track" aria-hidden="true">
+                                <div class="sb-rating-bar-fill" style="width:@bar.Percentage%"></div>
+                            </div>
+                            <span style="min-width: 58px" class="text-end text-muted">@bar.Count (@bar.Percentage%)</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="sb-star-filter-strip mb-3">
+            <a href="@Url.Action("Details", "Courts", new { id = courtId, date = string.IsNullOrEmpty(dateQuery) ? null : dateQuery })#reviews"
+               class="sb-star-chip @(!Model.SelectedStar.HasValue ? "is-active" : "")">
+                Tất cả (@Model.SoLuotDanhGia)
+            </a>
+            @foreach (var bar in Model.Breakdown)
+            {
+                <a href="@Url.Action("Details", "Courts", new { id = courtId, date = string.IsNullOrEmpty(dateQuery) ? null : dateQuery, star = bar.Star })#reviews"
+                   class="sb-star-chip @(Model.SelectedStar == bar.Star ? "is-active" : "")">
+                    @bar.Star★ (@bar.Count)
+                </a>
+            }
+        </div>
+
+        @if (Model.Items.Count == 0)
+        {
+            <div class="empty-state py-4">
+                <p class="mb-0 text-muted small">
+                    @(Model.SelectedStar.HasValue ? $"Chưa có đánh giá {Model.SelectedStar} sao nào." : "Cơ sở chưa có đánh giá nào. Hãy đặt sân và là người đầu tiên chia sẻ trải nghiệm!")
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var r in Model.Items)
+                {
+                    <article class="sb-review-card">
+                        <div class="d-flex align-items-start gap-2 gap-sm-3 mb-2">
+                            <div class="sb-review-avatar" aria-hidden="true">@r.AuthorInitial</div>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex justify-content-between align-items-start flex-wrap gap-1">
+                                    <div>
+                                        <div class="fw-bold small">@r.MaskedAuthorName</div>
+                                        <div class="text-muted" style="font-size:.78rem">@r.TenSan · @r.NgayTao.ToString("dd/MM/yyyy HH:mm")</div>
+                                    </div>
+                                    <div class="sb-star-row" aria-label="@r.SoSao trên 5 sao">
+                                        @for (var i = 1; i <= 5; i++)
+                                        {
+                                            <svg class="@(i <= r.SoSao ? "" : "is-empty")" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                            </svg>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if (r.DiemMatSan.HasValue || r.DiemDichVu.HasValue || r.DiemTienIch.HasValue)
+                        {
+                            <div class="d-flex flex-wrap gap-1 mb-2">
+                                @if (r.DiemMatSan.HasValue)
+                                {
+                                    <span class="badge text-bg-light border text-dark">Mặt sân @r.DiemMatSan★</span>
+                                }
+                                @if (r.DiemDichVu.HasValue)
+                                {
+                                    <span class="badge text-bg-light border text-dark">Dịch vụ @r.DiemDichVu★</span>
+                                }
+                                @if (r.DiemTienIch.HasValue)
+                                {
+                                    <span class="badge text-bg-light border text-dark">Tiện ích @r.DiemTienIch★</span>
+                                }
+                            </div>
+                        }
+
+                        <p class="mb-0 small text-break">@r.NhanXet</p>
+
+                        @if (!string.IsNullOrWhiteSpace(r.PhanHoiChuSan))
+                        {
+                            <div class="sb-owner-reply">
+                                <div class="small fw-bold text-dark mb-1">
+                                    Phản hồi từ cơ sở @(r.NgayPhanHoi.HasValue ? $"· {r.NgayPhanHoi.Value:dd/MM/yyyy}" : "")
+                                </div>
+                                <div class="small text-break">@r.PhanHoiChuSan</div>
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <div class="d-flex justify-content-center gap-2 mt-3 flex-wrap">
+                    @for (var p = 1; p <= Model.TotalPages; p++)
+                    {
+                        <a href="@Url.Action("Details", "Courts", new { id = courtId, date = string.IsNullOrEmpty(dateQuery) ? null : dateQuery, star = Model.SelectedStar, reviewPage = p })#reviews"
+                           class="btn btn-sm @(p == Model.CurrentPage ? "btn-primary" : "btn-outline-secondary")">@p</a>
+                    }
+                </div>
+            }
+        }
+    </section>
+}
+

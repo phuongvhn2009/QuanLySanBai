@@ -1,0 +1,95 @@
+@model List<QuanLySanBai.ViewModels.ReviewManageItemVM>
+@{
+    ViewData["Title"] = "Kiểm duyệt đánh giá";
+    var visibilityFilter = ViewBag.VisibilityFilter as string;
+    var star = ViewBag.Star as int?;
+    var keyword = ViewBag.Keyword as string;
+}
+
+<div class="page-heading mb-3">
+    <div>
+        <p class="eyebrow mb-1">Quản trị hệ thống</p>
+        <h1 class="mt-0 mb-1">Kiểm duyệt đánh giá</h1>
+        <p class="text-muted small mb-0">Ẩn các đánh giá vi phạm quy chuẩn; điểm trung bình cơ sở/sân được cập nhật tự động tức thì.</p>
+    </div>
+</div>
+
+<form method="get" class="card p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold" for="adVis">Trạng thái hiển thị</label>
+            <select id="adVis" name="visibilityFilter" class="form-select form-select-sm">
+                <option value="" selected="@(string.IsNullOrEmpty(visibilityFilter))">Tất cả</option>
+                <option value="VISIBLE" selected="@(visibilityFilter == "VISIBLE")">Đang hiển thị</option>
+                <option value="HIDDEN" selected="@(visibilityFilter == "HIDDEN")">Đã ẩn</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold" for="adStar">Số sao</label>
+            <select id="adStar" name="star" class="form-select form-select-sm">
+                <option value="">Tất cả</option>
+                @for (var s = 5; s >= 1; s--)
+                {
+                    <option value="@s" selected="@(star == s)">@s sao</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-4">
+            <label class="form-label small fw-semibold" for="adKw">Từ khóa / Mã đơn / Cơ sở</label>
+            <input id="adKw" name="keyword" value="@keyword" class="form-control form-control-sm" placeholder="Tìm nhanh..." />
+        </div>
+        <div class="col-12 col-md-2">
+            <button type="submit" class="btn btn-primary btn-sm w-100">Lọc</button>
+        </div>
+    </div>
+</form>
+
+@if (Model.Count == 0)
+{
+    <div class="empty-state">Không tìm thấy đánh giá nào phù hợp.</div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var r in Model)
+        {
+            <article class="sb-review-card">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <div class="fw-bold">@r.TenCoSo · <span class="fw-normal">@r.TenSan</span></div>
+                        <div class="small text-muted">Khách: @r.CustomerName (@r.CustomerPhone) · Đơn <code>@r.MaDatSan</code> · @r.NgayTao.ToString("dd/MM/yyyy HH:mm")</div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="sb-rating-badge">@r.SoSao ★</span>
+                        <span class="sb-pill @(r.DaAn ? "sb-pill-danger" : "sb-pill-success")">@(r.DaAn ? "Đã ẩn" : "Đang hiện")</span>
+                    </div>
+                </div>
+
+                <p class="mb-2 text-break">@r.NhanXet</p>
+
+                @if (!string.IsNullOrWhiteSpace(r.PhanHoiChuSan))
+                {
+                    <div class="sb-owner-reply mb-2">
+                        <div class="small fw-bold mb-1">Phản hồi từ cơ sở</div>
+                        <div class="small text-break">@r.PhanHoiChuSan</div>
+                    </div>
+                }
+
+                <div class="pt-2 border-top d-flex justify-content-end">
+                    <form asp-area="Admin" asp-controller="Reviews" asp-action="ToggleHide" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="reviewId" value="@r.Id" />
+                        <input type="hidden" name="hide" value="@(r.DaAn ? "false" : "true")" />
+                        <input type="hidden" name="visibilityFilter" value="@visibilityFilter" />
+                        <input type="hidden" name="star" value="@star" />
+                        <input type="hidden" name="keyword" value="@keyword" />
+                        <button type="submit" class="btn btn-sm @(r.DaAn ? "btn-outline-success" : "btn-outline-danger")">
+                            @(r.DaAn ? "Hiện lại đánh giá" : "Ẩn đánh giá vi phạm")
+                        </button>
+                    </form>
+                </div>
+            </article>
+        }
+    </div>
+}
+

@@ -9,7 +9,8 @@ public class RescheduleService(
     QuanLySanBaiContext db,
     AccessService access,
     WalletService walletService,
-    RealtimeUpdates? updates = null)
+    RealtimeUpdates? updates = null,
+    INotificationService? notifications = null)
 {
     private async Task<DateTime> ServerNowAsync() =>
         await db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync();
@@ -160,6 +161,10 @@ public class RescheduleService(
 
         long oldCourtId = 0;
         long? notifyUserId = null;
+        long rescheduleReqId = 0;
+        string orderCode = "";
+        string oldSummary = "";
+        string newSummary = "";
 
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlRawAsync(
@@ -167,6 +172,7 @@ public class RescheduleService(
 
         var order = await db.DonDatSans
             .Include(d => d.CoSo)
+            .Include(d => d.ChiTietDatSans).ThenInclude(c => c.San)
             .Include(d => d.ChiTietDatSans).ThenInclude(c => c.ChinhSachHuyDoi).ThenInclude(p => p.MucPhiHuyDois)
             .Include(d => d.ThanhToanDons).ThenInclude(p => p.HoanTiens)
             .SingleOrDefaultAsync(d => d.Id == form.OrderId)
@@ -321,6 +327,10 @@ public class RescheduleService(
         };
         db.YeuCauDoiLiches.Add(rescheduleReq);
         await db.SaveChangesAsync();
+        rescheduleReqId = rescheduleReq.Id;
+        orderCode = order.MaDatSan;
+        oldSummary = $"{oldSlot.San.TenSan} ({oldSlot.NgaySuDung:dd/MM/yyyy} {VietnamTime.FormatSlot(oldSlot.GioBatDau, oldSlot.GioKetThuc)})";
+        newSummary = $"{newCourt.TenSan} ({form.NewDate:dd/MM/yyyy} {VietnamTime.FormatSlot(newSlotDef.GioBatDau, newSlotDef.GioKetThuc)})";
 
         // Handle financial difference
         var collectedNow = 0m;
@@ -456,6 +466,19 @@ public class RescheduleService(
             if (newCourt.Id != oldCourtId)
                 await updates.Calendar(newCourt.Id);
             await updates.PaymentChanged(order.Id, notifyUserId);
+        }
+
+        if (notifications is not null && notifyUserId.HasValue && rescheduleReqId > 0)
+        {
+            await notifications.TaoThongBaoAsync(
+                notifyUserId.Value,
+                $"Đổi lịch thành công #{orderCode}",
+                $"Đơn {orderCode} đã chuyển từ {oldSummary} → {newSummary}.",
+                NotificationTypes.DoiLich,
+                $"/Bookings/Details/{order.Id}",
+                $"NOTIF:ORDER_RESCHEDULED:{rescheduleReqId}",
+                rescheduleReqId,
+                "YEU_CAU_DOI_LICH");
         }
     }
 }

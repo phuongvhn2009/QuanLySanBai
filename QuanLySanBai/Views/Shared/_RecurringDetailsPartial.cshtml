@@ -1,0 +1,159 @@
+@model QuanLySanBai.ViewModels.RecurringSeriesDetailsVM
+@using QuanLySanBai.Services
+@{
+    var s = Model.Summary;
+    var basePath = Model.IsStaffView ? "/CoSo/Recurring" : "/LichCoDinh";
+    var backUrl = Model.IsStaffView ? $"/CoSo/Recurring?facilityId={s.CoSoId}" : "/LichCoDinh";
+    var orderPrefix = Model.IsStaffView ? "/CoSo/Orders/Details/" : "/Bookings/Details/";
+    var dayNames = new Dictionary<int, string> { [1] = "T2", [2] = "T3", [3] = "T4", [4] = "T5", [5] = "T6", [6] = "T7", [7] = "CN" };
+    var daysText = string.Join(", ", s.DaysOfWeek.Select(d => dayNames.GetValueOrDefault(d, d.ToString())));
+}
+
+<div class="page-heading mb-3">
+    <div>
+        <a href="@backUrl">← Danh sách lịch cố định</a>
+        <h1 class="mt-2 mb-1">Chuỗi lịch #@s.MaNhom</h1>
+        <p class="text-muted mb-0 small">
+            @s.TenCoSo · @s.TenSan · @daysText · @VietnamTime.FormatSlot(s.GioBatDau, s.GioKetThuc)
+        </p>
+    </div>
+    <span class="sb-pill @(s.DangKichHoat ? "sb-pill-success" : "sb-pill-neutral")">@(s.DangKichHoat ? "Đang kích hoạt" : "Đã tắt / Hủy")</span>
+</div>
+
+<div class="card p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div class="small">
+            <div>Khách hàng: <strong>@s.TenKhachHang</strong> (@s.SdtKhachHang)</div>
+            <div>Khoảng ngày: <strong>@s.NgayBatDau.ToString("dd/MM/yyyy") → @s.NgayKetThuc.ToString("dd/MM/yyyy")</strong></div>
+            <div>Tổng buổi đã sinh: <strong>@Model.Sessions.Count</strong> · Còn hiệu lực: <strong>@s.SoDonHoatDong</strong></div>
+            @if (Model.PendingDepositOrderCount > 0 && Model.SeriesHoldExpiresAt.HasValue)
+            {
+                <div class="text-warning-emphasis mt-1">
+                    Hạn giữ chỗ đồng bộ cho @Model.PendingDepositOrderCount buổi chờ thanh toán: <strong>@Model.SeriesHoldExpiresAt.Value.ToString("HH:mm dd/MM/yyyy")</strong>
+                </div>
+            }
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            @if (!Model.IsStaffView && s.DangKichHoat && Model.PendingDepositOrderCount > 0)
+            {
+                <form action="/LichCoDinh/PayDepositSeries" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="maNhom" value="@s.MaNhom" />
+                    <button type="submit" class="btn btn-primary btn-sm"
+                            disabled="@(Model.WalletBalance < Model.PendingDepositTotal)"
+                            data-confirm="Xác nhận trừ @Model.PendingDepositTotal.ToString("N0") đ từ Ví để thanh toán cọc và xác nhận đồng loạt @Model.PendingDepositOrderCount buổi?">
+                        Thanh toán cọc toàn chuỗi bằng Ví (@Model.PendingDepositTotal.ToString("N0") đ)
+                    </button>
+                </form>
+            }
+            @if (s.DangKichHoat)
+            {
+                <form action="@($"{basePath}/GenerateMissing")" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="maNhom" value="@s.MaNhom" />
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Sinh bổ sung buổi thiếu</button>
+                </form>
+            }
+        </div>
+    </div>
+    @if (!Model.IsStaffView && s.DangKichHoat && Model.PendingDepositOrderCount > 0 && Model.WalletBalance < Model.PendingDepositTotal)
+    {
+        <div class="small text-muted mt-2 pt-2 border-top">
+            Số dư ví hiện tại: <strong>@Model.WalletBalance.ToString("N0") đ</strong> (cần @Model.PendingDepositTotal.ToString("N0") đ để thanh toán cọc toàn chuỗi). <a href="/Wallet">Nạp thêm ví →</a>
+        </div>
+    }
+</div>
+
+<div class="table-responsive mb-4">
+    <table class="table align-middle table-mobile-cards">
+        <thead>
+            <tr>
+                <th>Mã đơn</th>
+                <th>Ngày / Giờ</th>
+                <th>Sân</th>
+                <th>Tiền / Đã trả</th>
+                <th>Trạng thái</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in Model.Sessions)
+            {
+                var pillClass = item.TrangThaiDon switch
+                {
+                    "DA_XAC_NHAN" or "DANG_SU_DUNG" or "HOAN_THANH" => "sb-pill-success",
+                    "CHO_THANH_TOAN" => "sb-pill-pending",
+                    _ => "sb-pill-danger"
+                };
+                <tr>
+                    <td data-label="Mã đơn">
+                        <a href="@($"{orderPrefix}{item.OrderId}")" class="fw-bold text-decoration-none text-break">@item.MaDatSan</a>
+                        @if (item.IsAlternateSlot)
+                        {
+                            <div class="small text-muted">Buổi đổi thay thế</div>
+                        }
+                    </td>
+                    <td data-label="Ngày / Giờ">
+                        <span>@item.NgaySuDung.ToString("dd/MM/yyyy") · @VietnamTime.FormatSlot(item.GioBatDau, item.GioKetThuc)</span>
+                    </td>
+                    <td data-label="Sân"><span>@item.TenSan</span></td>
+                    <td data-label="Tiền / Đã trả">
+                        <span>@item.TongTienPhaiTra.ToString("N0") đ / <strong class="text-success">@item.DaThanhToan.ToString("N0") đ</strong></span>
+                    </td>
+                    <td data-label="Trạng thái">
+                        <span class="sb-pill @pillClass">@OrderLabels.Status(item.TrangThaiDon)</span>
+                        @if (item.TrangThaiDon == "HET_HAN" || item.IsHoldExpired)
+                        {
+                            <div class="small text-danger mt-1">Buổi này đã bị hủy do quá hạn thanh toán</div>
+                        }
+                    </td>
+                    <td data-label="Thao tác" class="sb-mobile-action-cell">
+                        <div class="d-flex flex-wrap gap-1 justify-content-md-end">
+                            <a class="btn btn-outline-primary btn-sm" href="@($"{orderPrefix}{item.OrderId}")">Chi tiết / Hủy lẻ</a>
+                            @if (item.TrangThaiDon is "CHO_THANH_TOAN" or "DA_XAC_NHAN" && !item.IsHoldExpired && item.DaThanhToan < item.TongTienPhaiTra)
+                            {
+                                <a class="btn btn-primary btn-sm" href="/ThanhToan/Index/@item.OrderId">Thanh toán</a>
+                            }
+                            @if ((item.TrangThaiDon == "HET_HAN" || item.IsHoldExpired) && s.DangKichHoat)
+                            {
+                                <form action="@($"{basePath}/GenerateMissing")" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="maNhom" value="@s.MaNhom" />
+                                    <button type="submit" class="btn btn-warning btn-sm">Đặt lại buổi này</button>
+                                </form>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (Model.CancelPreview.CancellableCount > 0)
+{
+    <details class="card p-3 border-danger">
+        <summary class="fw-bold text-danger" style="cursor:pointer;">Hủy toàn bộ chuỗi lịch (@Model.CancelPreview.CancellableCount buổi còn hiệu lực — chính sách F03)</summary>
+        <div class="mt-3">
+            <p class="small mb-2">
+                Tổng đã thanh toán: <strong>@Model.CancelPreview.TotalPaid.ToString("N0") đ</strong> ·
+                Tổng phí phạt dự kiến: <strong class="text-danger">@Model.CancelPreview.TotalPenalty.ToString("N0") đ</strong> ·
+                Tổng hoàn lại @(Model.CancelPreview.WillRefundToWallet ? "vào ví" : "tại quầy"): <strong class="text-success">@Model.CancelPreview.TotalRefund.ToString("N0") đ</strong>
+            </p>
+            <form action="@($"{basePath}/CancelSeries")" method="post" class="d-grid gap-2">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="maNhom" value="@s.MaNhom" />
+                <label class="form-label small mb-0">
+                    Lý do hủy chuỗi
+                    <input name="reason" class="form-control mt-1" required maxlength="1000" placeholder="Nhập lý do hủy toàn chuỗi..." />
+                </label>
+                <div>
+                    <button type="submit" class="btn btn-danger btn-sm" data-confirm="Xác nhận tắt chuỗi và hủy toàn bộ các buổi chưa diễn ra (hoàn tiền theo F03)?">
+                        Xác nhận hủy toàn chuỗi
+                    </button>
+                </div>
+            </form>
+        </div>
+    </details>
+}
+

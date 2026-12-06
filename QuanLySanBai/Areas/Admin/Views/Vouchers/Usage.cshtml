@@ -1,0 +1,53 @@
+@model List<QuanLySanBai.ViewModels.VoucherUsageRowVM>
+@using QuanLySanBai.Services
+@{
+    var voucher = ViewBag.Voucher as QuanLySanBai.Models.Entities.Voucher;
+    ViewData["Title"] = $"Lịch sử voucher {voucher?.MaVoucher}";
+}
+
+<div class="page-heading mb-3">
+    <div>
+        <a asp-action="Index">← Quản lý voucher</a>
+        <h1 class="mt-2 mb-1">Lịch sử sử dụng: @voucher?.MaVoucher</h1>
+        <p class="text-muted small mb-0">@voucher?.TieuDe@(voucher?.CoSo is not null ? $" · {voucher.CoSo.TenCoSo}" : " · Toàn sàn")</p>
+    </div>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="empty-state">Chưa có lượt giữ chỗ hoặc sử dụng nào cho voucher này.</div>
+}
+else
+{
+    <div class="d-flex flex-column gap-2">
+        @foreach (var r in Model)
+        {
+            var pill = r.TrangThai == "DA_AP_DUNG" ? "sb-pill-success" : r.TrangThai == "GIU_CHO" ? "sb-pill-pending" : "sb-pill-neutral";
+            <article class="sb-voucher-card">
+                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-1">
+                    <div>
+                        <strong>Đơn #@r.MaDatSan</strong>
+                        <span class="small text-muted ms-1">@r.TenKhachHang · @r.SdtKhachHang</span>
+                    </div>
+                    <span class="sb-pill @pill">@OrderLabels.VoucherUsageStatus(r.TrangThai)</span>
+                </div>
+                <div class="small text-muted">
+                    Số tiền giảm: <strong class="text-success">-@r.SoTienGiamThucTe.ToString("N0") đ</strong>
+                    @if (r.NgayApDung.HasValue)
+                    {
+                        <span> · Áp dụng: @r.NgayApDung.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                    }
+                    @if (r.GiuChoDen.HasValue)
+                    {
+                        <span> · Giữ đến: @r.GiuChoDen.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                    }
+                    @if (r.NgayGiaiToa.HasValue)
+                    {
+                        <span> · Giải tỏa: @r.NgayGiaiToa.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                    }
+                </div>
+            </article>
+        }
+    </div>
+}
+

@@ -13,7 +13,9 @@ public class PaymentService(
     WalletService walletService,
     TimeProvider clock,
     IOptions<SePayOptions> sepayOptions,
-    RealtimeUpdates? updates = null)
+    RealtimeUpdates? updates = null,
+    INotificationService? notifications = null,
+    IVoucherService? vouchers = null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime.AddHours(7);
 
@@ -63,6 +65,8 @@ public class PaymentService(
             TienGiamGia = order.TienGiamGia,
             TongTienPhaiTra = order.TongTienPhaiTra ?? 0m,
             TienCocYeuCau = order.TienCocYeuCau,
+            TongTienCocDo = order.TongTienCocDo,
+            TienCocDoDaThu = order.TienCocDoDaThu,
             DaThanhToan = paid,
             SoDuViKhaDung = walletBalance,
             IsStaff = canCollect,
@@ -99,19 +103,20 @@ public class PaymentService(
             throw new BusinessException("Đơn đã hết hạn giữ chỗ.");
 
         var paid = await OrderFinance.NetPaidAsync(db, orderId);
-        var totalDue = order.TongTienPhaiTra ?? 0m;
+        var totalDue = OrderFinance.GrandTotalDue(order);
+        var requiredDeposit = OrderFinance.RequiredDeposit(order);
         var remaining = totalDue - paid;
         if (remaining <= 0)
             throw new BusinessException("Đơn đã thanh toán đủ.");
 
-        decimal amountToCollect = purpose == "COC" && order.TrangThai == "CHO_THANH_TOAN" && order.TienCocYeuCau > paid
-            ? Math.Min(remaining, order.TienCocYeuCau - paid)
+        decimal amountToCollect = purpose == "COC" && order.TrangThai == "CHO_THANH_TOAN" && requiredDeposit > paid
+            ? Math.Min(remaining, requiredDeposit - paid)
             : remaining;
         if (amountToCollect <= 0)
             amountToCollect = remaining;
 
-        if (order.TrangThai == "CHO_THANH_TOAN" && paid + amountToCollect < order.TienCocYeuCau)
-            throw new BusinessException("Số tiền QR phải đạt tối thiểu tiền cọc yêu cầu.");
+        if (order.TrangThai == "CHO_THANH_TOAN" && paid + amountToCollect < requiredDeposit)
+            throw new BusinessException("Số tiền QR phải đạt tối thiểu tiền cọc yêu cầu (bao gồm cọc đồ thuê nếu có).");
 
         var expireMinutes = Math.Clamp(sepayOptions.Value.QrExpireMinutes, 1, 60);
         var defaultExpiry = now.AddMinutes(expireMinutes);
@@ -219,7 +224,9 @@ public class PaymentService(
             GioBatDau = activeSlot?.GioBatDau,
             GioKetThuc = activeSlot?.GioKetThuc,
             TongTienPhaiTra = order?.TongTienPhaiTra ?? gw.SoTien,
+            TongTienDichVu = order?.TongTienDichVu ?? 0m,
             TienCocYeuCau = order?.TienCocYeuCau ?? 0m,
+            TongTienCocDo = order?.TongTienCocDo ?? 0m,
             DaThanhToan = orderPaid
         };
     }
@@ -242,6 +249,7 @@ public class PaymentService(
         long paymentId = 0;
         long? courtId = null;
         long? customerId = null;
+        string orderCode = "";
 
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlRawAsync(
@@ -271,7 +279,8 @@ public class PaymentService(
             throw new BusinessException("Không thể thu tiền ở trạng thái hiện tại.");
 
         var paid = await OrderFinance.NetPaidAsync(db, order.Id);
-        var totalDue = order.TongTienPhaiTra ?? 0m;
+        var totalDue = OrderFinance.GrandTotalDue(order);
+        var requiredDeposit = OrderFinance.RequiredDeposit(order);
         if (paid + form.Amount > totalDue)
             throw new BusinessException("Khoản thu vượt quá số tiền còn phải trả.");
 
@@ -284,8 +293,8 @@ public class PaymentService(
                 throw new BusinessException("Đơn không còn ở trạng thái giữ chỗ.");
             if (order.ThoiGianHetHanGiuCho is null || order.ThoiGianHetHanGiuCho <= now)
                 throw new BusinessException("Đã hết hạn giữ chỗ; không được nhận tiền/xác nhận đơn này.");
-            if (paid + form.Amount < order.TienCocYeuCau)
-                throw new BusinessException("Lần thu đầu phải đạt mức cọc yêu cầu để xác nhận đơn.");
+            if (paid + form.Amount < requiredDeposit)
+                throw new BusinessException("Lần thu đầu phải đạt mức cọc yêu cầu (bao gồm cọc đồ thuê nếu có) để xác nhận đơn.");
 
             order.TrangThai = "DA_XAC_NHAN";
             order.ThoiGianHetHanGiuCho = null;
@@ -295,12 +304,15 @@ public class PaymentService(
                 c.TrangThaiSlot = "DA_XAC_NHAN";
                 c.NgayCapNhat = now;
             }
+            if (vouchers is not null)
+                await vouchers.ConfirmVoucherUsageInTxAsync(order.Id, now);
             courtId = activeSlots.FirstOrDefault()?.SanId;
         }
         else
         {
             order.NgayCapNhat = now;
         }
+        OrderFinance.SyncRentalDepositCaptured(order, paid + form.Amount);
 
         var change = decimal.Round(form.CashReceived - form.Amount, 2);
         var payment = new ThanhToanDon
@@ -323,6 +335,7 @@ public class PaymentService(
         await db.SaveChangesAsync();
         paymentId = payment.Id;
         customerId = order.NguoiDungId;
+        orderCode = order.MaDatSan;
 
         await tx.CommitAsync();
 
@@ -333,7 +346,108 @@ public class PaymentService(
             await updates.PaymentChanged(order.Id, customerId);
         }
 
+        if (notifications is not null && courtId.HasValue && customerId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                customerId.Value,
+                $"Xác nhận thanh toán #{orderCode}",
+                $"Đơn {orderCode} đã được thu {form.Amount:N0} đ tiền mặt tại quầy và xác nhận thành công.",
+                NotificationTypes.XacNhan,
+                $"/Bookings/Details/{order.Id}",
+                $"NOTIF:ORDER_CONFIRMED:{order.Id}",
+                order.Id,
+                "DON_DAT_SAN");
+        }
+
         return paymentId;
+    }
+
+    public async Task<bool> ConfirmZeroTotalOrderAsync(long actorUserId, long orderId)
+    {
+        if (db.ChangeTracker.HasChanges())
+            db.ChangeTracker.Clear();
+
+        long? courtId = null;
+        long? customerId = null;
+        string orderCode = "";
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync(
+            "DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'QLSB:LICH_SAN',@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=10000; IF @r<0 THROW 51305,N'Lịch đang được thao tác, hãy thử lại.',1;");
+
+        var order = await db.DonDatSans.Include(d => d.ChiTietDatSans)
+            .SingleOrDefaultAsync(d => d.Id == orderId)
+            ?? throw new BusinessException("Không tìm thấy đơn đặt sân.");
+
+        var isOwner = order.NguoiDungId == actorUserId;
+        var canCollect = await access.HasOperationalPermission(actorUserId, order.CoSoId, "THU_TIEN");
+        if (!isOwner && !canCollect)
+            throw new FacilityAccessException();
+
+        if (order.TrangThai == "DA_XAC_NHAN")
+        {
+            await tx.CommitAsync();
+            return false;
+        }
+
+        if (order.TrangThai != "CHO_THANH_TOAN")
+            throw new BusinessException("Đơn không ở trạng thái chờ thanh toán.");
+
+        var now = await ServerNowAsync();
+        if (order.ThoiGianHetHanGiuCho is null || order.ThoiGianHetHanGiuCho <= now)
+            throw new BusinessException("Đơn đã hết hạn giữ chỗ.");
+
+        var totalDue = OrderFinance.GrandTotalDue(order);
+        var requiredDeposit = OrderFinance.RequiredDeposit(order);
+        var paid = await OrderFinance.NetPaidAsync(db, order.Id);
+        if (totalDue > paid || requiredDeposit > paid)
+            throw new BusinessException("Đơn vẫn còn số tiền cần thanh toán, chưa thể xác nhận 0 đ.");
+
+        var activeSlots = order.ChiTietDatSans.Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")).ToList();
+        if (activeSlots.Count != 1 || activeSlots.Any(c => c.TrangThaiSlot != "GIU_CHO"))
+            throw new BusinessException("Đơn không còn khung giờ giữ chỗ hợp lệ.");
+
+        order.TrangThai = "DA_XAC_NHAN";
+        order.ThoiGianHetHanGiuCho = null;
+        order.NgayCapNhat = now;
+        foreach (var c in activeSlots)
+        {
+            c.TrangThaiSlot = "DA_XAC_NHAN";
+            c.NgayCapNhat = now;
+        }
+
+        if (vouchers is not null)
+            await vouchers.ConfirmVoucherUsageInTxAsync(order.Id, now);
+
+        OrderFinance.SyncRentalDepositCaptured(order, paid);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        courtId = activeSlots.FirstOrDefault()?.SanId;
+        customerId = order.NguoiDungId;
+        orderCode = order.MaDatSan;
+
+        if (updates is not null)
+        {
+            if (courtId.HasValue)
+                await updates.Calendar(courtId.Value);
+            await updates.PaymentChanged(order.Id, customerId);
+        }
+
+        if (notifications is not null && customerId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                customerId.Value,
+                $"Xác nhận đơn 0 đ #{orderCode}",
+                $"Đơn {orderCode} đã áp dụng voucher 100% (0 đ) và xác nhận thành công.",
+                NotificationTypes.XacNhan,
+                $"/Bookings/Details/{order.Id}",
+                $"NOTIF:ORDER_CONFIRMED:{order.Id}",
+                order.Id,
+                "DON_DAT_SAN");
+        }
+
+        return true;
     }
 
     public async Task<KetQuaThanhToanVM> GetReceipt(long actorUserId, long paymentId)
@@ -375,6 +489,8 @@ public class PaymentService(
             PhuongThuc = payment.PhuongThuc,
             MucDich = payment.MucDich,
             TongTienSan = order.TongTienSan,
+            TongTienDichVu = order.TongTienDichVu,
+            TongTienCocDo = order.TongTienCocDo,
             TongPhiPhat = order.TongPhiPhat,
             TienGiamGia = order.TienGiamGia,
             TongTienPhaiTra = order.TongTienPhaiTra ?? 0m,

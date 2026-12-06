@@ -58,6 +58,14 @@ try
     var imgScript=File.ReadAllText(Path.Combine(root,"Data","Updates","003_CourtImages.sql"));
     await using(var ic=new SqlConnection(connection)) { await ic.OpenAsync(); foreach(var batch in Regex.Split(imgScript,@"^GO\s*$",RegexOptions.Multiline|RegexOptions.IgnoreCase)) if(!string.IsNullOrWhiteSpace(batch)) { await using var command=new SqlCommand(batch,ic) { CommandTimeout=120 }; await command.ExecuteNonQueryAsync(); } }
     Check(await Scalar("SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped=0")==50,"IMG: CourtImages migration 003 applied cleanly (50 tables)");
+    foreach (var mig in new[] { "004_ThongBao_Realtime.sql", "005_LichDatCoDinh.sql", "006_DanhGia.sql", "007_DichVu.sql", "008_Voucher.sql" })
+    {
+        var migScript = File.ReadAllText(Path.Combine(root, "Data", "Updates", mig));
+        await using var mc = new SqlConnection(connection);
+        await mc.OpenAsync();
+        foreach (var batch in Regex.Split(migScript, @"^GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+            if (!string.IsNullOrWhiteSpace(batch)) { await using var command = new SqlCommand(batch, mc) { CommandTimeout = 120 }; await command.ExecuteNonQueryAsync(); }
+    }
     var hasher=new PasswordHasher<NguoiDung>();
     async Task<long> User(string phone,string role) => await With(async db=> { var u=new NguoiDung { HoVaTen=role,SoDienThoai=phone,TrangThai=true,NgayTao=VietnamTime.Now,NgayCapNhat=VietnamTime.Now }; u.MatKhauHash=hasher.HashPassword(u,"Cluster4Test123!"); u.NguoiDungVaiTros.Add(new NguoiDungVaiTro { VaiTroId=(await db.VaiTros.SingleAsync(r=>r.MaVaiTro==role)).Id,NgayGan=VietnamTime.Now }); db.Add(u); await db.SaveChangesAsync(); return u.Id; });
     var owner=await User("0988000001","KHACH_HANG"); var customer=await User("0988000002","KHACH_HANG"); var other=await User("0988000003","KHACH_HANG"); var admin=await User("0988000004","ADMIN");
@@ -160,6 +168,7 @@ try
     count+=await OperationChecks.Run(options,owner,customer,other,court,slot,facility,Sql);
     count+=await FinanceChecks.Run(options,admin,owner,customer,other,facility,court,slot,midnight,Sql,Scalar);
     count+=await CourtImageChecks.Run(options,root,owner,other,facility,court);
+    count+=await VoucherChecks.Run(options,settings,admin,owner,customer,other,facility,court,slot,Sql,Scalar);
     // Start actual MVC with the disposable DB to exercise auth, CSRF, binding, errors and views.
     var listener=new System.Net.Sockets.TcpListener(IPAddress.Loopback,0); listener.Start(); var port=((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
     var start=new ProcessStartInfo("dotnet") { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=root };
@@ -380,6 +389,47 @@ try
     Check(staffOrdersHtml.Contains("data-qr-scanner") && staffOrdersHtml.Contains("qr-checkin.js"),"O04 QR HTTP: staff with CHECK_IN sees camera QR scanner");
     var earlyScan=await Post("/CoSo/Orders/ScanCheckIn",new() { ["facilityId"]=facility.ToString(),["code"]=confirmedQrCode },"/CoSo/Orders?facilityId="+facility);
     Check((int)earlyScan.StatusCode==302 && earlyScan.Headers.Location!.ToString().Contains("/CoSo/Orders") && !earlyScan.Headers.Location!.ToString().Contains("/Details/"),"O04 QR HTTP: early ScanCheckIn redirects gracefully back to orders list");
+    // X02 HTTP End-to-End: Owner voucher CRUD -> Customer PreviewVoucher -> Zero-amount instant confirm booking -> Denied checks
+    {
+        Check((int)(await client.GetAsync("/CoSo/Vouchers?facilityId="+facility)).StatusCode==200,"X02 HTTP: Owner /CoSo/Vouchers renders");
+        var voucherSaveResp=await Post("/CoSo/Vouchers/Save",new() {
+            ["FacilityId"]=facility.ToString(),
+            ["MaVoucher"]="HTTPZERO",
+            ["TieuDe"]="HTTP 100% Voucher",
+            ["LoaiPhatHanh"]="CO_SO",
+            ["BenChiuGiam"]="CO_SO",
+            ["LoaiGiam"]="PHAN_TRAM",
+            ["GiaTriGiam"]="100",
+            ["GiaTriDonToiThieu"]="0",
+            ["SoLuongTong"]="5",
+            ["GioiHanMoiUser"]="1",
+            ["NgayBatDau"]=VietnamTime.Now.AddDays(-1).ToString("yyyy-MM-ddTHH:mm"),
+            ["NgayKetThuc"]=VietnamTime.Now.AddDays(30).ToString("yyyy-MM-ddTHH:mm"),
+            ["TrangThai"]="true"
+        },"/CoSo/Vouchers?facilityId="+facility);
+        Check((int)voucherSaveResp.StatusCode==302 && await Scalar("SELECT COUNT(*) FROM Voucher WHERE ma_voucher=N'HTTPZERO'")==1,"X02 HTTP: Owner creates voucher via /CoSo/Vouchers/Save");
+        await Post("/Account/Logout",new(),"/Account/Profile");
+        await Post("/Account/Login",new() { ["Login"]="0988000004",["Password"]="Cluster4Test123!" },"/Account/Login");
+        Check((int)(await client.GetAsync("/Admin/Vouchers")).StatusCode==200,"X02 HTTP: Admin /Admin/Vouchers renders");
+        await Post("/Account/Logout",new(),"/Account/Profile");
+        await Post("/Account/Login",new() { ["Login"]="0988000002",["Password"]="Cluster4Test123!" },"/Account/Login");
+        Check((int)(await client.GetAsync("/CoSo/Vouchers?facilityId="+facility)).StatusCode==302,"X02 HTTP: Customer blocked from /CoSo/Vouchers");
+        Check((int)(await client.GetAsync("/Admin/Vouchers")).StatusCode==302,"X02 HTTP: Customer blocked from /Admin/Vouchers");
+        var prevDate=tomorrow.AddDays(40).ToString("yyyy-MM-dd");
+        var availJson=await client.GetStringAsync($"/Courts/AvailableVouchers?courtId={court}&date={prevDate}&slotId={slot}");
+        Check(availJson.Contains("HTTPZERO"),"X02 HTTP: AvailableVouchers lists active facility voucher");
+        var prevResp=await Post("/Courts/PreviewVoucher",new() { ["courtId"]=court.ToString(),["date"]=prevDate,["slotId"]=slot.ToString(),["code"]="HTTPZERO" },detail);
+        var prevBody=await prevResp.Content.ReadAsStringAsync();
+        Check((int)prevResp.StatusCode==200 && prevBody.Contains("\"success\":true") && prevBody.Contains("\"adjustedGrandTotal\":0"),"X02 HTTP: PreviewVoucher computes 0đ adjusted total & deposit");
+        var freeHttpBook=await Post("/Bookings/Create",new() { ["CourtId"]=court.ToString(),["SlotId"]=slot.ToString(),["Date"]=prevDate,["PaymentChoice"]="FREE_CONFIRM",["VoucherCode"]="HTTPZERO" },detail);
+        var freeHttpLoc=freeHttpBook.Headers.Location?.ToString() ?? "";
+        var freeHttpId=freeHttpLoc.Split('/').Last();
+        Check((int)freeHttpBook.StatusCode==302 && freeHttpLoc.StartsWith("/Bookings/Details/")
+            && await Scalar($"SELECT COUNT(*) FROM Don_Dat_San WHERE id={freeHttpId} AND trang_thai=N'DA_XAC_NHAN' AND ma_voucher_snapshot=N'HTTPZERO' AND tien_coc_yeu_cau=0")==1,
+            "X02 HTTP: Booking with FREE_CONFIRM & 100% voucher auto-confirms 0đ order");
+        var freeOrderPage=WebUtility.HtmlDecode(await client.GetStringAsync(freeHttpLoc));
+        Check(freeOrderPage.Contains("HTTPZERO"),"X02 HTTP: Bookings/Details renders applied voucher badge");
+    }
     await Run(async db=> { var seed=new DevelopmentSeeder(db,hasher); await seed.Seed(); await seed.Seed(); });
     Check(await Scalar("SELECT COUNT(*) FROM Nguoi_Dung WHERE email='owner@qlsb.example.test'")==1,"C06: development seed idempotent");
     Console.WriteLine($"ALL {count} CHECKS PASSED. Disposable database: {database}");
