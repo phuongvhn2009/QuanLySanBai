@@ -4,119 +4,203 @@
     var facility = ViewBag.Facility as QuanLySanBai.Models.Entities.CoSo;
     var form = ViewBag.FormModel as QuanLySanBai.ViewModels.VoucherForm ?? new();
     ViewData["Title"] = $"Voucher khuyến mãi — {facility?.TenCoSo}";
+    var now = VietnamTime.Now;
+    var editUsedCount = form.Id > 0 ? (Model.FirstOrDefault(x => x.Id == form.Id)?.SoLuongDaDung ?? 0) : 0;
+    var minQty = Math.Max(1, editUsedCount);
+
+    var activeLiveCount = Model.Count(v => v.TrangThai && v.NgayKetThuc >= now && v.SoLuongDaDung < v.SoLuongTong);
+    var totalApplied = Model.Sum(v => v.AppliedCount);
+    var totalHolds = Model.Sum(v => v.ActiveHoldCount);
+    var totalSubsidy = Model.Sum(v => v.TongTienTroGia);
 }
 
 <div class="page-heading mb-3">
     <div>
-        <a href="/CoSo">← Quản lý cơ sở</a>
-        <h1 class="mt-2 mb-1">Voucher cơ sở</h1>
-        <p class="text-muted small mb-0">@facility?.TenCoSo · Phát hành mã giảm giá riêng cho cơ sở, theo dõi hạn mức và lượt giữ chỗ thực tế.</p>
+        <p class="eyebrow mb-1">@facility?.TenCoSo · Khuyến mãi &amp; Giữ chân khách</p>
+        <h1 class="mt-0 mb-1">Voucher cơ sở</h1>
+        <p class="text-muted small mb-0">Phát hành mã giảm giá riêng cho cơ sở, theo dõi hạn mức và kiểm soát chi phí trợ giá thực tế.</p>
+    </div>
+    <div class="action-row">
+        <a class="btn btn-outline-secondary" href="/CoSo">← Tổng quan cơ sở</a>
     </div>
 </div>
 
-<div class="row g-3">
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="sb-kpi-card">
+            <span class="sb-kpi-icon is-navy" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>
+            </span>
+            <div>
+                <div class="sb-kpi-label">Tổng mã phát hành</div>
+                <div class="sb-kpi-value">@Model.Count</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="sb-kpi-card">
+            <span class="sb-kpi-icon is-green" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12" /></svg>
+            </span>
+            <div>
+                <div class="sb-kpi-label">Đang khả dụng</div>
+                <div class="sb-kpi-value">@activeLiveCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="sb-kpi-card">
+            <span class="sb-kpi-icon is-amber" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /></svg>
+            </span>
+            <div>
+                <div class="sb-kpi-label">Lượt dùng / Giữ chỗ</div>
+                <div class="sb-kpi-value">@totalApplied <span class="small fw-normal text-muted">(@totalHolds giữ)</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="sb-kpi-card">
+            <span class="sb-kpi-icon is-red" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
+            </span>
+            <div>
+                <div class="sb-kpi-label">Tổng trợ giá</div>
+                <div class="sb-kpi-value">@totalSubsidy.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 align-items-start">
     <div class="col-12 col-lg-5">
-        <form asp-action="Save" method="post" class="card p-3 p-sm-4">
+        <form asp-action="Save" method="post" id="voucherConfigForm" class="card p-3 p-sm-4">
             @Html.AntiForgeryToken()
             <input type="hidden" name="Id" value="@form.Id" />
             <input type="hidden" name="FacilityId" value="@form.FacilityId" />
             <input type="hidden" name="LoaiPhatHanh" value="CO_SO" />
             <input type="hidden" name="BenChiuGiam" value="CO_SO" />
-            <h2 class="h5 mt-0 mb-3">@(form.Id > 0 ? "Cập nhật voucher" : "Tạo voucher mới")</h2>
+
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mt-0 mb-0 fw-bold">@(form.Id > 0 ? "Cập nhật voucher" : "Tạo voucher mới")</h2>
+                @if (form.Id > 0)
+                {
+                    <span class="sb-pill sb-pill-info">Đang sửa #@form.MaVoucher</span>
+                }
+            </div>
+
+            <div class="alert alert-danger d-none py-2 px-3 small mb-3" role="alert" id="cvErrorBanner">
+                <strong>Kiểm tra dữ liệu:</strong> <span id="cvErrorText"></span>
+            </div>
+
+            <!-- Live Ticket Preview -->
+            <div class="p-3 rounded-3 border bg-light mb-3" id="cvPreviewBox">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                    <span class="sb-voucher-code-badge" id="cvPrevCode">@(string.IsNullOrWhiteSpace(form.MaVoucher) ? "MÃ_VOUCHER" : form.MaVoucher)</span>
+                    <span class="sb-pill sb-pill-success small" id="cvPrevStatus">@(form.TrangThai ? "Sẵn sàng áp dụng" : "Đang tạm khóa")</span>
+                </div>
+                <div class="fw-bold small text-dark" id="cvPrevTitle">@(string.IsNullOrWhiteSpace(form.TieuDe) ? "Tiêu đề ưu đãi sẽ hiển thị tại đây" : form.TieuDe)</div>
+                <div class="small text-muted mt-1" id="cvPrevSummary"></div>
+            </div>
 
             <div class="row g-2 mb-2">
                 <div class="col-12 col-sm-5">
-                    <label class="form-label small fw-semibold" for="cvCode">Mã voucher</label>
-                    <input id="cvCode" name="MaVoucher" value="@form.MaVoucher" class="form-control form-control-sm text-uppercase" required minlength="3" maxlength="30" placeholder="VD: SAN10" />
+                    <label class="form-label small fw-semibold mb-1" for="cvCode">Mã voucher</label>
+                    <div class="input-group input-group-sm">
+                        <input id="cvCode" name="MaVoucher" value="@form.MaVoucher" class="form-control text-uppercase font-monospace fw-bold" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_-]{3,30}" title="3–30 ký tự gồm chữ, số, '-' hoặc '_'" placeholder="VD: SAN50K" />
+                        @if (form.Id == 0)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" id="cvGenCodeBtn" title="Tạo mã ngẫu nhiên">Tạo mã</button>
+                        }
+                    </div>
                 </div>
                 <div class="col-12 col-sm-7">
-                    <label class="form-label small fw-semibold" for="cvTitle">Tiêu đề hiển thị</label>
+                    <label class="form-label small fw-semibold mb-1" for="cvTitle">Tiêu đề hiển thị</label>
                     <input id="cvTitle" name="TieuDe" value="@form.TieuDe" class="form-control form-control-sm" required minlength="3" maxlength="150" placeholder="VD: Giảm 50k giờ thấp điểm" />
                 </div>
             </div>
 
             <div class="row g-2 mb-2">
                 <div class="col-6">
-                    <label class="form-label small fw-semibold" for="cvType">Hình thức giảm</label>
+                    <label class="form-label small fw-semibold mb-1" for="cvType">Hình thức giảm</label>
                     <select id="cvType" name="LoaiGiam" class="form-select form-select-sm">
                         <option value="SO_TIEN" selected="@(form.LoaiGiam == "SO_TIEN")">Giảm tiền trực tiếp (đ)</option>
                         <option value="PHAN_TRAM" selected="@(form.LoaiGiam == "PHAN_TRAM")">Giảm phần trăm (%)</option>
                     </select>
                 </div>
                 <div class="col-6">
-                    <label class="form-label small fw-semibold" for="cvVal">Giá trị giảm</label>
-                    <input id="cvVal" name="GiaTriGiam" type="number" step="0.01" min="0.01" value="@form.GiaTriGiam.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" required />
+                    <label class="form-label small fw-semibold mb-1" for="cvVal" id="cvValLabel">Giá trị giảm</label>
+                    <input id="cvVal" name="GiaTriGiam" type="number" step="0.01" min="0.01" value="@(form.GiaTriGiam > 0 ? form.GiaTriGiam.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")" class="form-control form-control-sm" placeholder="VD: 50000" required />
                 </div>
             </div>
 
             <div class="row g-2 mb-2">
-                <div class="col-6">
-                    <label class="form-label small fw-semibold" for="cvMax">Giảm tối đa (nếu %)</label>
+                <div class="col-6" id="cvMaxCol">
+                    <label class="form-label small fw-semibold mb-1" for="cvMax">Giảm tối đa (đ)</label>
                     <input id="cvMax" name="GiamToiDa" type="number" step="0.01" min="0" value="@(form.GiamToiDa?.ToString(System.Globalization.CultureInfo.InvariantCulture))" class="form-control form-control-sm" placeholder="Không giới hạn" />
                 </div>
                 <div class="col-6">
-                    <label class="form-label small fw-semibold" for="cvMinOrder">Đơn tối thiểu (đ)</label>
+                    <label class="form-label small fw-semibold mb-1" for="cvMinOrder">Đơn tối thiểu (đ)</label>
                     <input id="cvMinOrder" name="GiaTriDonToiThieu" type="number" step="0.01" min="0" value="@form.GiaTriDonToiThieu.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" required />
                 </div>
             </div>
 
             <div class="row g-2 mb-2">
                 <div class="col-6">
-                    <label class="form-label small fw-semibold" for="cvQty">Tổng số lượt</label>
-                    <input id="cvQty" name="SoLuongTong" type="number" min="1" value="@form.SoLuongTong" class="form-control form-control-sm" required />
+                    <label class="form-label small fw-semibold mb-1" for="cvQty">Tổng số lượt @(editUsedCount > 0 ? $"(tối thiểu {editUsedCount})" : "")</label>
+                    <input id="cvQty" name="SoLuongTong" type="number" min="@minQty" value="@form.SoLuongTong" class="form-control form-control-sm" required />
                 </div>
                 <div class="col-6">
-                    <label class="form-label small fw-semibold" for="cvPerUser">Tối đa / khách</label>
+                    <label class="form-label small fw-semibold mb-1" for="cvPerUser">Tối đa / khách</label>
                     <input id="cvPerUser" name="GioiHanMoiUser" type="number" min="1" value="@form.GioiHanMoiUser" class="form-control form-control-sm" required />
                 </div>
             </div>
 
-            <div class="row g-2 mb-2">
+            <div class="row g-2 mb-3">
                 <div class="col-12 col-sm-6">
-                    <label class="form-label small fw-semibold" for="cvStart">Từ ngày giờ</label>
+                    <label class="form-label small fw-semibold mb-1" for="cvStart">Từ ngày giờ</label>
                     <input id="cvStart" name="NgayBatDau" type="datetime-local" value="@form.NgayBatDau.ToString("yyyy-MM-ddTHH:mm")" class="form-control form-control-sm" required />
                 </div>
                 <div class="col-12 col-sm-6">
-                    <label class="form-label small fw-semibold" for="cvEnd">Đến ngày giờ</label>
-                    <input id="cvEnd" name="NgayKetThuc" type="datetime-local" value="@form.NgayKetThuc.ToString("yyyy-MM-ddTHH:mm")" class="form-control form-control-sm" required />
+                    <label class="form-label small fw-semibold mb-1" for="cvEnd">Đến ngày giờ</label>
+                    <input id="cvEnd" name="NgayKetThuc" type="datetime-local" value="@form.NgayKetThuc.ToString("yyyy-MM-ddTHH:mm")" min="@form.NgayBatDau.ToString("yyyy-MM-ddTHH:mm")" class="form-control form-control-sm" required />
                 </div>
             </div>
 
-            <div class="mb-2">
+            <div class="p-2 px-3 rounded-3 border bg-light mb-3">
                 <label class="form-check d-flex align-items-center gap-2 small m-0">
-                    <input class="form-check-input m-0" type="checkbox" name="ChiApDungGioThapDiem" value="true" checked="@form.ChiApDungGioThapDiem" />
-                    <span class="fw-semibold">Chỉ áp dụng giờ thấp điểm (mặc định 05:00–16:00)</span>
+                    <input id="cvLowPeakCb" class="form-check-input m-0" type="checkbox" name="ChiApDungGioThapDiem" value="true" checked="@form.ChiApDungGioThapDiem" />
+                    <span class="fw-semibold">Chỉ áp dụng khung giờ thấp điểm (mặc định 05:00–16:00)</span>
                 </label>
-            </div>
-
-            <div class="row g-2 mb-2">
-                <div class="col-6">
-                    <label class="form-label small fw-semibold" for="cvLowFrom">Thấp điểm từ</label>
-                    <input id="cvLowFrom" name="GioThapDiemTu" type="time" value="@(form.GioThapDiemTu?.ToString("HH:mm"))" class="form-control form-control-sm" />
-                </div>
-                <div class="col-6">
-                    <label class="form-label small fw-semibold" for="cvLowTo">Thấp điểm đến</label>
-                    <input id="cvLowTo" name="GioThapDiemDen" type="time" value="@(form.GioThapDiemDen?.ToString("HH:mm"))" class="form-control form-control-sm" />
+                <div class="row g-2 mt-2 @(form.ChiApDungGioThapDiem ? "" : "d-none")" id="cvLowPeakGroup">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1" for="cvLowFrom">Thấp điểm từ</label>
+                        <input id="cvLowFrom" name="GioThapDiemTu" type="time" value="@(form.GioThapDiemTu?.ToString("HH:mm"))" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1" for="cvLowTo">Thấp điểm đến</label>
+                        <input id="cvLowTo" name="GioThapDiemDen" type="time" value="@(form.GioThapDiemDen?.ToString("HH:mm"))" class="form-control form-control-sm" />
+                    </div>
                 </div>
             </div>
 
             <div class="mb-2">
-                <label class="form-label small fw-semibold" for="cvDesc">Mô tả ngắn</label>
+                <label class="form-label small fw-semibold mb-1" for="cvDesc">Mô tả ngắn</label>
                 <input id="cvDesc" name="MoTa" value="@form.MoTa" class="form-control form-control-sm" maxlength="500" placeholder="Ghi chú điều kiện áp dụng..." />
             </div>
 
             <div class="mb-3">
                 <label class="form-check d-flex align-items-center gap-2 small m-0">
-                    <input class="form-check-input m-0" type="checkbox" name="TrangThai" value="true" checked="@form.TrangThai" />
-                    <span>Đang kích hoạt</span>
+                    <input id="cvActiveCb" class="form-check-input m-0" type="checkbox" name="TrangThai" value="true" checked="@form.TrangThai" />
+                    <span class="fw-semibold">Kích hoạt ngay sau khi lưu</span>
                 </label>
             </div>
 
             <div class="d-flex gap-2">
-                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">@(form.Id > 0 ? "Lưu cập nhật" : "Phát hành voucher")</button>
+                <button type="submit" class="btn btn-primary flex-grow-1">@(form.Id > 0 ? "Lưu cập nhật" : "Phát hành voucher")</button>
                 @if (form.Id > 0)
                 {
-                    <a asp-action="Index" asp-route-facilityId="@form.FacilityId" class="btn btn-outline-secondary btn-sm">Hủy sửa</a>
+                    <a asp-action="Index" asp-route-facilityId="@form.FacilityId" class="btn btn-outline-secondary">Hủy sửa</a>
                 }
             </div>
         </form>
@@ -125,40 +209,67 @@
     <div class="col-12 col-lg-7">
         @if (Model.Count == 0)
         {
-            <div class="empty-state">Cơ sở chưa phát hành mã voucher nào.</div>
+            <div class="empty-state">Cơ sở chưa phát hành mã voucher nào. Hãy tạo mã khuyến mãi đầu tiên ở khung bên trái.</div>
         }
         else
         {
-            <div class="d-flex flex-column gap-2">
+            <div class="card p-3 mb-3">
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-sm-6">
+                        <input id="vcSearch" type="search" class="form-control form-control-sm" placeholder="Tìm nhanh theo mã hoặc tiêu đề voucher..." />
+                    </div>
+                    <div class="col-8 col-sm-4">
+                        <select id="vcStateFilter" class="form-select form-select-sm">
+                            <option value="">Tất cả trạng thái (@Model.Count)</option>
+                            <option value="live">Đang hiệu lực (@activeLiveCount)</option>
+                            <option value="paused">Tạm khóa</option>
+                            <option value="expired">Hết hạn / Hết lượt</option>
+                        </select>
+                    </div>
+                    <div class="col-4 col-sm-2 text-end small text-muted" id="vcCountText">@Model.Count mã</div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-column gap-3" id="vcListHost">
                 @foreach (var v in Model)
                 {
                     var pct = v.SoLuongTong > 0 ? Math.Min(100, (int)Math.Round(v.SoLuongDaDung * 100.0 / v.SoLuongTong)) : 0;
+                    var remaining = Math.Max(0, v.SoLuongTong - v.SoLuongDaDung);
+                    var isExpired = v.NgayKetThuc < now;
+                    var isNotStarted = v.NgayBatDau > now;
+                    var isExhausted = remaining <= 0;
+                    var stateKey = !v.TrangThai ? "paused" : (isExpired || isExhausted) ? "expired" : "live";
+                    var statusPill = !v.TrangThai ? "sb-pill-neutral" : isExpired ? "sb-pill-danger" : isExhausted ? "sb-pill-pending" : isNotStarted ? "sb-pill-info" : "sb-pill-success";
+                    var statusText = !v.TrangThai ? "Tạm khóa" : isExpired ? "Đã hết hạn" : isExhausted ? "Hết lượt" : isNotStarted ? "Sắp diễn ra" : "Đang hiệu lực";
+
                     var discountDesc = v.LoaiGiam == "PHAN_TRAM"
                         ? $"Giảm {v.GiaTriGiam:0.##}%" + (v.GiamToiDa.HasValue ? $" (tối đa {v.GiamToiDa.Value:N0} đ)" : "")
                         : $"Giảm {v.GiaTriGiam:N0} đ";
-                    <article class="sb-voucher-card">
+                    <article class="sb-voucher-card sb-vc-item"
+                             data-vc-text="@($"{v.MaVoucher} {v.TieuDe} {v.MoTa}".ToLowerInvariant())"
+                             data-vc-state="@stateKey">
                         <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-2">
                             <div>
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
                                     <span class="sb-voucher-code-badge">@v.MaVoucher</span>
                                     <strong class="text-break">@v.TieuDe</strong>
                                 </div>
-                                <div class="small text-muted mt-1">@discountDesc · Đơn tối thiểu @v.GiaTriDonToiThieu.ToString("N0") đ · @v.GioiHanMoiUser lượt/người</div>
+                                <div class="small text-muted mt-1">@discountDesc · Đơn tối thiểu @v.GiaTriDonToiThieu.ToString("N0") đ · @v.GioiHanMoiUser lượt/khách</div>
                             </div>
-                            <span class="sb-pill @(v.TrangThai ? "sb-pill-success" : "sb-pill-neutral")">@(v.TrangThai ? "Đang hoạt động" : "Tạm khóa")</span>
+                            <span class="sb-pill @statusPill">@statusText</span>
                         </div>
 
                         <div class="small text-muted mb-2">
-                            Hiệu lực: @v.NgayBatDau.ToString("dd/MM/yyyy HH:mm") – @v.NgayKetThuc.ToString("dd/MM/yyyy HH:mm")
+                            Hiệu lực: <strong>@v.NgayBatDau.ToString("dd/MM/yyyy HH:mm") – @v.NgayKetThuc.ToString("dd/MM/yyyy HH:mm")</strong>
                             @if (v.ChiApDungGioThapDiem)
                             {
-                                <span> · Giờ thấp điểm (@((v.GioThapDiemTu ?? new TimeOnly(5, 0)).ToString("HH:mm"))–@((v.GioThapDiemDen ?? new TimeOnly(16, 0)).ToString("HH:mm")))</span>
+                                <span class="sb-pill sb-pill-info ms-1">Giờ thấp điểm @((v.GioThapDiemTu ?? new TimeOnly(5, 0)).ToString("HH:mm"))–@((v.GioThapDiemDen ?? new TimeOnly(16, 0)).ToString("HH:mm"))</span>
                             }
                         </div>
 
-                        <div class="mb-2">
-                            <div class="d-flex justify-content-between small mb-1">
-                                <span>Hạn mức: <strong>@v.SoLuongDaDung / @v.SoLuongTong</strong> (Giữ: @v.ActiveHoldCount · Đã dùng: @v.AppliedCount)</span>
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between small mb-1 flex-wrap gap-1">
+                                <span>Còn <strong>@remaining / @v.SoLuongTong</strong> lượt (Đang giữ: @v.ActiveHoldCount · Đã dùng: @v.AppliedCount)</span>
                                 <span class="text-success fw-semibold">Trợ giá: @v.TongTienTroGia.ToString("N0") đ</span>
                             </div>
                             <div class="progress" style="height:8px" role="progressbar" aria-valuenow="@pct" aria-valuemin="0" aria-valuemax="100">
@@ -166,10 +277,10 @@
                             </div>
                         </div>
 
-                        <div class="d-flex flex-wrap gap-2">
+                        <div class="d-flex flex-wrap gap-2 pt-2 border-top">
                             <a asp-action="Index" asp-route-facilityId="@form.FacilityId" asp-route-editId="@v.Id" class="btn btn-outline-primary btn-sm">Sửa</a>
                             <a asp-action="Usage" asp-route-facilityId="@form.FacilityId" asp-route-voucherId="@v.Id" class="btn btn-outline-secondary btn-sm">Lịch sử dùng</a>
-                            <form asp-action="ToggleActive" method="post" class="m-0">
+                            <form asp-action="ToggleActive" method="post" class="m-0 ms-auto">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="facilityId" value="@form.FacilityId" />
                                 <input type="hidden" name="voucherId" value="@v.Id" />
@@ -180,7 +291,181 @@
                     </article>
                 }
             </div>
+            <div class="empty-state d-none mt-3" id="vcEmptyFilter">Không có voucher nào khớp bộ lọc.</div>
         }
     </div>
 </div>
 
+@section Scripts {
+    <script>
+        (() => {
+            const form = document.getElementById('voucherConfigForm');
+            const codeInp = document.getElementById('cvCode');
+            const titleInp = document.getElementById('cvTitle');
+            const typeSel = document.getElementById('cvType');
+            const valInp = document.getElementById('cvVal');
+            const valLabel = document.getElementById('cvValLabel');
+            const maxCol = document.getElementById('cvMaxCol');
+            const maxInp = document.getElementById('cvMax');
+            const minOrdInp = document.getElementById('cvMinOrder');
+            const qtyInp = document.getElementById('cvQty');
+            const perUserInp = document.getElementById('cvPerUser');
+            const startInp = document.getElementById('cvStart');
+            const endInp = document.getElementById('cvEnd');
+            const lowCb = document.getElementById('cvLowPeakCb');
+            const lowGroup = document.getElementById('cvLowPeakGroup');
+            const lowFrom = document.getElementById('cvLowFrom');
+            const lowTo = document.getElementById('cvLowTo');
+            const activeCb = document.getElementById('cvActiveCb');
+            const genBtn = document.getElementById('cvGenCodeBtn');
+            const errBox = document.getElementById('cvErrorBanner');
+            const errTxt = document.getElementById('cvErrorText');
+
+            const prevCode = document.getElementById('cvPrevCode');
+            const prevTitle = document.getElementById('cvPrevTitle');
+            const prevSummary = document.getElementById('cvPrevSummary');
+            const prevStatus = document.getElementById('cvPrevStatus');
+
+            function fmtMoney(n) {
+                return Number(n || 0).toLocaleString('vi-VN') + ' đ';
+            }
+
+            function syncTypeUi() {
+                if (!typeSel || !valInp || !maxInp) return;
+                const isPct = typeSel.value === 'PHAN_TRAM';
+                if (valLabel) valLabel.textContent = isPct ? 'Phần trăm giảm (%)' : 'Số tiền giảm (đ)';
+                if (isPct) {
+                    valInp.max = '100';
+                    valInp.placeholder = 'VD: 20';
+                    maxInp.disabled = false;
+                    maxCol?.classList.remove('opacity-50');
+                } else {
+                    valInp.removeAttribute('max');
+                    valInp.placeholder = 'VD: 50000';
+                    maxInp.value = '';
+                    maxInp.disabled = true;
+                    maxCol?.classList.add('opacity-50');
+                }
+            }
+
+            function syncLowPeakUi() {
+                if (!lowCb || !lowGroup) return;
+                const on = lowCb.checked;
+                lowGroup.classList.toggle('d-none', !on);
+                if (!on) {
+                    if (lowFrom) lowFrom.setCustomValidity('');
+                    if (lowTo) lowTo.setCustomValidity('');
+                }
+            }
+
+            function updatePreview() {
+                if (prevCode) prevCode.textContent = (codeInp?.value || '').trim().toUpperCase() || 'MÃ_VOUCHER';
+                if (prevTitle) prevTitle.textContent = (titleInp?.value || '').trim() || 'Tiêu đề ưu đãi sẽ hiển thị tại đây';
+                if (prevStatus) {
+                    const active = activeCb?.checked ?? true;
+                    prevStatus.textContent = active ? 'Sẵn sàng áp dụng' : 'Đang tạm khóa';
+                    prevStatus.className = `sb-pill small ${active ? 'sb-pill-success' : 'sb-pill-neutral'}`;
+                }
+                if (prevSummary) {
+                    const isPct = typeSel?.value === 'PHAN_TRAM';
+                    const v = Number(valInp?.value || 0);
+                    const maxV = Number(maxInp?.value || 0);
+                    const minO = Number(minOrdInp?.value || 0);
+                    const qty = Number(qtyInp?.value || 0);
+                    const perU = Number(perUserInp?.value || 1);
+                    let discText = v > 0 ? (isPct ? `Giảm ${v}%${maxV > 0 ? ` (tối đa ${fmtMoney(maxV)})` : ''}` : `Giảm ${fmtMoney(v)}`) : 'Chưa nhập mức giảm';
+                    let lowText = lowCb?.checked ? ` · Giờ thấp điểm (${lowFrom?.value || '05:00'}–${lowTo?.value || '16:00'})` : '';
+                    prevSummary.textContent = `${discText} · Đơn tối thiểu ${fmtMoney(minO)} · ${qty} lượt (${perU}/khách)${lowText}`;
+                }
+            }
+
+            function validateVoucherForm() {
+                if (!form) return true;
+                syncTypeUi();
+                syncLowPeakUi();
+                updatePreview();
+
+                if (startInp?.value && endInp) endInp.min = startInp.value;
+                if (endInp?.value && startInp) startInp.max = endInp.value;
+
+                let msg = '';
+                [codeInp, valInp, endInp, perUserInp, lowFrom, lowTo].forEach(x => x?.setCustomValidity(''));
+
+                const code = (codeInp?.value || '').trim().toUpperCase();
+                if (code && !/^[A-Z0-9_-]{3,30}$/.test(code)) {
+                    msg = 'Mã voucher chỉ được gồm 3–30 ký tự chữ không dấu, số, dấu "-" hoặc "_".';
+                    codeInp?.setCustomValidity(msg);
+                } else if (typeSel?.value === 'PHAN_TRAM' && valInp?.value && Number(valInp.value) > 100) {
+                    msg = 'Phần trăm giảm không được vượt quá 100%.';
+                    valInp?.setCustomValidity(msg);
+                } else if (qtyInp?.value && perUserInp?.value && Number(perUserInp.value) > Number(qtyInp.value)) {
+                    msg = 'Giới hạn mỗi khách không được lớn hơn Tổng số lượt phát hành.';
+                    perUserInp?.setCustomValidity(msg);
+                } else if (startInp?.value && endInp?.value && endInp.value < startInp.value) {
+                    msg = 'Thời gian kết thúc (Đến ngày giờ) không được nhỏ hơn Từ ngày giờ.';
+                    endInp?.setCustomValidity(msg);
+                } else if (lowCb?.checked) {
+                    const hasFrom = Boolean(lowFrom?.value);
+                    const hasTo = Boolean(lowTo?.value);
+                    if (hasFrom !== hasTo) {
+                        msg = 'Vui lòng nhập đầy đủ cả Giờ bắt đầu và Giờ kết thúc thấp điểm (hoặc để trống cả hai để dùng mặc định 05:00–16:00).';
+                        (hasFrom ? lowTo : lowFrom)?.setCustomValidity(msg);
+                    } else if (hasFrom && hasTo && lowFrom.value >= lowTo.value) {
+                        msg = 'Khung giờ thấp điểm: Giờ bắt đầu phải nhỏ hơn Giờ kết thúc.';
+                        lowTo?.setCustomValidity(msg);
+                    }
+                }
+
+                if (errBox && errTxt) {
+                    errTxt.textContent = msg;
+                    errBox.classList.toggle('d-none', !msg);
+                }
+                return !msg;
+            }
+
+            genBtn?.addEventListener('click', () => {
+                if (!codeInp) return;
+                const rnd = Math.random().toString(36).substring(2, 6).toUpperCase();
+                codeInp.value = `SAN${rnd}`;
+                validateVoucherForm();
+            });
+
+            codeInp?.addEventListener('input', () => {
+                codeInp.value = codeInp.value.toUpperCase();
+                validateVoucherForm();
+            });
+
+            [titleInp, typeSel, valInp, maxInp, minOrdInp, qtyInp, perUserInp, startInp, endInp, lowCb, lowFrom, lowTo, activeCb]
+                .forEach(el => {
+                    el?.addEventListener('input', validateVoucherForm);
+                    el?.addEventListener('change', validateVoucherForm);
+                });
+
+            form?.addEventListener('submit', e => {
+                if (!validateVoucherForm()) e.preventDefault();
+            });
+
+            validateVoucherForm();
+
+            // Right side: instant search & filter
+            const vcSearch = document.getElementById('vcSearch');
+            const vcFilter = document.getElementById('vcStateFilter');
+            const vcCount = document.getElementById('vcCountText');
+            const vcEmpty = document.getElementById('vcEmptyFilter');
+            function filterVouchers() {
+                const q = (vcSearch?.value || '').trim().toLowerCase();
+                const st = vcFilter?.value || '';
+                let shown = 0;
+                document.querySelectorAll('.sb-vc-item').forEach(el => {
+                    const ok = (!q || (el.dataset.vcText || '').includes(q)) && (!st || el.dataset.vcState === st);
+                    el.classList.toggle('d-none', !ok);
+                    if (ok) shown++;
+                });
+                if (vcCount) vcCount.textContent = `${shown} mã`;
+                vcEmpty?.classList.toggle('d-none', shown > 0);
+            }
+            vcSearch?.addEventListener('input', filterVouchers);
+            vcFilter?.addEventListener('change', filterVouchers);
+        })();
+    </script>
+}

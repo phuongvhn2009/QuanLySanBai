@@ -1,9 +1,129 @@
 @model QuanLySanBai.ViewModels.PolicyForm
-<h1>Thêm phiên bản chính sách</h1><p>Đóng hiệu lực phiên bản cũ trước khi tạo phiên bản mới. Khoảng phí phải liên tục từ 0 giờ đến vô hạn. Để trống cận trên ở dòng cuối.</p>
-<form method="post"><div asp-validation-summary="All" class="text-danger"></div><input asp-for="FacilityId" type="hidden" />
-<label for="Name">Tên chính sách</label><input asp-for="Name" class="form-control mb-2" />
-<label for="From">Hiệu lực từ</label><input asp-for="From" type="date" class="form-control mb-2" /><label for="Until">Đến (để trống = vô hạn)</label><input asp-for="Until" type="date" class="form-control mb-2" />
-<label><input asp-for="AllowChange" /> Cho phép đổi lịch</label>
-<div id="fees">@for(int i=0;i<Model.Fees.Count;i++) { <fieldset class="border p-3 my-2"><legend class="h6">Mức phí @(i+1)</legend><label>Từ giờ <input name="Fees[@i].From" type="number" min="0" step="0.01" value="@Model.Fees[i].From" required /></label> <label>Đến giờ <input name="Fees[@i].Until" type="number" min="0" step="0.01" value="@Model.Fees[i].Until" /></label> <label>Phí hủy % <input name="Fees[@i].CancelPercent" type="number" min="0" max="100" step="0.01" value="@Model.Fees[i].CancelPercent" required /></label> <label>Phí đổi % <input name="Fees[@i].ChangePercent" type="number" min="0" max="100" step="0.01" value="@Model.Fees[i].ChangePercent" required /></label></fieldset> }</div>
-<button type="button" id="add-fee" class="btn btn-secondary">Thêm mức phí</button> <button class="btn btn-primary">Lưu chính sách</button></form>
-@section Scripts { <script>document.getElementById('add-fee').addEventListener('click',()=>{const host=document.getElementById('fees'),i=host.children.length;const node=host.firstElementChild.cloneNode(true);node.querySelector('legend').textContent='Mức phí '+(i+1);node.querySelectorAll('input').forEach(x=>{x.name=x.name.replace(/Fees\[\d+\]/,'Fees['+i+']');x.value='';});host.appendChild(node);});</script> }
+@{
+    ViewData["Title"] = "Thêm phiên bản chính sách hủy/đổi";
+}
+
+<div class="page-heading mb-3">
+    <div>
+        <p class="eyebrow mb-1">Chính sách đặt sân</p>
+        <h1 class="mt-0 mb-1">Thêm phiên bản chính sách</h1>
+        <p class="text-muted small mb-0">Khoảng giờ áp dụng phải liên tục từ <code>0</code> giờ đến vô hạn (để trống ô <em>Đến giờ</em> ở dòng cuối).</p>
+    </div>
+    <div class="action-row">
+        <a class="btn btn-outline-secondary" href="/CoSo/Configuration?id=@Model.FacilityId">← Quay lại cấu hình</a>
+    </div>
+</div>
+
+<form method="post" id="policyCreateForm" class="card p-3 p-sm-4 col-lg-9">
+    <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+    <div class="alert alert-danger d-none py-2 px-3 small mb-3" role="alert" id="policyDateErrorBanner">
+        <strong>Lỗi ngày hiệu lực:</strong> <span id="policyDateErrorText"></span>
+    </div>
+    <input asp-for="FacilityId" type="hidden" />
+
+    <div class="row g-3 mb-3">
+        <div class="col-12">
+            <label for="Name" class="form-label small fw-semibold">Tên chính sách</label>
+            <input asp-for="Name" class="form-control" placeholder="VD: Chính sách hủy/đổi tiêu chuẩn 2026" />
+        </div>
+        <div class="col-12 col-sm-6">
+            <label for="From" class="form-label small fw-semibold">Hiệu lực từ</label>
+            <input asp-for="From" type="date" class="form-control" />
+        </div>
+        <div class="col-12 col-sm-6">
+            <label for="Until" class="form-label small fw-semibold">Đến ngày (để trống = vô hạn)</label>
+            <input asp-for="Until" type="date" class="form-control" />
+        </div>
+    </div>
+
+    <div class="mb-4">
+        <label class="form-check d-flex align-items-center gap-2">
+            <input asp-for="AllowChange" class="form-check-input m-0" />
+            <span class="fw-semibold small">Cho phép khách đổi lịch (theo mức phí từng mốc thời gian)</span>
+        </label>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <h2 class="h6 fw-bold mb-0">Các mốc phí theo số giờ trước trận</h2>
+        <button type="button" id="add-fee" class="btn btn-outline-secondary btn-sm">+ Thêm mức phí</button>
+    </div>
+
+    <div id="fees" class="d-flex flex-column gap-2 mb-4">
+        @for (int i = 0; i < Model.Fees.Count; i++)
+        {
+            <fieldset class="border rounded-3 p-3 bg-light m-0">
+                <legend class="h6 small fw-bold mb-2">Mức phí @(i + 1)</legend>
+                <div class="row g-2">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Từ giờ</label>
+                        <input name="Fees[@i].From" type="number" min="0" step="0.01" value="@Model.Fees[i].From" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Đến giờ</label>
+                        <input name="Fees[@i].Until" type="number" min="0" step="0.01" value="@Model.Fees[i].Until" class="form-control form-control-sm" placeholder="Trống = ∞" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Phí hủy (%)</label>
+                        <input name="Fees[@i].CancelPercent" type="number" min="0" max="100" step="0.01" value="@Model.Fees[i].CancelPercent" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Phí đổi (%)</label>
+                        <input name="Fees[@i].ChangePercent" type="number" min="0" max="100" step="0.01" value="@Model.Fees[i].ChangePercent" class="form-control form-control-sm" required />
+                    </div>
+                </div>
+            </fieldset>
+        }
+    </div>
+
+    <div class="d-flex justify-content-end gap-2">
+        <a class="btn btn-outline-secondary" href="/CoSo/Configuration?id=@Model.FacilityId">Hủy</a>
+        <button class="btn btn-primary px-4">Lưu chính sách</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        document.getElementById('add-fee').addEventListener('click', () => {
+            const host = document.getElementById('fees');
+            const i = host.children.length;
+            const node = host.firstElementChild.cloneNode(true);
+            node.querySelector('legend').textContent = 'Mức phí ' + (i + 1);
+            node.querySelectorAll('input').forEach(x => {
+                x.name = x.name.replace(/Fees\[\d+\]/, 'Fees[' + i + ']');
+                x.value = '';
+            });
+            host.appendChild(node);
+        });
+
+        (() => {
+            const form = document.getElementById('policyCreateForm');
+            const pFrom = document.getElementById('From');
+            const pUntil = document.getElementById('Until');
+            const errBox = document.getElementById('policyDateErrorBanner');
+            const errTxt = document.getElementById('policyDateErrorText');
+            function syncPolicyDates() {
+                if (!pFrom || !pUntil) return true;
+                if (pFrom.value) pUntil.min = pFrom.value;
+                else pUntil.removeAttribute('min');
+                if (pUntil.value) pFrom.max = pUntil.value;
+                else pFrom.removeAttribute('max');
+
+                const invalid = Boolean(pFrom.value && pUntil.value && pUntil.value < pFrom.value);
+                pUntil.setCustomValidity(invalid ? 'Ngày hết hiệu lực phải sau hoặc bằng Hiệu lực từ.' : '');
+                if (errBox && errTxt) {
+                    errTxt.textContent = invalid ? 'Ngày hết hiệu lực không được nhỏ hơn Hiệu lực từ.' : '';
+                    errBox.classList.toggle('d-none', !invalid);
+                }
+                return !invalid;
+            }
+            [pFrom, pUntil].forEach(el => {
+                el?.addEventListener('change', syncPolicyDates);
+                el?.addEventListener('input', syncPolicyDates);
+            });
+            form?.addEventListener('submit', e => {
+                if (!syncPolicyDates()) e.preventDefault();
+            });
+            syncPolicyDates();
+        })();
+    </script>
+}

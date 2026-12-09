@@ -14,16 +14,79 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
     {
         if(!ModelState.IsValid) return BadRequest();await service.Require(Actor,facilityId,"XEM_LICH");
         phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
-        var q=db.DonDatSans.AsNoTracking().Where(d=>d.CoSoId==facilityId);
+        var baseQuery = db.DonDatSans.AsNoTracking().Where(d => d.CoSoId == facilityId);
+        var q = baseQuery;
         if(date.HasValue) q=q.Where(d=>d.ChiTietDatSans.Any(c=>c.TrangThaiSlot!="DA_DOI" && c.NgaySuDung==date));
         if(!string.IsNullOrEmpty(status))q=q.Where(d=>d.TrangThai==status);
-        if(phone is not null)q=q.Where(d=>d.SdtKhachHang.Contains(phone));
+        if(phone is not null)q=q.Where(d=>d.SdtKhachHang.Contains(phone) || d.MaDatSan.Contains(phone) || d.TenKhachHang.Contains(phone));
         var pages=Math.Max(1,(int)Math.Ceiling(await q.CountAsync()/20d));page=Math.Clamp(page,1,pages);
+        var orders = await q.Include(d => d.ChiTietDatSans).ThenInclude(c => c.San)
+            .OrderByDescending(d => d.Id).Skip((page - 1) * 20).Take(20).ToListAsync();
+
         var access = new AccessService(db);
         ViewBag.CanCreate = await db.CoSos.AnyAsync(c => c.Id == facilityId && c.ChuSoHuuId == Actor) || await access.HasPermission(Actor, facilityId, "TAO_DON");
         ViewBag.CanCheckIn = await access.HasOperationalPermission(Actor, facilityId, "CHECK_IN");
         ViewBag.CourtIds = await bookingService.PublicCourts.Where(s => s.CoSoId == facilityId).Select(s => s.Id).ToListAsync();
-        return View(new OperationList(await q.Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.San).OrderByDescending(d=>d.Id).Skip((page-1)*20).Take(20).ToListAsync(),facilityId,page,pages,date,status,phone));
+        ViewBag.Facility = await db.CoSos.AsNoTracking().SingleOrDefaultAsync(c => c.Id == facilityId);
+
+        var orderIds = orders.Select(o => o.Id).ToList();
+        var paidMap = orderIds.Count == 0
+            ? new Dictionary<long, decimal>()
+            : await db.ThanhToanDons.AsNoTracking()
+                .Where(t => orderIds.Contains(t.DonDatSanId) && t.TrangThai == "THANH_CONG")
+                .GroupBy(t => t.DonDatSanId)
+                .Select(g => new { OrderId = g.Key, Paid = g.Sum(x => x.SoTien) })
+                .ToDictionaryAsync(x => x.OrderId, x => x.Paid);
+        ViewBag.PaidMap = paidMap;
+
+        var statusCounts = await baseQuery
+            .GroupBy(d => d.TrangThai)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Status, x => x.Count);
+        ViewBag.StatusCounts = statusCounts;
+        ViewBag.TotalOrdersAll = statusCounts.Values.Sum();
+
+        var scheduleDate = date ?? VietnamTime.Today;
+        var weekday = VietnamTime.Weekday(scheduleDate);
+        var dayHours = await db.LichHoatDongCoSos.AsNoTracking()
+            .SingleOrDefaultAsync(h => h.CoSoId == facilityId && h.ThuTrongTuan == weekday);
+        var now = VietnamTime.Now;
+        var dayStart = scheduleDate.ToDateTime(TimeOnly.MinValue);
+        var dayEnd = dayStart.AddDays(1);
+        var activeSlotStatuses = new[] { "DA_XAC_NHAN", "DA_CHECK_IN", "HOAN_THANH", "VANG_MAT", "GIU_CHO" };
+        var scheduleBookings = await db.ChiTietDatSans.AsNoTracking()
+            .Where(c => c.DonDatSan.CoSoId == facilityId
+                && c.NgaySuDung == scheduleDate
+                && activeSlotStatuses.Contains(c.TrangThaiSlot)
+                && (c.TrangThaiSlot != "GIU_CHO" || (c.DonDatSan.TrangThai == "CHO_THANH_TOAN" && c.DonDatSan.ThoiGianHetHanGiuCho > now)))
+            .Select(c => new ScheduleCellBookingVM
+            {
+                SanId = c.SanId,
+                KhungGioId = c.KhungGioId,
+                DonDatSanId = c.DonDatSanId,
+                MaDatSan = c.DonDatSan.MaDatSan,
+                TenKhachHang = c.DonDatSan.TenKhachHang,
+                SdtKhachHang = c.DonDatSan.SdtKhachHang,
+                TrangThaiDon = c.DonDatSan.TrangThai,
+                TrangThaiSlot = c.TrangThaiSlot
+            })
+            .ToListAsync();
+
+        var scheduleLocks = await db.LichKhoaSans.AsNoTracking()
+            .Where(l => l.San.CoSoId == facilityId && l.TrangThai == "DANG_AP_DUNG" && l.BatDauLuc < dayEnd && l.KetThucLuc > dayStart)
+            .ToListAsync();
+
+        ViewBag.ScheduleGrid = new FacilityScheduleGridVM
+        {
+            Date = scheduleDate,
+            IsClosedDay = dayHours?.NghiCaNgay == true,
+            Courts = await db.Sans.AsNoTracking().Where(s => s.CoSoId == facilityId && s.DangHoatDong).OrderBy(s => s.TenSan).ToListAsync(),
+            Slots = await db.KhungGioMacDinhs.AsNoTracking().Where(k => k.CoSoId == facilityId).OrderBy(k => k.GioBatDau).ToListAsync(),
+            Bookings = scheduleBookings,
+            Locks = scheduleLocks
+        };
+
+        return View(new OperationList(orders, facilityId, page, pages, date, status, phone));
     }
     public async Task<IActionResult> Details([FromServices] RefundService refunds, [FromServices] IRentalService rentals, [FromServices] IVoucherService vouchers, long id)
     {
@@ -57,9 +120,16 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
         }
         return View(model);
     }
-    [HttpGet] public async Task<IActionResult> Counter(long facilityId)
+    [HttpGet] public async Task<IActionResult> Counter(long facilityId, long? courtId = null, int? slotId = null, DateOnly? date = null)
     {
-        await service.Require(Actor,facilityId,"TAO_DON");ViewBag.Courts=await db.Sans.Where(s=>s.CoSoId==facilityId && s.DangHoatDong && !s.DangBaoTri).ToListAsync();ViewBag.Slots=await db.KhungGioMacDinhs.Where(k=>k.CoSoId==facilityId).ToListAsync();return View(new CounterForm { FacilityId=facilityId });
+        await service.Require(Actor,facilityId,"TAO_DON");
+        ViewBag.Courts=await db.Sans.Where(s=>s.CoSoId==facilityId && s.DangHoatDong && !s.DangBaoTri).OrderBy(s=>s.TenSan).ToListAsync();
+        ViewBag.Slots=await db.KhungGioMacDinhs.Where(k=>k.CoSoId==facilityId).OrderBy(k=>k.GioBatDau).ToListAsync();
+        var form = new CounterForm { FacilityId = facilityId };
+        if (courtId.HasValue) form.CourtId = courtId.Value;
+        if (slotId.HasValue) form.SlotId = slotId.Value;
+        if (date.HasValue && date.Value >= VietnamTime.Today) form.Date = date.Value;
+        return View(form);
     }
     [HttpPost] public async Task<IActionResult> Counter(CounterForm f) { if(!ModelState.IsValid) throw new BusinessException("Kiểm tra sân, ngày, tên và số điện thoại.");return RedirectToAction(nameof(Details),new { id=await service.Counter(Actor,f) }); }
     private IActionResult Done(long id) { TempData["SuccessMessage"]="Thao tác thành công.";return RedirectToAction(nameof(Details),new { id }); }

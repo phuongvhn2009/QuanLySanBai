@@ -86,3 +86,12 @@ public class FacilityDashboard
     public List<ChinhSachHuyDoi> Policies { get; set; } = [];
     public List<LichKhoaSan> Locks { get; set; } = [];
 }
+
+public class CoSoSummaryStat
+{
+    public int TotalCourts { get; set; }
+    public int ActiveCourts { get; set; }
+    public int TodayOrders { get; set; }
+    public int PendingOrders { get; set; }
+    public decimal MonthlyRevenue { get; set; }
+}

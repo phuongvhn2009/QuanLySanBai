@@ -378,6 +378,8 @@ try
     await Post("/Account/Logout",new(),"/Account/Profile");
     await Run(async db=> { db.ThanhVienCoSos.Add(new ThanhVienCoSo { CoSoId=facility,NguoiDungId=other,VaiTroNoiBo="NHAN_VIEN",TrangThaiHoatDong=true,NgayThamGia=VietnamTime.Now }); await db.SaveChangesAsync(); });
     await Post("/Account/Login",new() { ["Login"]="0988000003",["Password"]="Cluster4Test123!" },"/Account/Login");
+    var courtsNavHtml=WebUtility.HtmlDecode(await client.GetStringAsync("/Courts"));
+    Check(courtsNavHtml.Contains(">Khách hàng<") && !courtsNavHtml.Contains(">Nhân viên cơ sở<") && !courtsNavHtml.Contains(">Cơ sở làm việc</a>") && !courtsNavHtml.Contains(">Thống kê</a>"),"UI: member with zero permissions hides staff badge and ungranted nav links");
     var employeeHtml=WebUtility.HtmlDecode(await client.GetStringAsync("/CoSo"));
     Check(employeeHtml.Contains("Cơ sở làm việc") && !employeeHtml.Contains("Quản lý sân và cấu hình") && !employeeHtml.Contains(">Quản lý nhân viên</a>") && !employeeHtml.Contains(">Thêm cơ sở</a>"),"UI: staff sees no owner or ungranted member actions");
     Check((int)(await client.GetAsync("/CoSo/Members?coSoId="+facility)).StatusCode==302,"UI: hidden staff action also denied by server");
@@ -430,6 +432,14 @@ try
         var freeOrderPage=WebUtility.HtmlDecode(await client.GetStringAsync(freeHttpLoc));
         Check(freeOrderPage.Contains("HTTPZERO"),"X02 HTTP: Bookings/Details renders applied voucher badge");
     }
+    Check(ProfanityFilter.ContainsProfanity("Sân làm ăn như chó chết, đm")
+        && ProfanityFilter.ContainsProfanity("Thái độ phục vụ oc cho mat day")
+        && ProfanityFilter.ContainsProfanity("Chửi bậy kiểu đ.ị.t hoặc f.u.c.k")
+        && ProfanityFilter.ContainsProfanity("Gõ cách chữ f u c k và v c l")
+        && ProfanityFilter.ContainsProfanity("Che ký tự f*ck và l*n và sh1t"),
+        "X04: ProfanityFilter blocks Vietnamese/English slurs and evasion variants");
+    Check(!ProfanityFilter.ContainsProfanity("Sân buổi tối cực kỳ thoáng mát, bán nước lon 330ml và cho thuê vợt tốt, đi chơi vui vẻ."),
+        "X04: ProfanityFilter avoids false positives on normal Vietnamese reviews");
     await Run(async db=> { var seed=new DevelopmentSeeder(db,hasher); await seed.Seed(); await seed.Seed(); });
     Check(await Scalar("SELECT COUNT(*) FROM Nguoi_Dung WHERE email='owner@qlsb.example.test'")==1,"C06: development seed idempotent");
     Console.WriteLine($"ALL {count} CHECKS PASSED. Disposable database: {database}");

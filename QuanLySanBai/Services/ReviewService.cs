@@ -786,6 +786,9 @@ public partial class ReviewService(
         if (normalized.Count(char.IsLetterOrDigit) < 3)
             throw new BusinessException($"{label} cần chứa nội dung chữ hoặc số có nghĩa.");
 
+        if (ProfanityFilter.ContainsProfanity(normalized))
+            throw new BusinessException($"{label} chứa ngôn từ thô tục, lăng mạ hoặc không phù hợp. Vui lòng sử dụng ngôn từ lịch sự.");
+
         return normalized;
     }
 

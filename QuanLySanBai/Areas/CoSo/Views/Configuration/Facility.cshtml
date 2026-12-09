@@ -1,10 +1,73 @@
 @model QuanLySanBai.ViewModels.FacilityForm
-<h1>@(Model.Id==0 ? "Đăng ký cơ sở" : "Sửa cơ sở")</h1>
-<p>Cơ sở mới chờ Admin duyệt. Đổi tên hoặc địa chỉ sẽ yêu cầu duyệt lại.</p>
-<form method="post" class="col-lg-7"><div asp-validation-summary="All" class="text-danger"></div><input asp-for="Id" type="hidden" />
-<div class="mb-3"><label asp-for="Name"></label><input asp-for="Name" class="form-control" /></div>
-<div class="mb-3"><label asp-for="Address"></label><input asp-for="Address" class="form-control" /></div>
-<div class="mb-3"><label asp-for="Phone"></label><input asp-for="Phone" class="form-control" /></div>
-<div class="mb-3"><label asp-for="Open"></label><input asp-for="Open" type="time" class="form-control" /></div>
-<div class="mb-3"><label asp-for="Close"></label><input asp-for="Close" type="time" class="form-control" /></div>
-<label><input asp-for="Active" /> Đang hoạt động</label><button class="btn btn-primary d-block mt-3">Lưu cơ sở</button></form>
+@{
+    ViewData["Title"] = Model.Id == 0 ? "Đăng ký cơ sở" : "Sửa thông tin cơ sở";
+}
+
+<div class="page-heading mb-3">
+    <div>
+        <p class="eyebrow mb-1">Hồ sơ cơ sở</p>
+        <h1 class="mt-0 mb-1">@(Model.Id == 0 ? "Đăng ký cơ sở" : "Sửa cơ sở")</h1>
+        <p class="text-muted small mb-0">Cập nhật thông tin định danh, hotline và khung giờ hoạt động mặc định của cơ sở.</p>
+    </div>
+    <div class="action-row">
+        <a class="btn btn-outline-secondary" href="@(Model.Id > 0 ? $"/CoSo/Configuration?id={Model.Id}" : "/CoSo")">← Quay lại</a>
+    </div>
+</div>
+
+<div class="row g-4 align-items-start">
+    <div class="col-12 col-lg-7">
+        <form method="post" class="card p-3 p-sm-4">
+            <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+            <input asp-for="Id" type="hidden" />
+
+            <div class="mb-3">
+                <label asp-for="Name" class="form-label small fw-semibold"></label>
+                <input asp-for="Name" class="form-control" placeholder="VD: Cụm sân cầu lông Hòa Bình" />
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Address" class="form-label small fw-semibold"></label>
+                <input asp-for="Address" class="form-control" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành" />
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Phone" class="form-label small fw-semibold"></label>
+                <input asp-for="Phone" class="form-control" placeholder="VD: 0901234567" />
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <label asp-for="Open" class="form-label small fw-semibold"></label>
+                    <input asp-for="Open" type="time" class="form-control" />
+                </div>
+                <div class="col-6">
+                    <label asp-for="Close" class="form-label small fw-semibold"></label>
+                    <input asp-for="Close" type="time" class="form-control" />
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <label class="form-check d-flex align-items-center gap-2">
+                    <input asp-for="Active" class="form-check-input m-0" />
+                    <span class="fw-semibold small">Đang hoạt động</span>
+                </label>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <a class="btn btn-outline-secondary" href="@(Model.Id > 0 ? $"/CoSo/Configuration?id={Model.Id}" : "/CoSo")">Hủy</a>
+                <button class="btn btn-primary px-4">Lưu cơ sở</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <div class="card p-4 bg-light border">
+            <h2 class="h6 fw-bold mt-0 mb-2">Lưu ý kiểm duyệt cơ sở</h2>
+            <ul class="small text-muted ps-3 mb-0 d-flex flex-column gap-2">
+                <li>Cơ sở đăng ký mới sẽ ở trạng thái <strong>Chờ duyệt</strong> để Quản trị viên xác minh.</li>
+                <li>Nếu bạn thay đổi <strong>Tên cơ sở</strong> hoặc <strong>Địa chỉ</strong> của cơ sở đã duyệt, hồ sơ sẽ chuyển sang chờ duyệt lại.</li>
+                <li>Giờ đóng cửa nhập <code>00:00</code> được hệ thống hiểu là <strong>24:00 (hết ngày)</strong>.</li>
+            </ul>
+        </div>
+    </div>
+</div>

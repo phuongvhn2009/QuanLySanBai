@@ -8,9 +8,12 @@
 
 <div class="page-heading mb-3">
     <div>
-        <a asp-action="Index" asp-route-facilityId="@facility?.Id">← Danh sách voucher</a>
-        <h1 class="mt-2 mb-1">Lịch sử sử dụng: @voucher?.MaVoucher</h1>
-        <p class="text-muted small mb-0">@voucher?.TieuDe · @facility?.TenCoSo</p>
+        <p class="eyebrow mb-1">@facility?.TenCoSo</p>
+        <h1 class="mt-0 mb-1">Lịch sử sử dụng: @voucher?.MaVoucher</h1>
+        <p class="text-muted small mb-0">@voucher?.TieuDe</p>
+    </div>
+    <div class="action-row">
+        <a class="btn btn-outline-secondary" asp-action="Index" asp-route-facilityId="@facility?.Id">← Danh sách voucher</a>
     </div>
 </div>
 

@@ -1,14 +1,21 @@
 @using Microsoft.EntityFrameworkCore
 @using QuanLySanBai.Services
 @inject QuanLySanBai.Data.QuanLySanBaiContext Db
+@inject AccessService Access
 @inject INotificationService NotificationService
 @{
     var signedIn = User.Identity?.IsAuthenticated == true;
     var admin = User.IsInRole("ADMIN");
     var id = AccessService.UserId(User);
-    var hasFacilities = signedIn && !admin && await Db.CoSos.AnyAsync(c => c.TrangThaiDuyet == "DA_DUYET" && (c.ChuSoHuuId == id || c.ThanhVienCoSos.Any(m => m.NguoiDungId == id && m.TrangThaiHoatDong)));
+    var approvedFacilities = signedIn && !admin
+        ? await Db.CoSos.AsNoTracking()
+            .Where(c => c.TrangThaiDuyet == "DA_DUYET" && (c.ChuSoHuuId == id || c.ThanhVienCoSos.Any(m => m.NguoiDungId == id && m.TrangThaiHoatDong && m.PhanQuyenThanhViens.Any())))
+            .OrderBy(c => c.TenCoSo)
+            .ToListAsync()
+        : new List<QuanLySanBai.Models.Entities.CoSo>();
+    var owner = approvedFacilities.Any(c => c.ChuSoHuuId == id);
+    var hasFacilities = approvedFacilities.Count > 0;
     var applications = signedIn && !admin && await Db.CoSos.AnyAsync(c => c.ChuSoHuuId == id && c.TrangThaiDuyet != "DA_DUYET");
-    var owner = hasFacilities && await Db.CoSos.AnyAsync(c => c.ChuSoHuuId == id && c.TrangThaiDuyet == "DA_DUYET");
     var role = admin ? "Quản trị viên" : owner ? "Chủ cơ sở" : hasFacilities ? "Nhân viên cơ sở" : "Khách hàng";
     var path = Context.Request.Path.Value ?? "";
     var unreadNotifCount = signedIn && id > 0 ? await NotificationService.DemChuaDocAsync(id) : 0;
@@ -81,19 +88,24 @@
                 @if (admin)
                 {
                     var isAdminHome = path == "/Admin";
-                    var isFacilities = path.Contains("Facilities");
-                    var isUsers = path.Contains("Users");
-                    var isCatalog = path.Contains("Catalog");
-                    var isPayouts = path.Contains("Payouts");
-                    var isReviews = path.Contains("/Admin/Reviews");
-                    var isVouchers = path.Contains("/Admin/Vouchers");
+                    var isManageCatalog = path.Contains("Facilities") || path.Contains("Users") || path.Contains("Catalog") || path.Contains("Payouts") || path.Contains("/Admin/Reviews") || path.Contains("/Admin/Vouchers");
                     <a class="nav-link @(isAdminHome ? "active" : "")" aria-current="@(isAdminHome ? "page" : null)" href="/Admin">Tổng quan</a>
-                    <a class="nav-link @(isFacilities ? "active" : "")" aria-current="@(isFacilities ? "page" : null)" href="/Admin/Management/Facilities">Duyệt cơ sở</a>
-                    <a class="nav-link @(isUsers ? "active" : "")" aria-current="@(isUsers ? "page" : null)" href="/Admin/Management/Users">Người dùng</a>
-                    <a class="nav-link @(isCatalog ? "active" : "")" aria-current="@(isCatalog ? "page" : null)" href="/Admin/Catalog">Danh mục thể thao</a>
-                    <a class="nav-link @(isPayouts ? "active" : "")" aria-current="@(isPayouts ? "page" : null)" href="/Admin/Payouts">Tài chính</a>
-                    <a class="nav-link @(isReviews ? "active" : "")" aria-current="@(isReviews ? "page" : null)" href="/Admin/Reviews">Kiểm duyệt đánh giá</a>
-                    <a class="nav-link @(isVouchers ? "active" : "")" aria-current="@(isVouchers ? "page" : null)" href="/Admin/Vouchers">Voucher</a>
+                    <div class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle @(isManageCatalog ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Mục lục quản trị
+                        </a>
+                        <ul class="dropdown-menu" data-bs-theme="light">
+                            <li><h6 class="dropdown-header">Hệ thống &amp; Cơ sở</h6></li>
+                            <li><a class="dropdown-item @(path.Contains("Facilities") ? "active" : "")" href="/Admin/Management/Facilities">Duyệt cơ sở</a></li>
+                            <li><a class="dropdown-item @(path.Contains("Users") ? "active" : "")" href="/Admin/Management/Users">Người dùng</a></li>
+                            <li><a class="dropdown-item @(path.Contains("Catalog") ? "active" : "")" href="/Admin/Catalog">Danh mục thể thao</a></li>
+                            <li><hr class="dropdown-divider" /></li>
+                            <li><h6 class="dropdown-header">Tài chính &amp; Vận hành</h6></li>
+                            <li><a class="dropdown-item @(path.Contains("Payouts") ? "active" : "")" href="/Admin/Payouts">Tài chính &amp; Webhook</a></li>
+                            <li><a class="dropdown-item @(path.Contains("/Admin/Reviews") ? "active" : "")" href="/Admin/Reviews">Kiểm duyệt đánh giá</a></li>
+                            <li><a class="dropdown-item @(path.Contains("/Admin/Vouchers") ? "active" : "")" href="/Admin/Vouchers">Voucher &amp; Hạn mức</a></li>
+                        </ul>
+                    </div>
                 }
                 else
                 {
@@ -103,7 +115,65 @@
                     var isWallet = path.StartsWith("/Wallet");
                     @if (hasFacilities)
                     {
-                        <a class="nav-link @(isCoSo ? "active" : "")" aria-current="@(isCoSo ? "page" : null)" href="/CoSo">@(owner ? "Quản lý cơ sở" : "Cơ sở làm việc")</a>
+                        var multiFacility = approvedFacilities.Count > 1;
+                        <div class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle @(isCoSo ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                @(owner ? "Quản lý cơ sở" : "Cơ sở làm việc")
+                            </a>
+                            <ul class="dropdown-menu" data-bs-theme="light">
+                                <li><a class="dropdown-item @(path == "/CoSo" ? "active" : "")" href="/CoSo">@(multiFacility ? "Tổng quan tất cả cơ sở" : "Tổng quan cơ sở")</a></li>
+                                @foreach (var fac in approvedFacilities)
+                                {
+                                    var facOwner = fac.ChuSoHuuId == id;
+                                    var canOrder = await Access.HasPermission(id, fac.Id, "XEM_LICH");
+                                    var canPrice = await Access.HasPermission(id, fac.Id, "QUAN_LY_GIA");
+                                    var canMembers = await Access.CanManage(id, fac.Id);
+                                    <li><hr class="dropdown-divider" /></li>
+                                    if (multiFacility)
+                                    {
+                                        <li><h6 class="dropdown-header">@fac.TenCoSo</h6></li>
+                                    }
+                                    if (canOrder || facOwner)
+                                    {
+                                        if (!multiFacility)
+                                        {
+                                            <li><h6 class="dropdown-header">Vận hành &amp; Kinh doanh</h6></li>
+                                        }
+                                        if (canOrder)
+                                        {
+                                            <li><a class="dropdown-item @(path.StartsWith("/CoSo/Orders") ? "active" : "")" href="/CoSo/Orders?facilityId=@fac.Id">Lịch và đơn đặt</a></li>
+                                            <li><a class="dropdown-item @(path.StartsWith("/CoSo/Recurring") ? "active" : "")" href="/CoSo/Recurring?facilityId=@fac.Id">Lịch đặt cố định</a></li>
+                                        }
+                                        <li><a class="dropdown-item @(path.StartsWith("/CoSo/Reviews") ? "active" : "")" href="/CoSo/Reviews?facilityId=@fac.Id">Đánh giá khách hàng</a></li>
+                                    }
+                                    if (facOwner || canPrice || canMembers)
+                                    {
+                                        if (!multiFacility)
+                                        {
+                                            <li><hr class="dropdown-divider" /></li>
+                                            <li><h6 class="dropdown-header">Cấu hình &amp; Quản trị</h6></li>
+                                        }
+                                        if (facOwner)
+                                        {
+                                            <li><a class="dropdown-item @(path.StartsWith("/CoSo/Configuration") ? "active" : "")" href="/CoSo/Configuration?id=@fac.Id">Quản lý sân và cấu hình</a></li>
+                                        }
+                                        else if (canPrice)
+                                        {
+                                            <li><a class="dropdown-item @(path.StartsWith("/CoSo/Configuration") ? "active" : "")" href="/CoSo/Configuration?id=@fac.Id">Quản lý bảng giá</a></li>
+                                        }
+                                        if (facOwner || canPrice)
+                                        {
+                                            <li><a class="dropdown-item @(path.StartsWith("/CoSo/Services") ? "active" : "")" href="/CoSo/Services?facilityId=@fac.Id">Dịch vụ &amp; Đồ thuê</a></li>
+                                            <li><a class="dropdown-item @(path.StartsWith("/CoSo/Vouchers") ? "active" : "")" href="/CoSo/Vouchers?facilityId=@fac.Id">Voucher khuyến mãi</a></li>
+                                        }
+                                        if (canMembers)
+                                        {
+                                            <li><a class="dropdown-item @(path.StartsWith("/CoSo/Members") ? "active" : "")" href="/CoSo/Members?coSoId=@fac.Id">Quản lý nhân viên</a></li>
+                                        }
+                                    }
+                                }
+                            </ul>
+                        </div>
                     }
                     else if (applications)
                     {

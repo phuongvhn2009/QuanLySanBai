@@ -84,3 +84,25 @@ public class OperationDetails
 }
 public record OperationList(List<DonDatSan> Orders,long FacilityId,int Page,int TotalPages,DateOnly? Date,string? Status,string? Phone);
 public class OperationOptions { public int CheckInEarlyMinutes { get; set; }=15; }
+
+public class ScheduleCellBookingVM
+{
+    public long SanId { get; set; }
+    public int KhungGioId { get; set; }
+    public long DonDatSanId { get; set; }
+    public string MaDatSan { get; set; } = "";
+    public string TenKhachHang { get; set; } = "";
+    public string SdtKhachHang { get; set; } = "";
+    public string TrangThaiDon { get; set; } = "";
+    public string TrangThaiSlot { get; set; } = "";
+}
+
+public class FacilityScheduleGridVM
+{
+    public DateOnly Date { get; set; }
+    public bool IsClosedDay { get; set; }
+    public List<San> Courts { get; set; } = [];
+    public List<KhungGioMacDinh> Slots { get; set; } = [];
+    public List<ScheduleCellBookingVM> Bookings { get; set; } = [];
+    public List<LichKhoaSan> Locks { get; set; } = [];
+}

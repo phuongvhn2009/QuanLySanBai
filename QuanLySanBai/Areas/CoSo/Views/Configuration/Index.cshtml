@@ -4,35 +4,79 @@
     var c = Model.Facility;
     ViewData["Title"] = Model.IsOwner ? "Cấu hình cơ sở" : "Quản lý bảng giá";
     var today = VietnamTime.Today.ToString("yyyy-MM-dd");
+    var todayDate = VietnamTime.Today;
     var activeTab = !Model.IsOwner || Model.ReadinessWarnings.Any(w => w.Contains("bảng giá")) ? "prices" : "courts";
+    var activeCourtsCount = Model.Courts.Count(s => s.DangHoatDong && !s.DangBaoTri);
+    var activePricesCountTop = Model.Prices.Count(p => p.DangApDung);
+    var activePoliciesCount = Model.Policies.Count(p => p.NgayHieuLucTu <= todayDate && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= todayDate));
+    var activeLocksCount = Model.Locks.Count(l => l.TrangThai == "DANG_AP_DUNG");
+    var defaultHoursText = $"{c.GioMoCua:HH:mm} – {(c.GioDongCua == TimeOnly.MinValue ? "24:00" : c.GioDongCua.ToString("HH:mm"))}";
 }
 
 <div class="page-heading mb-3">
     <div>
-        <h1 class="mb-1">@(Model.IsOwner ? "Cấu hình cơ sở" : "Quản lý bảng giá")</h1>
-        <p class="text-muted mb-0">Quản lý sân, thư viện ảnh, lịch hoạt động và điều kiện nhận đặt.</p>
+        <p class="eyebrow mb-1">@c.TenCoSo · Thiết lập hệ thống</p>
+        <h1 class="mt-0 mb-1">@(Model.IsOwner ? "Cấu hình cơ sở" : "Quản lý bảng giá")</h1>
+        <p class="text-muted small mb-0">Quản lý sân bãi, giờ mở cửa, bảng giá theo tuần, chính sách hủy/đổi và khóa bảo trì.</p>
     </div>
-    @if (Model.IsOwner)
-    {
-        <div class="action-row">
+    <div class="action-row">
+        <a class="btn btn-outline-secondary" href="/CoSo">← Tổng quan cơ sở</a>
+        @if (Model.IsOwner)
+        {
             <a asp-action="Facility" asp-route-id="@c.Id" class="btn btn-primary">Sửa thông tin</a>
             <a asp-controller="Members" asp-action="Index" asp-route-coSoId="@c.Id" class="btn btn-outline-secondary">Nhân viên</a>
             <a asp-controller="Orders" asp-action="Index" asp-route-facilityId="@c.Id" class="btn btn-outline-secondary">Lịch &amp; Đơn đặt</a>
-        </div>
-    }
+        }
+    </div>
 </div>
 
-<div class="sb-soft-banner mb-4">
-    <h2 class="h4 mt-0 mb-1">@c.TenCoSo</h2>
-    <p class="small text-muted mb-2">@c.DiaChi@(!string.IsNullOrWhiteSpace(c.SoDienThoaiHotline) ? $" · Hotline {c.SoDienThoaiHotline}" : "")</p>
-    <div class="d-flex flex-wrap align-items-center gap-2">
-        <span class="sb-pill @(c.TrangThaiDuyet == "DA_DUYET" ? "sb-pill-success" : c.TrangThaiDuyet == "TU_CHOI" ? "sb-pill-danger" : "sb-pill-pending")">
-            @(c.TrangThaiDuyet == "DA_DUYET" ? "Đã duyệt" : c.TrangThaiDuyet == "TU_CHOI" ? "Đã từ chối" : "Chờ duyệt")
-        </span>
-        <span class="sb-pill @(c.DangHoatDong ? "sb-pill-success" : "sb-pill-neutral")">
-            @(c.DangHoatDong ? "Đang hoạt động" : "Ngừng hoạt động")
-        </span>
-        <span class="small text-muted ms-1">Mở cửa @c.GioMoCua.ToString("HH:mm") – @(c.GioDongCua == TimeOnly.MinValue ? "24:00" : c.GioDongCua.ToString("HH:mm"))</span>
+<div class="card p-3 p-sm-4 mb-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+        <div>
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                <h2 class="h4 mt-0 mb-0 fw-bold">@c.TenCoSo</h2>
+                <span class="sb-pill @(c.TrangThaiDuyet == "DA_DUYET" ? "sb-pill-success" : c.TrangThaiDuyet == "TU_CHOI" ? "sb-pill-danger" : "sb-pill-pending")">
+                    @(c.TrangThaiDuyet == "DA_DUYET" ? "Đã duyệt" : c.TrangThaiDuyet == "TU_CHOI" ? "Đã từ chối" : "Chờ duyệt")
+                </span>
+                <span class="sb-pill @(c.DangHoatDong ? "sb-pill-info" : "sb-pill-neutral")">
+                    @(c.DangHoatDong ? "Đang hoạt động" : "Ngừng hoạt động")
+                </span>
+            </div>
+            <p class="small text-muted mb-0">
+                @c.DiaChi@(!string.IsNullOrWhiteSpace(c.SoDienThoaiHotline) ? $" · Hotline: {c.SoDienThoaiHotline}" : "") · Giờ mặc định: <strong>@defaultHoursText</strong>
+            </p>
+        </div>
+        @if (c.SoLuotDanhGia > 0)
+        {
+            <span class="sb-rating-badge">@c.DiemDanhGiaTrungBinh.ToString("0.0") ★ (@c.SoLuotDanhGia đánh giá)</span>
+        }
+    </div>
+
+    <div class="row g-2 pt-3 border-top">
+        <div class="col-6 col-lg-3">
+            <button type="button" class="w-100 text-start p-2 px-3 rounded-3 border bg-light" onclick="openConfigTab('tab-courts-btn')">
+                <div class="small text-muted">1. Sân sẵn sàng</div>
+                <div class="fw-bold @(activeCourtsCount > 0 ? "text-success" : "text-danger")">@activeCourtsCount / @Model.Courts.Count sân</div>
+            </button>
+        </div>
+        <div class="col-6 col-lg-3">
+            <button type="button" class="w-100 text-start p-2 px-3 rounded-3 border bg-light" onclick="openConfigTab('tab-hours-btn')">
+                <div class="small text-muted">2. Khung giờ thuê</div>
+                <div class="fw-bold @(Model.Slots.Count > 0 ? "text-success" : "text-danger")">@Model.Slots.Count khung giờ</div>
+            </button>
+        </div>
+        <div class="col-6 col-lg-3">
+            <button type="button" class="w-100 text-start p-2 px-3 rounded-3 border bg-light" onclick="openConfigTab('tab-prices-btn')">
+                <div class="small text-muted">3. Bảng giá áp dụng</div>
+                <div class="fw-bold @(activePricesCountTop > 0 ? "text-success" : "text-danger")">@activePricesCountTop mức giá</div>
+            </button>
+        </div>
+        <div class="col-6 col-lg-3">
+            <button type="button" class="w-100 text-start p-2 px-3 rounded-3 border bg-light" onclick="openConfigTab('tab-policies-btn')">
+                <div class="small text-muted">4. Chính sách hiệu lực</div>
+                <div class="fw-bold @(activePoliciesCount > 0 ? "text-success" : "text-danger")">@activePoliciesCount chính sách</div>
+            </button>
+        </div>
     </div>
 </div>
 
@@ -49,7 +93,7 @@
     </div>
 }
 
-<ul class="nav nav-pills mb-4 gap-2" id="configTabs" role="tablist">
+<ul class="nav nav-pills mb-4 gap-2 bg-white p-2 rounded-3 border shadow-sm" id="configTabs" role="tablist">
     @if (Model.IsOwner)
     {
         <li class="nav-item" role="presentation">
@@ -65,7 +109,7 @@
     }
     <li class="nav-item" role="presentation">
         <button class="nav-link @(activeTab == "prices" ? "active" : "")" id="tab-prices-btn" data-bs-toggle="pill" data-bs-target="#tab-prices" type="button" role="tab">
-            Bảng giá &amp; Tiền cọc (@Model.Prices.Count(p => p.DangApDung))
+            Bảng giá &amp; Tiền cọc (@activePricesCountTop)
         </button>
     </li>
     @if (Model.IsOwner)
@@ -77,7 +121,7 @@
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="tab-locks-btn" data-bs-toggle="pill" data-bs-target="#tab-locks" type="button" role="tab">
-                Khóa sân (@Model.Locks.Count(l => l.TrangThai == "DANG_AP_DUNG"))
+                Khóa sân (@activeLocksCount)
             </button>
         </li>
     }
@@ -88,23 +132,40 @@
     {
         <!-- TAB 1: SÂN BÃI -->
         <div class="tab-pane fade @(activeTab == "courts" ? "show active" : "")" id="tab-courts" role="tabpanel">
-            <div class="card p-4">
+            <div class="card p-3 p-sm-4">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                    <h2 class="h5 mb-0">Danh sách sân</h2>
+                    <div>
+                        <h2 class="h5 mb-0">Danh sách sân bãi</h2>
+                        <p class="small text-muted mb-0">Quản lý trạng thái hoạt động, thư viện ảnh và kiểm tra tình trạng gắn bảng giá từng sân.</p>
+                    </div>
                     <a class="btn btn-primary" asp-action="Court" asp-route-facilityId="@c.Id">+ Thêm sân mới</a>
                 </div>
                 @if (Model.Courts.Count == 0)
                 {
-                    <p class="text-muted mb-0">Chưa có sân nào. Hãy bấm "Thêm sân mới" để bắt đầu.</p>
+                    <div class="empty-state py-4 mb-0">Chưa có sân nào. Hãy bấm <strong>+ Thêm sân mới</strong> để bắt đầu.</div>
                 }
                 else
                 {
+                    <div class="row g-2 mb-3 align-items-center">
+                        <div class="col-12 col-sm-6 col-md-5">
+                            <input id="cfCourtSearch" type="search" class="form-control form-control-sm" placeholder="Tìm nhanh theo tên sân hoặc môn thể thao..." />
+                        </div>
+                        <div class="col-12 col-sm-6 col-md-4">
+                            <select id="cfCourtState" class="form-select form-select-sm">
+                                <option value="">Tất cả trạng thái (@Model.Courts.Count)</option>
+                                <option value="active">Đang hoạt động</option>
+                                <option value="maintenance">Đang bảo trì</option>
+                                <option value="inactive">Đã ngừng</option>
+                            </select>
+                        </div>
+                    </div>
                     <div class="table-responsive">
-                        <table class="table align-middle mb-0 table-mobile-cards">
+                        <table class="table table-hover align-middle mb-0 table-mobile-cards">
                             <thead class="table-light">
                                 <tr>
-                                    <th>Sân / loại sân</th>
+                                    <th>Sân / Loại sân</th>
                                     <th>Hình ảnh</th>
+                                    <th>Bảng giá</th>
                                     <th>Trạng thái</th>
                                     <th class="text-end">Thao tác</th>
                                 </tr>
@@ -113,7 +174,9 @@
                                 @foreach (var s in Model.Courts)
                                 {
                                     var img = CourtImageResolver.PrimaryForCourt(s);
-                                    <tr>
+                                    var courtActivePrices = Model.Prices.Count(p => p.SanId == s.Id && p.DangApDung);
+                                    var courtStateKey = s.DangBaoTri ? "maintenance" : s.DangHoatDong ? "active" : "inactive";
+                                    <tr class="sb-cfg-court-row" data-court-text="@($"{s.TenSan} {s.LoaiSan.TenLoai} {s.LoaiSan.MonTheThao?.TenMon}".ToLowerInvariant())" data-court-state="@courtStateKey">
                                         <td data-label="Sân">
                                             <div class="d-flex align-items-center gap-3">
                                                 <div class="sb-mini-thumb">
@@ -121,7 +184,7 @@
                                                 </div>
                                                 <div>
                                                     <strong>@s.TenSan</strong>
-                                                    <div class="small text-muted">@s.LoaiSan.TenLoai</div>
+                                                    <div class="small text-muted">@s.LoaiSan.MonTheThao?.TenMon · @s.LoaiSan.TenLoai</div>
                                                 </div>
                                             </div>
                                         </td>
@@ -135,8 +198,20 @@
                                                 <span class="sb-pill sb-pill-neutral">Ảnh mặc định</span>
                                             }
                                         </td>
+                                        <td data-label="Bảng giá">
+                                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" onclick="jumpToCourtPrices(@s.Id)">
+                                                @if (courtActivePrices > 0)
+                                                {
+                                                    <span class="sb-pill sb-pill-info">@courtActivePrices mức giá</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="sb-pill sb-pill-pending">Chưa có giá →</span>
+                                                }
+                                            </button>
+                                        </td>
                                         <td data-label="Trạng thái">
-                                            <div>
+                                            <div class="d-flex flex-wrap gap-1">
                                                 <span class="sb-pill @(s.DangHoatDong ? "sb-pill-success" : "sb-pill-neutral")">@(s.DangHoatDong ? "Hoạt động" : "Ngừng")</span>
                                                 @if (s.DangBaoTri)
                                                 {
@@ -145,7 +220,7 @@
                                             </div>
                                         </td>
                                         <td data-label="Thao tác" class="text-end sb-mobile-action-cell">
-                                            <a class="btn btn-sm btn-outline-secondary" asp-action="Court" asp-route-facilityId="@c.Id" asp-route-id="@s.Id">Sửa sân &amp; Ảnh</a>
+                                            <a class="btn btn-sm btn-outline-primary" asp-action="Court" asp-route-facilityId="@c.Id" asp-route-id="@s.Id">Sửa sân &amp; Ảnh</a>
                                         </td>
                                     </tr>
                                 }
@@ -160,53 +235,85 @@
         <div class="tab-pane fade" id="tab-hours" role="tabpanel">
             <div class="row g-4">
                 <div class="col-lg-6">
-                    <div class="card p-4 h-100">
-                        <h2 class="h5 mb-2">Giờ mở cửa theo thứ</h2>
-                        <p class="text-muted small mb-3">Mặc định cơ sở: <strong>@c.GioMoCua–@(c.GioDongCua == TimeOnly.MinValue ? "24:00" : c.GioDongCua.ToString())</strong> (00:00 là 24:00).</p>
-                        @if (Model.Hours.Count > 0)
-                        {
-                            <div class="table-responsive">
-                                <table class="table table-sm mb-3 table-mobile-cards">
-                                    <tbody>
-                                        @foreach (var h in Model.Hours)
-                                        {
-                                            <tr>
-                                                <td data-label="Thứ"><strong>@FacilityService.WeekdayName(h.ThuTrongTuan)</strong></td>
-                                                <td data-label="Giờ mở cửa"><span>@(h.NghiCaNgay ? "Nghỉ cả ngày" : $"{h.GioMoCua} – {(h.GioDongCua == TimeOnly.MinValue ? "24:00" : h.GioDongCua.ToString())}")</span></td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        }
-                        <form asp-action="Hours" method="post" class="border rounded p-3 bg-light">
+                    <div class="card p-3 p-sm-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <h2 class="h5 mb-0">Lịch mở cửa cả tuần</h2>
+                            <span class="small text-muted">Mặc định: <strong>@defaultHoursText</strong></span>
+                        </div>
+                        <p class="text-muted small mb-3">Thứ nào không thiết lập riêng sẽ áp dụng giờ mặc định của cơ sở. Bấm <strong>Sửa</strong> để nạp nhanh vào form bên dưới.</p>
+                        <div class="table-responsive mb-3">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Thứ</th>
+                                        <th>Giờ hoạt động</th>
+                                        <th class="text-end">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (int wd = 1; wd <= 7; wd++)
+                                    {
+                                        var h = Model.Hours.FirstOrDefault(x => x.ThuTrongTuan == wd);
+                                        var openStr = (h?.GioMoCua ?? c.GioMoCua).ToString("HH:mm");
+                                        var rawClose = h?.GioDongCua ?? c.GioDongCua;
+                                        var closeInput = rawClose.ToString("HH:mm");
+                                        var closeDisp = rawClose == TimeOnly.MinValue ? "24:00" : closeInput;
+                                        var isClosed = h?.NghiCaNgay == true;
+                                        <tr>
+                                            <td><strong>@FacilityService.WeekdayName(wd)</strong></td>
+                                            <td>
+                                                @if (isClosed)
+                                                {
+                                                    <span class="sb-pill sb-pill-danger">Nghỉ cả ngày</span>
+                                                }
+                                                else if (h is not null)
+                                                {
+                                                    <span class="fw-semibold">@openStr – @closeDisp</span>
+                                                    <span class="sb-pill sb-pill-info ms-1">Tùy chỉnh</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted small">@defaultHoursText (Mặc định)</span>
+                                                }
+                                            </td>
+                                            <td class="text-end">
+                                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none"
+                                                        onclick="prefillHoursForm(@wd, '@openStr', '@closeInput', @(isClosed ? "true" : "false"))">
+                                                    Sửa
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <form asp-action="Hours" method="post" id="hoursConfigForm" class="border rounded-3 p-3 bg-light mt-auto">
                             <input name="FacilityId" value="@c.Id" type="hidden" />
+                            <div class="fw-semibold small mb-2">Cập nhật giờ theo thứ</div>
                             <div class="row g-2 align-items-end">
                                 <div class="col-sm-4">
                                     <label class="form-label small mb-1">Thứ</label>
-                                    <select name="Weekday" class="form-select" required>
+                                    <select name="Weekday" class="form-select form-select-sm" required>
                                         @for (int d = 1; d <= 7; d++)
                                         {
                                             <option value="@d">@FacilityService.WeekdayName(d)</option>
                                         }
                                     </select>
                                 </div>
-                                <div class="col-sm-4">
+                                <div class="col-6 col-sm-4">
                                     <label class="form-label small mb-1">Mở cửa</label>
-                                    <input name="Open" type="time" value="06:00" class="form-control" required />
+                                    <input name="Open" type="time" value="@c.GioMoCua.ToString("HH:mm")" class="form-control form-control-sm" required />
                                 </div>
-                                <div class="col-sm-4">
-                                    <label class="form-label small mb-1">Đóng cửa</label>
-                                    <input name="Close" type="time" value="22:00" class="form-control" required />
+                                <div class="col-6 col-sm-4">
+                                    <label class="form-label small mb-1">Đóng cửa (00:00 = 24:00)</label>
+                                    <input name="Close" type="time" value="@c.GioDongCua.ToString("HH:mm")" class="form-control form-control-sm" required />
                                 </div>
-                                <div class="col-12 mt-2">
-                                    <div class="form-check">
+                                <div class="col-12 mt-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                    <div class="form-check m-0">
                                         <input class="form-check-input" type="checkbox" name="Closed" value="true" id="closedDayCb" />
-                                        <label class="form-check-label" for="closedDayCb">Nghỉ cả ngày</label>
+                                        <label class="form-check-label small fw-semibold" for="closedDayCb">Nghỉ cả ngày</label>
                                     </div>
-                                </div>
-                                <div class="col-12 mt-2">
-                                    <button class="btn btn-primary btn-sm">Lưu giờ hoạt động</button>
+                                    <button class="btn btn-primary btn-sm px-3">Lưu giờ hoạt động</button>
                                 </div>
                             </div>
                         </form>
@@ -214,33 +321,50 @@
                 </div>
 
                 <div class="col-lg-6">
-                    <div class="card p-4 h-100">
-                        <h2 class="h5 mb-3">Khung giờ cho thuê mặc định</h2>
-                        <div class="d-flex flex-wrap gap-2 mb-4">
-                            @if (Model.Slots.Count == 0)
-                            {
-                                <span class="text-muted">Chưa có khung giờ nào.</span>
-                            }
-                            @foreach (var k in Model.Slots)
-                            {
-                                <span class="badge bg-light text-dark border px-3 py-2 fs-6">
-                                    @k.GioBatDau.ToString("HH:mm") – @(k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm"))
-                                </span>
-                            }
+                    <div class="card p-3 p-sm-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <h2 class="h5 mb-0">Khung giờ cho thuê mặc định</h2>
+                            <span class="sb-pill sb-pill-info">@Model.Slots.Count khung giờ</span>
                         </div>
-                        <form asp-action="Slot" method="post" class="border rounded p-3 bg-light mt-auto">
+                        <p class="text-muted small mb-3">Các slot giờ chuẩn khách hàng sẽ nhìn thấy khi đặt lịch (hỗ trợ khung kết thúc lúc 24:00 bằng cách nhập <code>00:00</code>).</p>
+
+                        @if (Model.Slots.Count == 0)
+                        {
+                            <div class="empty-state py-4 mb-3">Chưa có khung giờ nào. Hãy thêm khung giờ ở bên dưới.</div>
+                        }
+                        else
+                        {
+                            <div class="row g-2 mb-4">
+                                @foreach (var k in Model.Slots)
+                                {
+                                    var endLabel = k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm");
+                                    var mins = (int)(k.GioKetThuc == TimeOnly.MinValue
+                                        ? TimeSpan.FromHours(24) - k.GioBatDau.ToTimeSpan()
+                                        : k.GioKetThuc.ToTimeSpan() - k.GioBatDau.ToTimeSpan()).TotalMinutes;
+                                    <div class="col-6 col-sm-4">
+                                        <div class="p-2 px-3 rounded-3 border bg-light text-center h-100">
+                                            <div class="fw-bold text-primary">@k.GioBatDau.ToString("HH:mm") – @endLabel</div>
+                                            <div class="small text-muted">@mins phút</div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <form asp-action="Slot" method="post" class="border rounded-3 p-3 bg-light mt-auto">
                             <input name="FacilityId" value="@c.Id" type="hidden" />
+                            <div class="fw-semibold small mb-2">Thêm khung giờ mới</div>
                             <div class="row g-2 align-items-end">
-                                <div class="col-sm-5">
+                                <div class="col-6 col-sm-5">
                                     <label class="form-label small mb-1">Giờ bắt đầu</label>
-                                    <input name="Start" type="time" class="form-control" required />
+                                    <input name="Start" type="time" class="form-control form-control-sm" required />
                                 </div>
-                                <div class="col-sm-5">
+                                <div class="col-6 col-sm-5">
                                     <label class="form-label small mb-1">Giờ kết thúc (00:00 = 24:00)</label>
-                                    <input name="End" type="time" class="form-control" required />
+                                    <input name="End" type="time" class="form-control form-control-sm" required />
                                 </div>
-                                <div class="col-sm-2">
-                                    <button class="btn btn-primary w-100">+ Thêm</button>
+                                <div class="col-12 col-sm-2">
+                                    <button class="btn btn-primary btn-sm w-100">+ Thêm</button>
                                 </div>
                             </div>
                         </form>
@@ -254,7 +378,10 @@
     <div class="tab-pane fade @(activeTab == "prices" ? "show active" : "")" id="tab-prices" role="tabpanel">
         <div class="card p-4 mb-4">
             <h2 class="h5 mb-3">Thiết lập bảng giá mới</h2>
-            <form asp-action="Price" method="post">
+            <div class="alert alert-danger d-none py-2 px-3 small mb-3" role="alert" id="priceFormErrorBanner">
+                <strong>Lỗi dữ liệu:</strong> <span id="priceFormErrorText"></span>
+            </div>
+            <form asp-action="Price" method="post" id="priceConfigForm">
                 <input name="FacilityId" value="@c.Id" type="hidden" />
                 <div class="row g-3 mb-3">
                     <div class="col-md-4">
@@ -276,20 +403,20 @@
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label fw-semibold">Giá thuê (đ)</label>
-                        <input name="Price" type="number" min="0" step="1000" class="form-control" placeholder="100000" required />
+                        <label class="form-label fw-semibold" for="priceAmountInput">Giá thuê (đ)</label>
+                        <input id="priceAmountInput" name="Price" type="number" min="0" step="1000" class="form-control" placeholder="100000" required />
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label fw-semibold">Cọc tối thiểu (đ)</label>
-                        <input name="Deposit" type="number" min="0" step="1000" value="0" class="form-control" required />
+                        <label class="form-label fw-semibold" for="priceDepositInput">Cọc tối thiểu (đ)</label>
+                        <input id="priceDepositInput" name="Deposit" type="number" min="0" step="1000" value="0" class="form-control" required />
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label fw-semibold">Hiệu lực từ ngày</label>
-                        <input name="From" type="date" value="@today" class="form-control" required />
+                        <label class="form-label fw-semibold" for="priceFromDate">Hiệu lực từ ngày</label>
+                        <input id="priceFromDate" name="From" type="date" value="@today" class="form-control" required />
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label fw-semibold">Đến ngày (trống = vô thời hạn)</label>
-                        <input name="Until" type="date" class="form-control" />
+                        <label class="form-label fw-semibold" for="priceUntilDate">Đến ngày (trống = vô thời hạn)</label>
+                        <input id="priceUntilDate" name="Until" type="date" min="@today" class="form-control" />
                     </div>
                     <div class="col-md-6 d-flex align-items-end">
                         <div class="form-check mb-2">
@@ -321,45 +448,219 @@
             </form>
         </div>
 
-        <div class="card p-4">
-            <h2 class="h5 mb-3">Danh sách bảng giá hiện tại</h2>
+        <div class="card p-3 p-sm-4" id="priceDirectoryCard">
+            @{
+                var activePricesCount = Model.Prices.Count(x => x.DangApDung);
+                var inactivePricesCount = Model.Prices.Count - activePricesCount;
+                var courtGroups = Model.Courts
+                    .OrderBy(s => s.TenSan)
+                    .Select(s => new
+                    {
+                        Court = s,
+                        Prices = Model.Prices.Where(p => p.SanId == s.Id).ToList()
+                    })
+                    .Where(g => g.Prices.Count > 0 || Model.Courts.Count <= 12)
+                    .ToList();
+                string ShortDay(int wd) => wd == 7 ? "CN" : $"T{wd + 1}";
+            }
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h2 class="h5 mb-0">Danh sách bảng giá hiện tại</h2>
+                    <p class="small text-muted mb-0">
+                        Đang có <strong>@activePricesCount</strong> mức giá áp dụng@(inactivePricesCount > 0 ? $" · {inactivePricesCount} giá đã tắt" : "") — được nhóm gọn theo từng sân &amp; khung giờ.
+                    </p>
+                </div>
+                <div class="sb-view-switch" role="group" aria-label="Chế độ hiển thị bảng giá">
+                    <button type="button" class="sb-view-switch-btn active" data-price-view="matrix">Ma trận theo tuần</button>
+                    <button type="button" class="sb-view-switch-btn" data-price-view="list">Danh sách chi tiết</button>
+                </div>
+            </div>
+
             @if (Model.Prices.Count == 0)
             {
-                <p class="text-muted mb-0">Chưa có bảng giá nào.</p>
+                <div class="empty-state py-4 mb-0">Chưa có bảng giá nào. Hãy thiết lập giá ở khung phía trên.</div>
             }
             else
             {
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0 table-mobile-cards">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Sân</th>
-                                <th>Khung giờ</th>
-                                <th>Thứ</th>
-                                <th>Hiệu lực</th>
-                                <th class="text-end">Giá thuê</th>
-                                <th class="text-end">Cọc tối thiểu</th>
-                                <th>Trạng thái</th>
-                                <th class="text-end">Thao tác</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var p in Model.Prices.OrderByDescending(x => x.DangApDung).ThenBy(x => x.San.TenSan).ThenBy(x => x.KhungGio.GioBatDau).ThenBy(x => x.ThuTrongTuan))
-                            {
-                                <tr class="@(p.DangApDung ? "" : "opacity-50")">
-                                    <td data-label="Sân"><strong>@p.San.TenSan</strong></td>
-                                    <td data-label="Khung giờ"><span>@p.KhungGio.GioBatDau.ToString("HH:mm")–@(p.KhungGio.GioKetThuc == TimeOnly.MinValue ? "24:00" : p.KhungGio.GioKetThuc.ToString("HH:mm"))</span></td>
-                                    <td data-label="Thứ"><span class="badge bg-light text-dark border">@FacilityService.WeekdayName(p.ThuTrongTuan)</span></td>
-                                    <td data-label="Hiệu lực" class="small"><span>@p.NgayHieuLucTu.ToString("dd/MM/yyyy") – @(p.NgayHieuLucDen?.ToString("dd/MM/yyyy") ?? "Vô thời hạn")</span></td>
-                                    <td data-label="Giá thuê" class="text-end fw-bold text-primary"><span>@p.GiaThue.ToString("N0") đ</span></td>
-                                    <td data-label="Cọc tối thiểu" class="text-end"><span>@p.TienCocToiThieu.ToString("N0") đ</span></td>
-                                    <td data-label="Trạng thái"><span class="badge @(p.DangApDung ? "bg-success" : "bg-secondary")">@(p.DangApDung ? "Áp dụng" : "Đã tắt")</span></td>
-                                    <td class="text-end sb-mobile-action-cell">@if (p.DangApDung){<form asp-action="StopPrice" method="post" class="m-0"><input name="facilityId" value="@c.Id" type="hidden" /><input name="id" value="@p.Id" type="hidden" /><button class="btn btn-sm btn-outline-danger">Tắt giá</button></form>}</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                <div class="sb-price-filter-bar">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-sm-6 col-lg-3">
+                            <label class="form-label small fw-semibold mb-1" for="pfCourt">Lọc theo sân</label>
+                            <select id="pfCourt" class="form-select form-select-sm">
+                                <option value="">Tất cả sân (@Model.Courts.Count)</option>
+                                @foreach (var s in Model.Courts.OrderBy(x => x.TenSan))
+                                {
+                                    <option value="@s.Id">@s.TenSan</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-6 col-sm-3 col-lg-3">
+                            <label class="form-label small fw-semibold mb-1" for="pfSlot">Khung giờ</label>
+                            <select id="pfSlot" class="form-select form-select-sm">
+                                <option value="">Tất cả khung giờ</option>
+                                @foreach (var k in Model.Slots.OrderBy(x => x.GioBatDau))
+                                {
+                                    <option value="@k.Id">@k.GioBatDau.ToString("HH:mm")–@(k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm"))</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-6 col-sm-3 col-lg-2">
+                            <label class="form-label small fw-semibold mb-1" for="pfDay">Thứ</label>
+                            <select id="pfDay" class="form-select form-select-sm">
+                                <option value="">Cả tuần</option>
+                                @for (int wd = 1; wd <= 7; wd++)
+                                {
+                                    <option value="@wd">@FacilityService.WeekdayName(wd)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-12 col-sm-6 col-lg-2">
+                            <label class="form-label small fw-semibold mb-1" for="pfStatus">Trạng thái</label>
+                            <select id="pfStatus" class="form-select form-select-sm">
+                                <option value="active" selected>Đang áp dụng</option>
+                                <option value="all">Tất cả (cả đã tắt)</option>
+                                <option value="inactive">Chỉ giá đã tắt</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-sm-6 col-lg-2 d-flex justify-content-lg-end align-items-center gap-2">
+                            <span class="small text-muted" id="pfSummaryText"></span>
+                            <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="pfResetBtn">Đặt lại</button>
+                        </div>
+                    </div>
                 </div>
+
+                <!-- CHẾ ĐỘ 1: MA TRẬN THEO SÂN x KHUNG GIỜ x THỨ -->
+                <div id="priceMatrixView" class="d-flex flex-column gap-3">
+                    @for (int gi = 0; gi < courtGroups.Count; gi++)
+                    {
+                        var g = courtGroups[gi];
+                        var activeCount = g.Prices.Count(x => x.DangApDung);
+                        var minP = g.Prices.Where(x => x.DangApDung).Select(x => (decimal?)x.GiaThue).Min();
+                        var maxP = g.Prices.Where(x => x.DangApDung).Select(x => (decimal?)x.GiaThue).Max();
+                        <details class="sb-price-court-card" data-court-id="@g.Court.Id" @(gi < 2 ? "open" : "")>
+                            <summary class="sb-price-court-summary">
+                                <div class="d-flex align-items-center flex-wrap gap-2">
+                                    <span class="fw-bold">@g.Court.TenSan</span>
+                                    <span class="sb-pill @(activeCount > 0 ? "sb-pill-success" : "sb-pill-neutral")">@activeCount giá áp dụng</span>
+                                    @if (minP.HasValue && maxP.HasValue)
+                                    {
+                                        <span class="small text-muted fw-normal">
+                                            @(minP == maxP ? $"{minP.Value:N0} đ" : $"{minP.Value:N0} – {maxP.Value:N0} đ")
+                                        </span>
+                                    }
+                                </div>
+                                <span class="small text-primary fw-semibold">Mở / Thu gọn</span>
+                            </summary>
+                            <div class="table-responsive">
+                                <table class="sb-price-matrix-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Khung giờ</th>
+                                            @for (int wd = 1; wd <= 7; wd++)
+                                            {
+                                                <th data-day-col="@wd">@ShortDay(wd)</th>
+                                            }
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var k in Model.Slots.OrderBy(x => x.GioBatDau))
+                                        {
+                                            var slotPrices = g.Prices.Where(p => p.KhungGioId == k.Id).ToList();
+                                            var slotLabel = $"{k.GioBatDau:HH:mm}–{(k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm"))}";
+                                            var sampleActive = slotPrices.FirstOrDefault(p => p.DangApDung);
+                                            <tr class="sb-matrix-slot-row" data-court-id="@g.Court.Id" data-slot-id="@k.Id" data-has-active="@(slotPrices.Any(p => p.DangApDung) ? "1" : "0")" data-has-inactive="@(slotPrices.Any(p => !p.DangApDung) ? "1" : "0")">
+                                                <td>
+                                                    <div class="fw-bold text-nowrap">@slotLabel</div>
+                                                    <button type="button"
+                                                            class="btn btn-link btn-sm p-0 text-decoration-none small"
+                                                            onclick="prefillPriceForm(@g.Court.Id, @k.Id, '@(sampleActive?.GiaThue.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "")', '@(sampleActive?.TienCocToiThieu.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "0")', [1,2,3,4,5,6,7])">
+                                                        Sửa nhanh
+                                                    </button>
+                                                </td>
+                                                @for (int wd = 1; wd <= 7; wd++)
+                                                {
+                                                    var dayRows = slotPrices.Where(p => p.ThuTrongTuan == wd).OrderByDescending(p => p.DangApDung).ThenByDescending(p => p.Id).ToList();
+                                                    <td data-day-col="@wd">
+                                                        @if (dayRows.Count == 0)
+                                                        {
+                                                            <button type="button" class="sb-rate-empty" title="Thiết lập giá cho @g.Court.TenSan · @slotLabel · @FacilityService.WeekdayName(wd)" onclick="prefillPriceForm(@g.Court.Id, @k.Id, '', '0', [@wd])">+ Giá</button>
+                                                        }
+                                                        else
+                                                        {
+                                                            <div class="d-flex flex-column gap-1">
+                                                                @foreach (var p in dayRows)
+                                                                {
+                                                                    <div class="sb-rate-chip @(p.DangApDung ? "" : "is-inactive")" data-rate-status="@(p.DangApDung ? "active" : "inactive")">
+                                                                        <span class="sb-rate-val">@p.GiaThue.ToString("N0") đ</span>
+                                                                        <span class="sb-rate-dep">Cọc @p.TienCocToiThieu.ToString("N0") đ</span>
+                                                                        <span class="sb-rate-date">@p.NgayHieuLucTu.ToString("dd/MM")@(p.NgayHieuLucDen.HasValue ? $"–{p.NgayHieuLucDen.Value:dd/MM}" : "")</span>
+                                                                        @if (p.DangApDung)
+                                                                        {
+                                                                            <form asp-action="StopPrice" method="post" class="m-0">
+                                                                                <input name="facilityId" value="@c.Id" type="hidden" />
+                                                                                <input name="id" value="@p.Id" type="hidden" />
+                                                                                <button class="sb-rate-stop-btn" title="Tắt mức giá này">Tắt giá</button>
+                                                                            </form>
+                                                                        }
+                                                                        else
+                                                                        {
+                                                                            <span class="text-muted" style="font-size:.68rem">Đã tắt</span>
+                                                                        }
+                                                                    </div>
+                                                                }
+                                                            </div>
+                                                        }
+                                                    </td>
+                                                }
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </details>
+                    }
+                </div>
+
+                <!-- CHẾ ĐỘ 2: DANH SÁCH CHI TIẾT CÓ LỌC -->
+                <div id="priceListView" class="d-none">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0 table-mobile-cards">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Sân</th>
+                                    <th>Khung giờ</th>
+                                    <th>Thứ</th>
+                                    <th>Hiệu lực</th>
+                                    <th class="text-end">Giá thuê</th>
+                                    <th class="text-end">Cọc tối thiểu</th>
+                                    <th>Trạng thái</th>
+                                    <th class="text-end">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var p in Model.Prices.OrderByDescending(x => x.DangApDung).ThenBy(x => x.San.TenSan).ThenBy(x => x.KhungGio.GioBatDau).ThenBy(x => x.ThuTrongTuan))
+                                {
+                                    <tr class="sb-list-price-row @(p.DangApDung ? "" : "opacity-50")"
+                                        data-court-id="@p.SanId"
+                                        data-slot-id="@p.KhungGioId"
+                                        data-day="@p.ThuTrongTuan"
+                                        data-status="@(p.DangApDung ? "active" : "inactive")">
+                                        <td data-label="Sân"><strong>@p.San.TenSan</strong></td>
+                                        <td data-label="Khung giờ"><span>@p.KhungGio.GioBatDau.ToString("HH:mm")–@(p.KhungGio.GioKetThuc == TimeOnly.MinValue ? "24:00" : p.KhungGio.GioKetThuc.ToString("HH:mm"))</span></td>
+                                        <td data-label="Thứ"><span class="badge bg-light text-dark border">@FacilityService.WeekdayName(p.ThuTrongTuan)</span></td>
+                                        <td data-label="Hiệu lực" class="small"><span>@p.NgayHieuLucTu.ToString("dd/MM/yyyy") – @(p.NgayHieuLucDen?.ToString("dd/MM/yyyy") ?? "Vô thời hạn")</span></td>
+                                        <td data-label="Giá thuê" class="text-end fw-bold text-primary"><span>@p.GiaThue.ToString("N0") đ</span></td>
+                                        <td data-label="Cọc tối thiểu" class="text-end"><span>@p.TienCocToiThieu.ToString("N0") đ</span></td>
+                                        <td data-label="Trạng thái"><span class="sb-pill @(p.DangApDung ? "sb-pill-success" : "sb-pill-neutral")">@(p.DangApDung ? "Áp dụng" : "Đã tắt")</span></td>
+                                        <td class="text-end sb-mobile-action-cell">@if (p.DangApDung){<form asp-action="StopPrice" method="post" class="m-0"><input name="facilityId" value="@c.Id" type="hidden" /><input name="id" value="@p.Id" type="hidden" /><button class="btn btn-sm btn-outline-danger">Tắt giá</button></form>}</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="empty-state py-4 mb-0 d-none" id="pfEmptyState">Không có mức giá nào khớp với bộ lọc hiện tại.</div>
             }
         </div>
     </div>
@@ -368,37 +669,68 @@
     {
         <!-- TAB 4: CHÍNH SÁCH HỦY/ĐỔI -->
         <div class="tab-pane fade" id="tab-policies" role="tabpanel">
-            <div class="card p-4">
+            <div class="card p-3 p-sm-4">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                    <h2 class="h5 mb-0">Chính sách hủy &amp; đổi lịch</h2>
+                    <div>
+                        <h2 class="h5 mb-0">Chính sách hủy &amp; đổi lịch</h2>
+                        <p class="small text-muted mb-0">Khách hàng cần có ít nhất 1 phiên bản chính sách đang hiệu lực mới đặt được sân.</p>
+                    </div>
                     <a class="btn btn-primary" asp-action="Policy" asp-route-facilityId="@c.Id">+ Thêm chính sách mới</a>
                 </div>
                 @if (Model.Policies.Count == 0)
                 {
-                    <p class="text-muted mb-0">Chưa có chính sách nào. Khách hàng cần có chính sách hiệu lực mới đặt được sân.</p>
+                    <div class="empty-state py-4 mb-0">Chưa có chính sách nào. Khách hàng cần có chính sách hiệu lực mới đặt được sân.</div>
                 }
                 else
                 {
                     <div class="row g-3">
-                        @foreach (var p in Model.Policies)
+                        @foreach (var p in Model.Policies.OrderByDescending(x => x.Id))
                         {
+                            var isPolicyActive = p.NgayHieuLucTu <= todayDate && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= todayDate);
                             <div class="col-md-6">
-                                <div class="border rounded p-3 h-100">
-                                    <h3 class="h6 mb-1">@p.TenChinhSach</h3>
-                                    <p class="small text-muted mb-2">Hiệu lực: @p.NgayHieuLucTu.ToString("dd/MM/yyyy") – @(p.NgayHieuLucDen?.ToString("dd/MM/yyyy") ?? "Vô thời hạn") · @(p.ChoPhepDoiLich ? "Cho phép đổi lịch" : "Không cho đổi lịch")</p>
-                                    <ul class="small mb-3">
-                                        @foreach (var f in p.MucPhiHuyDois.OrderBy(f => f.SoGioTuTruocTran))
-                                        {
-                                            <li>@f.SoGioTuTruocTran–@(f.SoGioDenTruocTran?.ToString() ?? "∞") giờ trước buổi: Phí hủy <strong>@f.TiLePhiHuy%</strong>, Phí đổi <strong>@f.TiLePhiDoi%</strong></li>
-                                        }
-                                    </ul>
-                                    <form asp-action="ClosePolicy" method="post" class="d-flex gap-2 align-items-end">
+                                <div class="border rounded-3 p-3 h-100 d-flex flex-column @(isPolicyActive ? "bg-white" : "bg-light opacity-75")">
+                                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                                        <div>
+                                            <h3 class="h6 fw-bold mb-1">@p.TenChinhSach</h3>
+                                            <div class="small text-muted">
+                                                Hiệu lực: <strong>@p.NgayHieuLucTu.ToString("dd/MM/yyyy") – @(p.NgayHieuLucDen?.ToString("dd/MM/yyyy") ?? "Vô thời hạn")</strong>
+                                            </div>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <span class="sb-pill @(isPolicyActive ? "sb-pill-success" : "sb-pill-neutral")">@(isPolicyActive ? "Đang hiệu lực" : "Hết hiệu lực")</span>
+                                            <span class="sb-pill @(p.ChoPhepDoiLich ? "sb-pill-info" : "sb-pill-pending")">@(p.ChoPhepDoiLich ? "Cho đổi lịch" : "Không cho đổi")</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="table-responsive mb-3">
+                                        <table class="table table-sm table-bordered mb-0 small">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Trước buổi</th>
+                                                    <th class="text-end">Phí hủy</th>
+                                                    <th class="text-end">Phí đổi</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var f in p.MucPhiHuyDois.OrderBy(f => f.SoGioTuTruocTran))
+                                                {
+                                                    <tr>
+                                                        <td>@f.SoGioTuTruocTran–@(f.SoGioDenTruocTran?.ToString() ?? "∞") giờ</td>
+                                                        <td class="text-end fw-semibold">@f.TiLePhiHuy%</td>
+                                                        <td class="text-end fw-semibold">@f.TiLePhiDoi%</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    <form asp-action="ClosePolicy" method="post" class="d-flex gap-2 align-items-end mt-auto pt-2 border-top">
                                         <input name="facilityId" value="@c.Id" type="hidden" />
                                         <input name="id" value="@p.Id" type="hidden" />
-                                        <label class="small mb-0 flex-grow-1">Đóng hiệu lực hết ngày
-                                            <input name="until" type="date" class="form-control form-control-sm" required />
+                                        <label class="small text-muted mb-0 flex-grow-1">Đóng hiệu lực hết ngày
+                                            <input name="until" type="date" min="@((p.NgayHieuLucTu > todayDate ? p.NgayHieuLucTu : todayDate).ToString("yyyy-MM-dd"))" class="form-control form-control-sm mt-1" required />
                                         </label>
-                                        <button class="btn btn-sm btn-secondary">Đóng</button>
+                                        <button class="btn btn-sm btn-outline-secondary">Đóng</button>
                                     </form>
                                 </div>
                             </div>
@@ -410,12 +742,16 @@
 
         <!-- TAB 5: KHÓA SÂN -->
         <div class="tab-pane fade" id="tab-locks" role="tabpanel">
-            <div class="card p-4 mb-4">
-                <h2 class="h5 mb-3">Khóa sân đột xuất / Bảo trì</h2>
-                <form asp-action="Lock" method="post" class="row g-2 align-items-end">
+            <div class="card p-3 p-sm-4 mb-4">
+                <h2 class="h5 mb-1">Khóa sân đột xuất / Bảo trì</h2>
+                <p class="small text-muted mb-3">Dùng khi sân bảo trì ngắn hạn, giải đấu riêng hoặc mưa hỏng mặt sân (không ghi đè đơn đã đặt).</p>
+                <div class="alert alert-danger d-none py-2 px-3 small mb-3" role="alert" id="lockFormErrorBanner">
+                    <strong>Lỗi thời gian khóa:</strong> <span id="lockFormErrorText"></span>
+                </div>
+                <form asp-action="Lock" method="post" id="lockConfigForm" class="row g-2 align-items-end">
                     <input name="FacilityId" value="@c.Id" type="hidden" />
                     <div class="col-md-3">
-                        <label class="form-label small mb-1">Sân</label>
+                        <label class="form-label small fw-semibold mb-1">Sân</label>
                         <select name="CourtId" class="form-select">
                             @foreach (var s in Model.Courts)
                             {
@@ -424,35 +760,38 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small mb-1">Bắt đầu (giờ VN)</label>
-                        <input name="Start" type="datetime-local" class="form-control" required />
+                        <label class="form-label small fw-semibold mb-1" for="lockStartInput">Bắt đầu (giờ VN)</label>
+                        <input id="lockStartInput" name="Start" type="datetime-local" class="form-control" required />
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small mb-1">Kết thúc (giờ VN)</label>
-                        <input name="End" type="datetime-local" class="form-control" required />
+                        <label class="form-label small fw-semibold mb-1" for="lockEndInput">Kết thúc (giờ VN)</label>
+                        <input id="lockEndInput" name="End" type="datetime-local" class="form-control" required />
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small mb-1">Lý do</label>
-                        <input name="Reason" class="form-control" required maxlength="500" />
+                        <label class="form-label small fw-semibold mb-1">Lý do</label>
+                        <input name="Reason" class="form-control" required maxlength="500" placeholder="VD: Sơn lại vạch sân" />
                     </div>
-                    <div class="col-12 mt-2">
-                        <button class="btn btn-primary">Khóa sân</button>
+                    <div class="col-12 mt-2 d-flex justify-content-end">
+                        <button class="btn btn-primary px-4">Khóa sân</button>
                     </div>
                 </form>
             </div>
 
-            <div class="card p-4">
-                <h2 class="h5 mb-3">Lịch sử khóa sân</h2>
+            <div class="card p-3 p-sm-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h2 class="h5 mb-0">Lịch sử khóa sân</h2>
+                    <span class="sb-pill sb-pill-pending">@activeLocksCount đang khóa</span>
+                </div>
                 @if (Model.Locks.Count == 0)
                 {
-                    <p class="text-muted mb-0">Chưa có lịch khóa sân nào.</p>
+                    <div class="empty-state py-4 mb-0">Chưa có lịch khóa sân nào.</div>
                 }
                 else
                 {
                     <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0 table-mobile-cards">
+                        <table class="table table-sm table-hover align-middle mb-0 table-mobile-cards">
                             <thead class="table-light">
-                                <tr><th>Sân</th><th>Từ</th><th>Đến</th><th>Lý do</th><th>Trạng thái</th><th></th></tr>
+                                <tr><th>Sân</th><th>Từ</th><th>Đến</th><th>Lý do</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr>
                             </thead>
                             <tbody>
                                 @foreach (var l in Model.Locks.OrderByDescending(x => x.Id))
@@ -462,8 +801,8 @@
                                         <td data-label="Từ" class="small"><span>@l.BatDauLuc.ToString("dd/MM/yyyy HH:mm")</span></td>
                                         <td data-label="Đến" class="small"><span>@l.KetThucLuc.ToString("dd/MM/yyyy HH:mm")</span></td>
                                         <td data-label="Lý do"><span>@l.LyDo</span></td>
-                                        <td data-label="Trạng thái"><span class="badge @(l.TrangThai == "DANG_AP_DUNG" ? "bg-warning text-dark" : "bg-secondary")">@(l.TrangThai == "DANG_AP_DUNG" ? "Đang khóa" : "Đã gỡ")</span></td>
-                                        <td class="text-end sb-mobile-action-cell">@if (l.TrangThai == "DANG_AP_DUNG"){<form asp-action="CancelLock" method="post" class="m-0"><input name="facilityId" value="@c.Id" type="hidden" /><input name="id" value="@l.Id" type="hidden" /><button class="btn btn-sm btn-secondary">Gỡ khóa</button></form>}</td>
+                                        <td data-label="Trạng thái"><span class="sb-pill @(l.TrangThai == "DANG_AP_DUNG" ? "sb-pill-pending" : "sb-pill-neutral")">@(l.TrangThai == "DANG_AP_DUNG" ? "Đang khóa" : "Đã gỡ")</span></td>
+                                        <td class="text-end sb-mobile-action-cell">@if (l.TrangThai == "DANG_AP_DUNG"){<form asp-action="CancelLock" method="post" class="m-0"><input name="facilityId" value="@c.Id" type="hidden" /><input name="id" value="@l.Id" type="hidden" /><button class="btn btn-sm btn-outline-secondary">Gỡ khóa</button></form>}</td>
                                     </tr>
                                 }
                             </tbody>
@@ -477,10 +816,52 @@
 
 @section Scripts {
     <script>
+        function openConfigTab(tabBtnId) {
+            const btn = document.getElementById(tabBtnId);
+            if (btn) new bootstrap.Tab(btn).show();
+            btn?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        function jumpToCourtPrices(courtId) {
+            openConfigTab('tab-prices-btn');
+            const sel = document.getElementById('pfCourt');
+            if (sel) {
+                sel.value = String(courtId);
+                sel.dispatchEvent(new Event('change'));
+            }
+        }
+        function prefillHoursForm(wd, openVal, closeVal, closed) {
+            const form = document.getElementById('hoursConfigForm');
+            if (!form) return;
+            form.querySelector('select[name="Weekday"]').value = String(wd);
+            form.querySelector('input[name="Open"]').value = openVal;
+            form.querySelector('input[name="Close"]').value = closeVal;
+            const cb = document.getElementById('closedDayCb');
+            if (cb) {
+                cb.checked = Boolean(closed);
+                cb.dispatchEvent(new Event('change'));
+            }
+            form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
         function setWeekdays(days) {
             document.querySelectorAll('.weekday-cb').forEach(cb => {
                 cb.checked = days.includes(Number(cb.value));
             });
+        }
+        function prefillPriceForm(courtId, slotId, price, deposit, days) {
+            const form = document.querySelector('#tab-prices form[action*="/Price"], #tab-prices form');
+            if (!form) return;
+            const cSel = form.querySelector('select[name="CourtId"]');
+            const sSel = form.querySelector('select[name="SlotId"]');
+            const pInp = form.querySelector('input[name="Price"]');
+            const dInp = form.querySelector('input[name="Deposit"]');
+            if (cSel) cSel.value = String(courtId);
+            if (sSel) sSel.value = String(slotId);
+            if (pInp && price !== '') pInp.value = price;
+            if (dInp && deposit !== '') dInp.value = deposit;
+            pInp?.dispatchEvent(new Event('change'));
+            if (Array.isArray(days) && days.length > 0) setWeekdays(days);
+            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            setTimeout(() => pInp?.focus(), 250);
         }
         (function () {
             const key = 'qlsb_cfg_tab_@c.Id';
@@ -491,6 +872,221 @@
             if (saved && document.getElementById(saved)) {
                 new bootstrap.Tab(document.getElementById(saved)).show();
             }
+
+            // Tab 1: Quick court search/filter
+            const cfSearch = document.getElementById('cfCourtSearch');
+            const cfState = document.getElementById('cfCourtState');
+            function filterCourts() {
+                const q = (cfSearch?.value || '').trim().toLowerCase();
+                const st = cfState?.value || '';
+                document.querySelectorAll('.sb-cfg-court-row').forEach(tr => {
+                    const okText = !q || (tr.dataset.courtText || '').includes(q);
+                    const okState = !st || tr.dataset.courtState === st;
+                    tr.classList.toggle('d-none', !(okText && okState));
+                });
+            }
+            cfSearch?.addEventListener('input', filterCourts);
+            cfState?.addEventListener('change', filterCourts);
+
+            // Tab 2: Dim Open/Close visually when Closed checkbox checked
+            const closedCb = document.getElementById('closedDayCb');
+            const hoursForm = document.getElementById('hoursConfigForm');
+            function syncClosedDim() {
+                if (!hoursForm || !closedCb) return;
+                hoursForm.querySelectorAll('input[type="time"]').forEach(inp => {
+                    inp.classList.toggle('opacity-50', closedCb.checked);
+                });
+            }
+            closedCb?.addEventListener('change', syncClosedDim);
+            syncClosedDim();
+
+            // Tab 3: Price form logic validation (Until >= From, Deposit <= Price, >= 1 weekday)
+            const priceForm = document.getElementById('priceConfigForm');
+            const pFrom = document.getElementById('priceFromDate');
+            const pUntil = document.getElementById('priceUntilDate');
+            const pAmt = document.getElementById('priceAmountInput');
+            const pDep = document.getElementById('priceDepositInput');
+            const pErrBox = document.getElementById('priceFormErrorBanner');
+            const pErrTxt = document.getElementById('priceFormErrorText');
+
+            function validatePriceForm(checkWeekdays) {
+                if (!priceForm || !pFrom || !pUntil) return true;
+                if (pFrom.value) pUntil.min = pFrom.value;
+                else pUntil.removeAttribute('min');
+                if (pUntil.value) pFrom.max = pUntil.value;
+                else pFrom.removeAttribute('max');
+
+                let msg = '';
+                pUntil.setCustomValidity('');
+                pDep?.setCustomValidity('');
+
+                if (pFrom.value && pUntil.value && pUntil.value < pFrom.value) {
+                    msg = 'Đến ngày không được nhỏ hơn Hiệu lực từ ngày.';
+                    pUntil.setCustomValidity(msg);
+                } else if (pAmt && pDep && pAmt.value !== '' && pDep.value !== '' && Number(pDep.value) > Number(pAmt.value)) {
+                    msg = 'Cọc tối thiểu không được lớn hơn Giá thuê.';
+                    pDep.setCustomValidity(msg);
+                } else if (checkWeekdays && document.querySelectorAll('.weekday-cb:checked').length === 0) {
+                    msg = 'Vui lòng chọn ít nhất một thứ trong tuần.';
+                }
+
+                if (pErrBox && pErrTxt) {
+                    pErrTxt.textContent = msg;
+                    pErrBox.classList.toggle('d-none', !msg);
+                }
+                return !msg;
+            }
+            [pFrom, pUntil, pAmt, pDep].forEach(el => {
+                el?.addEventListener('change', () => validatePriceForm(false));
+                el?.addEventListener('input', () => validatePriceForm(false));
+            });
+            document.querySelectorAll('.weekday-cb').forEach(cb => cb.addEventListener('change', () => validatePriceForm(false)));
+            priceForm?.addEventListener('submit', e => {
+                if (!validatePriceForm(true)) {
+                    e.preventDefault();
+                }
+            });
+            validatePriceForm(false);
+
+            // Tab 5: Lock form logic validation (End > Start)
+            const lockForm = document.getElementById('lockConfigForm');
+            const lStart = document.getElementById('lockStartInput');
+            const lEnd = document.getElementById('lockEndInput');
+            const lErrBox = document.getElementById('lockFormErrorBanner');
+            const lErrTxt = document.getElementById('lockFormErrorText');
+            function validateLockForm() {
+                if (!lockForm || !lStart || !lEnd) return true;
+                if (lStart.value) lEnd.min = lStart.value;
+                else lEnd.removeAttribute('min');
+                if (lEnd.value) lStart.max = lEnd.value;
+                else lStart.removeAttribute('max');
+
+                let msg = '';
+                lEnd.setCustomValidity('');
+                if (lStart.value && lEnd.value && lEnd.value <= lStart.value) {
+                    msg = 'Thời gian kết thúc khóa sân phải sau thời gian bắt đầu.';
+                    lEnd.setCustomValidity(msg);
+                }
+                if (lErrBox && lErrTxt) {
+                    lErrTxt.textContent = msg;
+                    lErrBox.classList.toggle('d-none', !msg);
+                }
+                return !msg;
+            }
+            [lStart, lEnd].forEach(el => {
+                el?.addEventListener('change', validateLockForm);
+                el?.addEventListener('input', validateLockForm);
+            });
+            lockForm?.addEventListener('submit', e => {
+                if (!validateLockForm()) e.preventDefault();
+            });
+
+            const pfCourt = document.getElementById('pfCourt');
+            const pfSlot = document.getElementById('pfSlot');
+            const pfDay = document.getElementById('pfDay');
+            const pfStatus = document.getElementById('pfStatus');
+            const pfReset = document.getElementById('pfResetBtn');
+            const pfSummary = document.getElementById('pfSummaryText');
+            const pfEmpty = document.getElementById('pfEmptyState');
+            const matrixEl = document.getElementById('priceMatrixView');
+            const listEl = document.getElementById('priceListView');
+            if (!pfCourt || !matrixEl || !listEl) return;
+
+            const viewKey = 'qlsb_price_view_@c.Id';
+            let currentView = localStorage.getItem(viewKey) || 'matrix';
+
+            function applyViewMode(mode) {
+                currentView = mode === 'list' ? 'list' : 'matrix';
+                localStorage.setItem(viewKey, currentView);
+                document.querySelectorAll('[data-price-view]').forEach(b => {
+                    b.classList.toggle('active', b.dataset.priceView === currentView);
+                });
+                matrixEl.classList.toggle('d-none', currentView !== 'matrix');
+                listEl.classList.toggle('d-none', currentView !== 'list');
+                applyPriceFilters();
+            }
+
+            function applyPriceFilters() {
+                const courtVal = pfCourt.value;
+                const slotVal = pfSlot.value;
+                const dayVal = pfDay.value;
+                const statusVal = pfStatus.value;
+                const isFiltered = Boolean(courtVal || slotVal || dayVal || statusVal !== 'active');
+                pfReset?.classList.toggle('d-none', !isFiltered);
+
+                let visibleCount = 0;
+
+                // Filter Matrix View
+                matrixEl.querySelectorAll('.sb-price-court-card').forEach(card => {
+                    const cardCourt = card.dataset.courtId;
+                    const courtMatches = !courtVal || cardCourt === courtVal;
+                    if (!courtMatches) {
+                        card.classList.add('d-none');
+                        return;
+                    }
+                    if (courtVal || slotVal || dayVal) card.open = true;
+
+                    card.querySelectorAll('[data-day-col]').forEach(col => {
+                        col.classList.toggle('d-none', Boolean(dayVal && col.dataset.dayCol !== dayVal));
+                    });
+
+                    let visibleRowsInCard = 0;
+                    card.querySelectorAll('.sb-matrix-slot-row').forEach(row => {
+                        const slotMatch = !slotVal || row.dataset.slotId === slotVal;
+                        if (!slotMatch) {
+                            row.classList.add('d-none');
+                            return;
+                        }
+                        let chipsShownInRow = 0;
+                        row.querySelectorAll('.sb-rate-chip').forEach(chip => {
+                            const st = chip.dataset.rateStatus;
+                            const show = statusVal === 'all' || st === statusVal;
+                            chip.classList.toggle('d-none', !show);
+                            const cellDay = chip.closest('td')?.dataset.dayCol;
+                            if (show && (!dayVal || cellDay === dayVal)) chipsShownInRow++;
+                        });
+
+                        const keepRow = statusVal === 'inactive' ? chipsShownInRow > 0 : true;
+                        row.classList.toggle('d-none', !keepRow);
+                        if (keepRow) visibleRowsInCard++;
+                    });
+
+                    const showCard = visibleRowsInCard > 0;
+                    card.classList.toggle('d-none', !showCard);
+                    if (showCard && currentView === 'matrix') {
+                        visibleCount += card.querySelectorAll('.sb-rate-chip:not(.d-none)').length;
+                    }
+                });
+
+                // Filter Detail List View
+                let listVisible = 0;
+                listEl.querySelectorAll('.sb-list-price-row').forEach(tr => {
+                    const match = (!courtVal || tr.dataset.courtId === courtVal)
+                        && (!slotVal || tr.dataset.slotId === slotVal)
+                        && (!dayVal || tr.dataset.day === dayVal)
+                        && (statusVal === 'all' || tr.dataset.status === statusVal);
+                    tr.classList.toggle('d-none', !match);
+                    if (match) listVisible++;
+                });
+
+                const countShown = currentView === 'list' ? listVisible : visibleCount;
+                if (pfSummary) pfSummary.textContent = `${countShown} mức giá`;
+                pfEmpty?.classList.toggle('d-none', currentView === 'list' ? listVisible > 0 : matrixEl.querySelectorAll('.sb-price-court-card:not(.d-none)').length > 0);
+            }
+
+            [pfCourt, pfSlot, pfDay, pfStatus].forEach(el => el?.addEventListener('change', applyPriceFilters));
+            pfReset?.addEventListener('click', () => {
+                pfCourt.value = '';
+                pfSlot.value = '';
+                pfDay.value = '';
+                pfStatus.value = 'active';
+                applyPriceFilters();
+            });
+            document.querySelectorAll('[data-price-view]').forEach(btn => {
+                btn.addEventListener('click', () => applyViewMode(btn.dataset.priceView));
+            });
+
+            applyViewMode(currentView);
         })();
     </script>
 }

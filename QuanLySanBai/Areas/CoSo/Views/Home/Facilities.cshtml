@@ -1,23 +1,93 @@
 @using QuanLySanBai.Services
+@using QuanLySanBai.ViewModels
 @inject AccessService Access
 @model List<QuanLySanBai.Models.Entities.CoSo>
 @{
     var actor = AccessService.UserId(User);
     var manages = (List<long>)ViewBag.ManagedIds;
+    var stats = ViewBag.Stats as Dictionary<long, CoSoSummaryStat> ?? new Dictionary<long, CoSoSummaryStat>();
     var owner = Model.Any(c => c.ChuSoHuuId == actor);
-    var approved = Model.Any(c => c.TrangThaiDuyet == "DA_DUYET");
-    ViewData["Title"] = approved ? "Cơ sở của tôi" : "Đơn đăng ký cơ sở";
+    var approvedFacilities = Model.Where(c => c.TrangThaiDuyet == "DA_DUYET").ToList();
+    var approved = approvedFacilities.Count > 0;
+    ViewData["Title"] = approved ? (owner ? "Quản lý cơ sở" : "Cơ sở làm việc") : "Đơn đăng ký cơ sở";
+
+    var totalActiveCourts = approvedFacilities.Sum(c => stats.TryGetValue(c.Id, out var st) ? st.ActiveCourts : 0);
+    var totalCourts = approvedFacilities.Sum(c => stats.TryGetValue(c.Id, out var st) ? st.TotalCourts : 0);
+    var totalTodayOrders = approvedFacilities.Sum(c => stats.TryGetValue(c.Id, out var st) ? st.TodayOrders : 0);
+    var totalPendingOrders = approvedFacilities.Sum(c => stats.TryGetValue(c.Id, out var st) ? st.PendingOrders : 0);
+    var totalMonthlyRevenue = approvedFacilities.Sum(c => stats.TryGetValue(c.Id, out var st) ? st.MonthlyRevenue : 0m);
 }
-<div class="page-heading">
-    <div>
-        <h1>@(approved ? (owner ? "Quản lý cơ sở" : "Cơ sở làm việc") : "Đơn đăng ký cơ sở")</h1>
-        <p class="text-muted">@(approved ? "Chỉ hiển thị thao tác bạn được cấp quyền." : "Theo dõi hồ sơ đăng ký. Chức năng quản lý mở sau khi Admin duyệt.")</p>
+
+<section class="sb-owner-hero mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 position-relative">
+        <div>
+            <p class="eyebrow mb-1">@(owner ? "Bảng điều khiển chủ cơ sở" : "Không gian vận hành cơ sở")</p>
+            <h1 class="mt-0 mb-1">@(approved ? (owner ? "Quản lý cơ sở" : "Cơ sở làm việc") : "Đơn đăng ký cơ sở")</h1>
+            <p class="sb-hero-sub small mb-0">
+                @(approved
+                    ? "Theo dõi tình trạng sân, đơn đặt hôm nay, doanh thu tháng và truy cập nhanh các công cụ vận hành."
+                    : "Theo dõi hồ sơ đăng ký kinh doanh. Chức năng quản lý sẽ mở ngay sau khi Quản trị viên phê duyệt.")
+            </p>
+        </div>
+        @if (owner)
+        {
+            <a class="btn btn-primary px-3 py-2 fw-semibold" href="/CoSo/Configuration/Facility">
+                + Đăng ký thêm cơ sở
+            </a>
+        }
     </div>
-    @if (owner)
-    {
-        <a class="btn btn-primary" href="/CoSo/Configuration/Facility">Đăng ký thêm cơ sở</a>
-    }
-</div>
+</section>
+
+@if (approved)
+{
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="sb-kpi-card">
+                <span class="sb-kpi-icon is-navy" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="12" y1="4" x2="12" y2="20" /><circle cx="12" cy="12" r="3" /></svg>
+                </span>
+                <div>
+                    <div class="sb-kpi-label">Sân sẵn sàng</div>
+                    <div class="sb-kpi-value">@totalActiveCourts / @totalCourts</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="sb-kpi-card">
+                <span class="sb-kpi-icon is-green" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                </span>
+                <div>
+                    <div class="sb-kpi-label">Đơn chơi hôm nay</div>
+                    <div class="sb-kpi-value">@totalTodayOrders</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="sb-kpi-card">
+                <span class="sb-kpi-icon is-amber" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+                </span>
+                <div>
+                    <div class="sb-kpi-label">Đơn chờ thanh toán</div>
+                    <div class="sb-kpi-value">@totalPendingOrders</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="sb-kpi-card">
+                <span class="sb-kpi-icon is-red" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
+                </span>
+                <div>
+                    <div class="sb-kpi-label">Doanh thu tháng này</div>
+                    <div class="sb-kpi-value">@totalMonthlyRevenue.ToString("N0") đ</div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @if (Model.Count == 0)
 {
     <div class="empty-state">
@@ -26,55 +96,162 @@
         <a class="btn btn-primary" href="/CoSo/Configuration/Facility">Đăng ký cơ sở</a>
     </div>
 }
-<div class="row g-3">
+
+<div class="row g-4">
     @foreach (var c in Model)
     {
         var pillClass = c.TrangThaiDuyet == "DA_DUYET" ? "sb-pill-success" : c.TrangThaiDuyet == "TU_CHOI" ? "sb-pill-danger" : "sb-pill-pending";
-        <div class="col-md-6">
-            <article class="card sb-card-interactive p-4 h-100 d-flex flex-column">
-                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                    <h2 class="h5 mt-0 mb-0">@c.TenCoSo</h2>
-                    <span class="sb-pill @pillClass">@(c.TrangThaiDuyet == "DA_DUYET" ? "Đã duyệt" : c.TrangThaiDuyet == "TU_CHOI" ? "Từ chối" : "Chờ duyệt")</span>
+        var st = stats.TryGetValue(c.Id, out var rowStat) ? rowStat : new CoSoSummaryStat();
+        var colClass = Model.Count == 1 ? "col-12" : "col-12 col-xl-6";
+        <div class="@colClass">
+            <article class="sb-coso-card">
+                <div class="sb-coso-card-head">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                        <div>
+                            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                                <h2 class="h4 mt-0 mb-0 fw-bold">@c.TenCoSo</h2>
+                                <span class="sb-pill @pillClass">@(c.TrangThaiDuyet == "DA_DUYET" ? "Đã duyệt" : c.TrangThaiDuyet == "TU_CHOI" ? "Từ chối" : "Chờ duyệt")</span>
+                                @if (c.TrangThaiDuyet == "DA_DUYET")
+                                {
+                                    <span class="sb-pill @(c.DangHoatDong ? "sb-pill-info" : "sb-pill-neutral")">@(c.DangHoatDong ? "Đang hoạt động" : "Tạm ngưng")</span>
+                                }
+                            </div>
+                            <div class="small text-muted d-flex flex-wrap gap-3">
+                                <span>@c.DiaChi</span>
+                                <span>Giờ mở: <strong>@c.GioMoCua.ToString("HH:mm") – @(c.GioDongCua == TimeOnly.MinValue ? "24:00" : c.GioDongCua.ToString("HH:mm"))</strong></span>
+                                @if (!string.IsNullOrWhiteSpace(c.SoDienThoaiHotline))
+                                {
+                                    <span>Hotline: <strong>@c.SoDienThoaiHotline</strong></span>
+                                }
+                            </div>
+                        </div>
+                        @if (c.TrangThaiDuyet == "DA_DUYET" && c.SoLuotDanhGia > 0)
+                        {
+                            <span class="sb-rating-badge" title="Điểm đánh giá trung bình">@c.DiemDanhGiaTrungBinh.ToString("0.0") ★ (@c.SoLuotDanhGia)</span>
+                        }
+                    </div>
                 </div>
-                <p class="text-muted small mb-3">@c.DiaChi</p>
-                <div class="action-row mt-auto">
+
+                <div class="sb-coso-card-body">
                     @if (c.TrangThaiDuyet != "DA_DUYET")
                     {
-                        <div>
-                            <p class="small text-muted mb-2">@(c.TrangThaiDuyet == "TU_CHOI" ? "Đơn đăng ký chưa được chấp thuận. Bạn có thể cập nhật hồ sơ và gửi duyệt lại." : "Đơn đăng ký đang chờ Admin xét duyệt.")</p>
+                        <div class="p-3 rounded-3 bg-light border d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <p class="small text-muted mb-0">@(c.TrangThaiDuyet == "TU_CHOI" ? "Đơn đăng ký chưa được chấp thuận. Bạn có thể cập nhật hồ sơ và gửi duyệt lại." : "Đơn đăng ký đang chờ Admin xét duyệt.")</p>
                             <a class="btn btn-outline-primary btn-sm" asp-controller="Configuration" asp-action="Facility" asp-route-id="@c.Id">Xem / cập nhật đơn đăng ký</a>
                         </div>
                     }
                     else
                     {
-                        @if (await Access.HasPermission(actor, c.Id, "XEM_LICH"))
+                        var hasOrderPerm = await Access.HasPermission(actor, c.Id, "XEM_LICH");
+                        var hasPricePerm = await Access.HasPermission(actor, c.Id, "QUAN_LY_GIA");
+                        var isOwnerOfCoSo = c.ChuSoHuuId == actor;
+                        var canManageMembers = manages.Contains(c.Id);
+
+                        <div class="sb-coso-metrics">
+                            <div class="sb-coso-metric">
+                                <div class="sb-coso-metric-label">Sân hoạt động</div>
+                                <div class="sb-coso-metric-val">@st.ActiveCourts / @st.TotalCourts sân</div>
+                            </div>
+                            <div class="sb-coso-metric">
+                                <div class="sb-coso-metric-label">Đơn hôm nay / Chờ</div>
+                                <div class="sb-coso-metric-val">@st.TodayOrders đơn <span class="small fw-normal text-muted">(@st.PendingOrders chờ TT)</span></div>
+                            </div>
+                            <div class="sb-coso-metric">
+                                <div class="sb-coso-metric-label">Doanh thu tháng</div>
+                                <div class="sb-coso-metric-val text-primary">@st.MonthlyRevenue.ToString("N0") VNĐ</div>
+                            </div>
+                        </div>
+
+                        @if (hasOrderPerm || isOwnerOfCoSo)
                         {
-                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Orders?facilityId=@c.Id">Lịch và đơn đặt</a>
-                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Reviews?facilityId=@c.Id">Đánh giá khách hàng</a>
+                            <div>
+                                <div class="sb-coso-section-label">Vận hành &amp; Kinh doanh</div>
+                                <div class="sb-coso-tile-grid">
+                                    @if (hasOrderPerm)
+                                    {
+                                        <a class="sb-coso-tile is-primary" href="/CoSo/Orders?facilityId=@c.Id">
+                                            <span class="sb-coso-tile-icon" aria-hidden="true">
+                                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                                            </span>
+                                            <span class="sb-coso-tile-label">Lịch và đơn đặt</span>
+                                        </a>
+                                    }
+                                    @if (hasOrderPerm || isOwnerOfCoSo)
+                                    {
+                                        <a class="sb-coso-tile" href="/CoSo/Reviews?facilityId=@c.Id">
+                                            <span class="sb-coso-tile-icon" aria-hidden="true">
+                                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                                            </span>
+                                            <span class="sb-coso-tile-label">Đánh giá khách hàng</span>
+                                        </a>
+                                    }
+                                    @if (hasOrderPerm)
+                                    {
+                                        <a class="sb-coso-tile" href="/CoSo/Recurring?facilityId=@c.Id">
+                                            <span class="sb-coso-tile-icon" aria-hidden="true">
+                                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
+                                            </span>
+                                            <span class="sb-coso-tile-label">Lịch đặt cố định</span>
+                                        </a>
+                                    }
+                                </div>
+                            </div>
                         }
-                        else if (c.ChuSoHuuId == actor)
+
+                        @if (isOwnerOfCoSo || hasPricePerm || canManageMembers)
                         {
-                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Reviews?facilityId=@c.Id">Đánh giá khách hàng</a>
+                            <div>
+                                <div class="sb-coso-section-label">Cấu hình &amp; Quản trị</div>
+                                <div class="sb-coso-tile-grid">
+                                    @if (isOwnerOfCoSo)
+                                    {
+                                        <a class="sb-coso-tile" href="/CoSo/Configuration?id=@c.Id">
+                                            <span class="sb-coso-tile-icon" aria-hidden="true">
+                                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+                                            </span>
+                                            <span class="sb-coso-tile-label">Quản lý sân và cấu hình</span>
+                                        </a>
+                                    }
+                                    else if (hasPricePerm)
+                                    {
+                                        <a class="sb-coso-tile" href="/CoSo/Configuration?id=@c.Id">
+                                            <span class="sb-coso-tile-icon" aria-hidden="true">
+                                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
+                                            </span>
+                                            <span class="sb-coso-tile-label">Quản lý bảng giá</span>
+                                        </a>
+                                    }
+                                    @if (isOwnerOfCoSo || hasPricePerm)
+                                    {
+                                        <a class="sb-coso-tile" href="/CoSo/Services?facilityId=@c.Id">
+                                            <span class="sb-coso-tile-icon" aria-hidden="true">
+                                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
+                                            </span>
+                                            <span class="sb-coso-tile-label">Dịch vụ &amp; Đồ thuê</span>
+                                        </a>
+                                        <a class="sb-coso-tile" href="/CoSo/Vouchers?facilityId=@c.Id">
+                                            <span class="sb-coso-tile-icon" aria-hidden="true">
+                                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>
+                                            </span>
+                                            <span class="sb-coso-tile-label">Voucher khuyến mãi</span>
+                                        </a>
+                                    }
+                                    @if (canManageMembers)
+                                    {
+                                        <a class="sb-coso-tile" asp-controller="Members" asp-action="Index" asp-route-coSoId="@c.Id">
+                                            <span class="sb-coso-tile-icon" aria-hidden="true">
+                                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+                                            </span>
+                                            <span class="sb-coso-tile-label">Quản lý nhân viên</span>
+                                        </a>
+                                    }
+                                </div>
+                            </div>
                         }
-                        @if (c.ChuSoHuuId == actor)
+
+                        @if (!hasOrderPerm && !isOwnerOfCoSo && !hasPricePerm && !canManageMembers)
                         {
-                            <a class="btn btn-primary btn-sm" href="/CoSo/Configuration?id=@c.Id">Quản lý sân và cấu hình</a>
-                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Services?facilityId=@c.Id">Dịch vụ &amp; Đồ thuê</a>
-                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Vouchers?facilityId=@c.Id">Voucher khuyến mãi</a>
-                        }
-                        else if (await Access.HasPermission(actor, c.Id, "QUAN_LY_GIA"))
-                        {
-                            <a class="btn btn-primary btn-sm" href="/CoSo/Configuration?id=@c.Id">Quản lý bảng giá</a>
-                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Services?facilityId=@c.Id">Dịch vụ &amp; Đồ thuê</a>
-                            <a class="btn btn-outline-primary btn-sm" href="/CoSo/Vouchers?facilityId=@c.Id">Voucher khuyến mãi</a>
-                        }
-                        @if (manages.Contains(c.Id))
-                        {
-                            <a class="btn btn-outline-primary btn-sm" asp-controller="Members" asp-action="Index" asp-route-coSoId="@c.Id">Quản lý nhân viên</a>
-                        }
-                        @if (c.ChuSoHuuId != actor && !manages.Contains(c.Id))
-                        {
-                            <p class="text-muted small mb-0">Bạn chưa được cấp quyền quản lý nhân viên. Liên hệ chủ cơ sở nếu cần.</p>
+                            <p class="text-muted small mb-0">Bạn chưa được cấp quyền thao tác tại cơ sở này. Liên hệ chủ cơ sở nếu cần.</p>
                         }
                     }
                 </div>
