@@ -34,6 +34,7 @@ builder.Services.AddScoped<IRecurringBookingService, RecurringBookingService>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddScoped<IRentalService, RentalService>();
 builder.Services.AddScoped<IVoucherService, VoucherService>();
+builder.Services.AddScoped<MatchmakingService>();
 builder.Services.AddOptions<QuanLySanBai.ViewModels.SePayOptions>().BindConfiguration("SePay");
 builder.Services.AddOptions<CourtImageOptions>().BindConfiguration("CourtImages").Validate(o => o.MaxFileSizeBytes is >= 102400 and <= 20_971_520 && o.MaxImagesPerCourt is >= 1 and <= 30, "Invalid CourtImages options").ValidateOnStart();
 builder.Services.AddOptions<QuanLySanBai.ViewModels.OperationOptions>().BindConfiguration("Operations").Validate(o=>o.CheckInEarlyMinutes is >=0 and <=120).ValidateOnStart();

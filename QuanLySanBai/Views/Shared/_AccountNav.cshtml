@@ -87,18 +87,21 @@
                     var isPayouts = path.Contains("Payouts");
                     var isReviews = path.Contains("/Admin/Reviews");
                     var isVouchers = path.Contains("/Admin/Vouchers");
+                    var isDisputes = path.Contains("Disputes");
                     <a class="nav-link @(isAdminHome ? "active" : "")" aria-current="@(isAdminHome ? "page" : null)" href="/Admin">Tổng quan</a>
                     <a class="nav-link @(isFacilities ? "active" : "")" aria-current="@(isFacilities ? "page" : null)" href="/Admin/Management/Facilities">Duyệt cơ sở</a>
                     <a class="nav-link @(isUsers ? "active" : "")" aria-current="@(isUsers ? "page" : null)" href="/Admin/Management/Users">Người dùng</a>
-                    <a class="nav-link @(isCatalog ? "active" : "")" aria-current="@(isCatalog ? "page" : null)" href="/Admin/Catalog">Danh mục thể thao</a>
+                    <a class="nav-link @(isCatalog ? "active" : "")" aria-current="@(isCatalog ? "page" : null)" href="/Admin/Catalog">Danh mục</a>
                     <a class="nav-link @(isPayouts ? "active" : "")" aria-current="@(isPayouts ? "page" : null)" href="/Admin/Payouts">Tài chính</a>
                     <a class="nav-link @(isReviews ? "active" : "")" aria-current="@(isReviews ? "page" : null)" href="/Admin/Reviews">Kiểm duyệt đánh giá</a>
                     <a class="nav-link @(isVouchers ? "active" : "")" aria-current="@(isVouchers ? "page" : null)" href="/Admin/Vouchers">Voucher</a>
+                    <a class="nav-link @(isDisputes ? "active" : "")" aria-current="@(isDisputes ? "page" : null)" href="/Admin/Disputes">Tranh chấp</a>
                 }
                 else
                 {
                     var isCoSo = path.StartsWith("/CoSo");
                     var isCourts = path.StartsWith("/Courts");
+                    var isMatchmaking = path.StartsWith("/Matchmaking");
                     var isBookings = path.StartsWith("/Bookings");
                     var isWallet = path.StartsWith("/Wallet");
                     @if (hasFacilities)
@@ -110,6 +113,7 @@
                         <a class="nav-link @(isCoSo ? "active" : "")" aria-current="@(isCoSo ? "page" : null)" href="/CoSo">Đơn đăng ký cơ sở</a>
                     }
                     <a class="nav-link @(isCourts ? "active" : "")" aria-current="@(isCourts ? "page" : null)" href="/Courts">Tìm sân</a>
+                    <a class="nav-link @(isMatchmaking ? "active" : "")" aria-current="@(isMatchmaking ? "page" : null)" href="/Matchmaking">Ghép trận</a>
                     @if (signedIn)
                     {
                         <a class="nav-link @(isBookings ? "active" : "")" aria-current="@(isBookings ? "page" : null)" href="/Bookings">Lịch đặt của tôi</a>
@@ -127,6 +131,7 @@
                         @if (!admin)
                         {
                             <li><a class="dropdown-item" href="/LichCoDinh">Lịch đặt cố định</a></li>
+                            <li><a class="dropdown-item" href="/Matchmaking/Profile">Hồ sơ trình độ &amp; Elo</a></li>
                         }
                         @if (!admin && !hasFacilities && !applications)
                         {

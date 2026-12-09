@@ -12,6 +12,62 @@ public partial class QuanLySanBaiContext
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<DonDatSan>().Property(d => d.RowVersion).IsRowVersion().HasColumnName("row_version");
+        modelBuilder.Entity<PhongGhepTran>().Property(p => p.RowVersion).IsRowVersion().HasColumnName("row_version");
+
+        modelBuilder.Entity<DongGopPhong>(entity =>
+        {
+            entity.Property(e => e.GiaoDichViId).HasColumnName("giao_dich_vi_id");
+            entity.Property(e => e.GiaoDichViNhanId).HasColumnName("giao_dich_vi_nhan_id");
+            entity.Property(e => e.NguoiDoiChieuId).HasColumnName("nguoi_doi_chieu_id");
+            entity.Property(e => e.NgayDoiChieu).HasPrecision(0).HasColumnName("ngay_doi_chieu");
+
+            entity.HasIndex(e => e.GiaoDichViId, "UX_Dong_Gop_Phong_giao_dich_vi_id")
+                .IsUnique()
+                .HasFilter("([giao_dich_vi_id] IS NOT NULL)");
+            entity.HasIndex(e => e.GiaoDichViNhanId, "UX_Dong_Gop_Phong_giao_dich_vi_nhan_id")
+                .IsUnique()
+                .HasFilter("([giao_dich_vi_nhan_id] IS NOT NULL)");
+
+            entity.HasOne(e => e.GiaoDichVi)
+                .WithMany()
+                .HasForeignKey(e => e.GiaoDichViId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Dong_Gop_Phong_giao_dich_vi_id");
+
+            entity.HasOne(e => e.GiaoDichViNhan)
+                .WithMany()
+                .HasForeignKey(e => e.GiaoDichViNhanId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Dong_Gop_Phong_giao_dich_vi_nhan_id");
+
+            entity.HasOne(e => e.NguoiDoiChieu)
+                .WithMany()
+                .HasForeignKey(e => e.NguoiDoiChieuId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Dong_Gop_Phong_nguoi_doi_chieu_id");
+        });
+
+        modelBuilder.Entity<KetQuaTranDau>(entity =>
+        {
+            entity.Property(e => e.LyDoTranhChap).HasMaxLength(1000).HasColumnName("ly_do_tranh_chap");
+            entity.Property(e => e.NguoiTranhChapId).HasColumnName("nguoi_tranh_chap_id");
+            entity.Property(e => e.NgayTranhChap).HasPrecision(0).HasColumnName("ngay_tranh_chap");
+            entity.Property(e => e.NguoiXuLyTranhChapId).HasColumnName("nguoi_xu_ly_tranh_chap_id");
+            entity.Property(e => e.NgayXuLyTranhChap).HasPrecision(0).HasColumnName("ngay_xu_ly_tranh_chap");
+            entity.Property(e => e.GhiChuXuLy).HasMaxLength(1000).HasColumnName("ghi_chu_xu_ly");
+
+            entity.HasOne(e => e.NguoiTranhChap)
+                .WithMany()
+                .HasForeignKey(e => e.NguoiTranhChapId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Ket_Qua_Tran_Dau_nguoi_tranh_chap_id");
+
+            entity.HasOne(e => e.NguoiXuLyTranhChap)
+                .WithMany()
+                .HasForeignKey(e => e.NguoiXuLyTranhChapId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Ket_Qua_Tran_Dau_nguoi_xu_ly_tranh_chap_id");
+        });
 
         modelBuilder.Entity<ThanhToanDon>(entity =>
         {

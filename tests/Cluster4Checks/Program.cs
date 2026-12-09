@@ -58,7 +58,7 @@ try
     var imgScript=File.ReadAllText(Path.Combine(root,"Data","Updates","003_CourtImages.sql"));
     await using(var ic=new SqlConnection(connection)) { await ic.OpenAsync(); foreach(var batch in Regex.Split(imgScript,@"^GO\s*$",RegexOptions.Multiline|RegexOptions.IgnoreCase)) if(!string.IsNullOrWhiteSpace(batch)) { await using var command=new SqlCommand(batch,ic) { CommandTimeout=120 }; await command.ExecuteNonQueryAsync(); } }
     Check(await Scalar("SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped=0")==50,"IMG: CourtImages migration 003 applied cleanly (50 tables)");
-    foreach (var mig in new[] { "004_ThongBao_Realtime.sql", "005_LichDatCoDinh.sql", "006_DanhGia.sql", "007_DichVu.sql", "008_Voucher.sql" })
+    foreach (var mig in new[] { "004_ThongBao_Realtime.sql", "005_LichDatCoDinh.sql", "006_DanhGia.sql", "007_DichVu.sql", "008_Voucher.sql", "009_ClusterG_MatchmakingElo.sql" })
     {
         var migScript = File.ReadAllText(Path.Combine(root, "Data", "Updates", mig));
         await using var mc = new SqlConnection(connection);

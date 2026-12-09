@@ -1,0 +1,691 @@
+@model QuanLySanBai.ViewModels.RoomDetailVM
+@using QuanLySanBai.Services
+@{
+    var r = Model.Room;
+    var slot = r.ChiTietDatSan;
+    ViewData["Title"] = $"Phòng {r.MaPhong} — {r.TieuDe}";
+    var statusPill = r.TrangThai switch
+    {
+        "DANG_TUYEN" => "sb-pill-success",
+        "DU_NGUOI" or "DANG_DAU" => "sb-pill-pending",
+        "HOAN_THANH" => "sb-pill-info",
+        _ => "sb-pill-danger"
+    };
+    var team1 = Model.ActiveMembers.Where(m => m.Member.SoDoi == 1).ToList();
+    var team2 = Model.ActiveMembers.Where(m => m.Member.SoDoi == 2).ToList();
+}
+
+<div class="mb-3 d-flex gap-2 flex-wrap">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Danh sách phòng</a>
+    @if (Model.ViewerId.HasValue)
+    {
+        <a asp-action="Profile" class="btn btn-outline-secondary btn-sm">Hồ sơ trình độ &amp; Elo</a>
+    }
+</div>
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <span class="sb-pill @statusPill">@MatchmakingService.RoomStatusLabel(r.TrangThai)</span>
+            <span class="sb-pill sb-pill-neutral">@r.MonTheThao.TenMon</span>
+            <span class="sb-pill sb-pill-neutral">@MatchmakingService.RoomTypeLabel(r.TheLoai)</span>
+        </div>
+        <h1 class="mb-1">@r.TieuDe</h1>
+        <p class="text-muted small mb-0">
+            Mã phòng: <code>@r.MaPhong</code> &bull; Chủ phòng: <strong>@r.NguoiTao.HoVaTen</strong> &bull;
+            Đơn đặt sân: <code>@slot.DonDatSan.MaDatSan</code> (@OrderLabels.Status(slot.DonDatSan.TrangThai))
+        </p>
+    </div>
+
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+        @if (!Model.ViewerId.HasValue)
+        {
+            <a asp-controller="Account" asp-action="Login" class="btn btn-primary btn-sm">Đăng nhập để tham gia</a>
+        }
+        else if (Model.CanJoin)
+        {
+            <form asp-action="Join" method="post" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="roomId" value="@r.Id" />
+                <button type="submit" class="btn btn-primary">Tham gia phòng</button>
+            </form>
+        }
+        else if (!string.IsNullOrEmpty(Model.JoinDisabledReason))
+        {
+            <span class="small text-muted">@Model.JoinDisabledReason</span>
+        }
+
+        @if (Model.CanLeave)
+        {
+            <form asp-action="Leave" method="post" class="m-0" data-confirm="Xác nhận rời khỏi phòng ghép trận này?">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="roomId" value="@r.Id" />
+                <button type="submit" class="btn btn-outline-danger btn-sm">Rời phòng</button>
+            </form>
+        }
+
+        @if (Model.CanStartMatch)
+        {
+            <form asp-action="StartMatch" method="post" class="m-0" data-confirm="Chuyển phòng sang trạng thái Đang đấu? Sau khi bắt đầu không thể rời phòng hoặc đổi đội.">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="roomId" value="@r.Id" />
+                <button type="submit" class="btn btn-success btn-sm">Bắt đầu trận</button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (Model.IsMatchmakingBlocked)
+{
+    <div class="alert alert-danger mb-4" role="alert">
+        <strong>Tài khoản đang bị hạn chế ghép trận:</strong> @Model.BlockReason
+    </div>
+}
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <div class="card p-4 h-100">
+            <h2 class="h5 mt-0 mb-3">Thông tin sân &amp; yêu cầu phòng</h2>
+            <dl class="row small mb-0">
+                <dt class="col-5 text-muted">Cơ sở</dt>
+                <dd class="col-7 fw-semibold">@slot.DonDatSan.CoSo.TenCoSo</dd>
+
+                <dt class="col-5 text-muted">Sân</dt>
+                <dd class="col-7">@slot.San.TenSan (@slot.San.LoaiSan.TenLoai)</dd>
+
+                <dt class="col-5 text-muted">Ngày giờ</dt>
+                <dd class="col-7 fw-semibold">
+                    @slot.NgaySuDung.ToString("dd/MM/yyyy") &bull; @slot.GioBatDau.ToString("HH:mm")–@(slot.GioKetThuc == TimeOnly.MinValue ? "24:00" : slot.GioKetThuc.ToString("HH:mm"))
+                </dd>
+
+                <dt class="col-5 text-muted">Số lượng</dt>
+                <dd class="col-7"><strong>@Model.ActiveMembers.Count / @r.SoLuongToiDa</strong> người</dd>
+
+                <dt class="col-5 text-muted">Mức Elo yêu cầu</dt>
+                <dd class="col-7">@r.DiemEloToiThieu – @r.DiemEloToiDa</dd>
+
+                <dt class="col-5 text-muted">Tiền chia dự kiến</dt>
+                <dd class="col-7 fw-semibold">@r.TienChiaMoiNguoi.ToString("N0") đ / người</dd>
+
+                @if (team1.Count > 0 || team2.Count > 0)
+                {
+                    <dt class="col-5 text-muted">Cân bằng đội</dt>
+                    <dd class="col-7">
+                        Đội 1: <strong>@team1.Count</strong> (Elo TB @(team1.Count > 0 ? Math.Round(team1.Average(x => x.Elo)) : 0)) &bull;
+                        Đội 2: <strong>@team2.Count</strong> (Elo TB @(team2.Count > 0 ? Math.Round(team2.Average(x => x.Elo)) : 0))
+                    </dd>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(r.GhiChu))
+                {
+                    <dt class="col-5 text-muted">Ghi chú</dt>
+                    <dd class="col-7 mb-0" style="white-space:pre-line;">@r.GhiChu</dd>
+                }
+            </dl>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h2 class="h5 m-0">Thành viên &amp; chia đội (@Model.ActiveMembers.Count / @r.SoLuongToiDa)</h2>
+                @if (Model.CanHostManage && Model.ActiveMembers.Count >= 2)
+                {
+                    <form asp-action="AutoBalance" method="post" class="m-0">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="roomId" value="@r.Id" />
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Chia đội cân bằng theo Elo</button>
+                    </form>
+                }
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Thành viên</th>
+                            <th>Vai trò</th>
+                            <th class="text-end">Elo</th>
+                            <th>Đội</th>
+                            @if (Model.CanHostManage)
+                            {
+                                <th class="text-end">Quản lý</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.ActiveMembers)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@row.Member.NguoiDung.HoVaTen</strong>
+                                    <div class="small text-muted">@row.RankLabel</div>
+                                </td>
+                                <td>
+                                    @if (row.Member.VaiTroPhong == "CHU_PHONG")
+                                    {
+                                        <span class="sb-pill sb-pill-info">Chủ phòng</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="sb-pill sb-pill-neutral">Thành viên</span>
+                                    }
+                                </td>
+                                <td class="text-end fw-semibold">@row.Elo</td>
+                                <td>
+                                    @if (Model.CanHostManage)
+                                    {
+                                        <form asp-action="AssignTeam" method="post" class="d-flex gap-1 align-items-center m-0">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="RoomId" value="@r.Id" />
+                                            <input type="hidden" name="MemberId" value="@row.Member.Id" />
+                                            <select name="TeamNo" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+                                                <option value="" selected="@(!row.Member.SoDoi.HasValue)">Chưa chia</option>
+                                                <option value="1" selected="@(row.Member.SoDoi == 1)">Đội 1</option>
+                                                <option value="2" selected="@(row.Member.SoDoi == 2)">Đội 2</option>
+                                            </select>
+                                        </form>
+                                    }
+                                    else if (row.Member.SoDoi.HasValue)
+                                    {
+                                        <span class="sb-pill @(row.Member.SoDoi == 1 ? "sb-pill-info" : "sb-pill-pending")">Đội @row.Member.SoDoi</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">Chưa chia</span>
+                                    }
+                                </td>
+                                @if (Model.CanHostManage)
+                                {
+                                    <td class="text-end">
+                                        @if (row.Member.VaiTroPhong != "CHU_PHONG")
+                                        {
+                                            <form asp-action="RemoveMember" method="post" class="m-0 d-inline" data-confirm="Mời @row.Member.NguoiDung.HoVaTen ra khỏi phòng?">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="RoomId" value="@r.Id" />
+                                                <input type="hidden" name="MemberId" value="@row.Member.Id" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Mời ra</button>
+                                            </form>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.PastMembers.Count > 0)
+            {
+                <div class="mt-3 pt-3 border-top">
+                    <div class="small fw-semibold text-muted mb-1">Lịch sử thành viên đã rời / từ chối</div>
+                    <div class="d-flex flex-wrap gap-2 small">
+                        @foreach (var pm in Model.PastMembers)
+                        {
+                            <span class="sb-pill sb-pill-neutral">@pm.NguoiDung.HoVaTen — @MatchmakingService.MemberStatusLabel(pm.TrangThaiThamGia)</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@if (Model.CanCancelRoom)
+{
+    <details class="editor-section mb-4">
+        <summary>Đóng / hủy phòng ghép trận (Chủ phòng)</summary>
+        <form asp-action="Cancel" method="post" class="mt-3 row g-2 align-items-end" data-confirm="Xác nhận hủy phòng ghép trận này?">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="RoomId" value="@r.Id" />
+            <div class="col-md-8">
+                <label class="form-label mb-1">Lý do hủy phòng</label>
+                <input type="text" name="Reason" class="form-control" maxlength="500" required placeholder="Nhập lý do hủy phòng..." />
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-outline-danger">Hủy phòng</button>
+            </div>
+        </form>
+    </details>
+}
+
+<div class="card p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h5 m-0">Đóng góp chi phí phòng &amp; đối chiếu</h2>
+            <p class="small text-muted mb-0">
+                Chỉ khoản <strong>Ví điện tử</strong> mới tạo giao dịch tiền thực trong sổ cái Ví. Bản ghi tiền mặt/chuyển khoản ngoài chỉ dùng để theo dõi và đối chiếu, không coi là tiền đã thu qua hệ thống.
+            </p>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="sb-soft-banner h-100">
+                <div class="small text-muted">Đã thu thật qua Ví (ròng)</div>
+                <div class="fs-4 fw-bold text-success">@Model.TotalWalletNetCollected.ToString("N0") đ</div>
+                <div class="small text-muted">Có bút toán Giao_Dich_Vi đối ứng</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card p-3 h-100">
+                <div class="small text-muted">Ghi nhận ngoài đã đối chiếu</div>
+                <div class="fs-4 fw-bold">@Model.TotalExternalReconciled.ToString("N0") đ</div>
+                <div class="small text-muted">Tiền mặt / CK ngoài (không qua ví hệ thống)</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card p-3 h-100">
+                <div class="small text-muted">Bản ghi chờ đối chiếu</div>
+                <div class="fs-4 fw-bold text-warning">@Model.TotalPendingRecords.ToString("N0") đ</div>
+                <div class="small text-muted">Chưa được tính vào tiền đã thu / đối chiếu</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        @if (Model.CanPayByWallet)
+        {
+            <div class="col-lg-6">
+                <div class="card p-3 h-100">
+                    <h3 class="h6 mt-0 mb-2">Đóng góp thật qua Ví điện tử</h3>
+                    <p class="small text-muted mb-2">
+                        Số dư ví khả dụng: <strong>@((Model.ViewerWalletBalance ?? 0m).ToString("N0")) đ</strong> &bull;
+                        Gợi ý chia: <strong>@r.TienChiaMoiNguoi.ToString("N0") đ</strong>
+                    </p>
+                    <form asp-action="PayByWallet" method="post" class="row g-2 align-items-end" data-confirm="Xác nhận chuyển tiền đóng góp từ Ví của bạn sang Ví chủ phòng?">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="RoomId" value="@r.Id" />
+                        <input type="hidden" name="Key" value="@Guid.NewGuid().ToString("N")" />
+                        <div class="col-sm-5">
+                            <label class="form-label small mb-1">Số tiền (đ)</label>
+                            <input type="number" name="Amount" min="1000" max="100000000" step="1000"
+                                   value="@((r.TienChiaMoiNguoi >= 1000m ? r.TienChiaMoiNguoi : 10000m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))"
+                                   class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-sm-7">
+                            <label class="form-label small mb-1">Ghi chú</label>
+                            <input type="text" name="Note" maxlength="500" class="form-control form-control-sm" placeholder="Đóng góp tiền sân..." />
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn btn-primary btn-sm">Thanh toán đóng góp bằng Ví</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        }
+
+        @if (Model.CanRecordManualContribution)
+        {
+            <div class="col-lg-6">
+                <div class="card p-3 h-100">
+                    <h3 class="h6 mt-0 mb-2">Ghi nhận khoản đóng ngoài hệ thống (chờ đối chiếu)</h3>
+                    <form asp-action="RecordContribution" method="post" class="row g-2 align-items-end">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="RoomId" value="@r.Id" />
+                        @if (Model.ViewerIsHost)
+                        {
+                            <div class="col-sm-6">
+                                <label class="form-label small mb-1">Thành viên</label>
+                                <select name="MemberId" class="form-select form-select-sm" required>
+                                    @foreach (var row in Model.ActiveMembers)
+                                    {
+                                        <option value="@row.Member.Id">@row.Member.NguoiDung.HoVaTen</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small mb-1">Loại</label>
+                                <select name="TransactionType" class="form-select form-select-sm" required>
+                                    <option value="THU">Đóng góp (THU)</option>
+                                    <option value="HOAN">Hoàn trả ngoài (HOAN)</option>
+                                </select>
+                            </div>
+                        }
+                        else if (Model.ViewerMember is not null)
+                        {
+                            <input type="hidden" name="MemberId" value="@Model.ViewerMember.Id" />
+                            <input type="hidden" name="TransactionType" value="THU" />
+                        }
+                        <div class="col-sm-4">
+                            <label class="form-label small mb-1">Số tiền (đ)</label>
+                            <input type="number" name="Amount" min="1" max="100000000" step="1"
+                                   value="@((r.TienChiaMoiNguoi > 0m ? r.TienChiaMoiNguoi : 10000m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))"
+                                   class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label small mb-1">Hình thức</label>
+                            <select name="Method" class="form-select form-select-sm" required>
+                                <option value="TIEN_MAT">Tiền mặt</option>
+                                <option value="CHUYEN_KHOAN_NGOAI">Chuyển khoản ngoài</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label small mb-1">Mã tham chiếu</label>
+                            <input type="text" name="ReferenceCode" maxlength="100" class="form-control form-control-sm" placeholder="VD: FT12345" />
+                        </div>
+                        <div class="col-12">
+                            <input type="text" name="Note" maxlength="500" class="form-control form-control-sm" placeholder="Ghi chú khoản đóng..." />
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn btn-outline-primary btn-sm">Lưu bản ghi chờ đối chiếu</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (Model.ViewerIsHost && Model.RefundableWalletMembers.Count > 0)
+    {
+        <details class="editor-section mb-3">
+            <summary>Hoàn tiền đóng góp qua Ví cho thành viên (Chủ phòng)</summary>
+            <form asp-action="RefundWalletContribution" method="post" class="mt-3 row g-2 align-items-end" data-confirm="Xác nhận hoàn tiền từ Ví chủ phòng về Ví thành viên?">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="RoomId" value="@r.Id" />
+                <input type="hidden" name="Key" value="@Guid.NewGuid().ToString("N")" />
+                <div class="col-md-4">
+                    <label class="form-label small mb-1">Thành viên đã đóng qua Ví</label>
+                    <select name="MemberId" class="form-select form-select-sm" required>
+                        @foreach (var rm in Model.RefundableWalletMembers)
+                        {
+                            <option value="@rm.Member.Id">@rm.Member.NguoiDung.HoVaTen (tối đa @rm.WalletNetContributed.ToString("N0") đ)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small mb-1">Số tiền hoàn (đ)</label>
+                    <input type="number" name="Amount" min="1000" max="100000000" step="1000" class="form-control form-control-sm" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small mb-1">Ghi chú</label>
+                    <input type="text" name="Note" maxlength="500" class="form-control form-control-sm" placeholder="Lý do hoàn tiền..." />
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-outline-danger btn-sm w-100">Hoàn ví</button>
+                </div>
+            </form>
+        </details>
+    }
+
+    @if (Model.Contributions.Count == 0)
+    {
+        <p class="text-muted small mb-0">Chưa có bản ghi đóng góp chi phí nào trong phòng.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Thời gian</th>
+                        <th>Thành viên</th>
+                        <th>Loại &amp; Hình thức</th>
+                        <th class="text-end">Số tiền</th>
+                        <th>Người ghi nhận / Đối chiếu</th>
+                        <th>Trạng thái &amp; Mã sổ cái</th>
+                        @if (Model.ViewerIsHost)
+                        {
+                            <th class="text-end">Đối chiếu</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var g in Model.Contributions)
+                    {
+                        var gPill = g.TrangThai switch
+                        {
+                            "THANH_CONG" => g.PhuongThuc == "VI" ? "sb-pill-success" : "sb-pill-info",
+                            "DANG_XU_LY" => "sb-pill-pending",
+                            _ => "sb-pill-danger"
+                        };
+                        <tr>
+                            <td class="small">@g.NgayGiaoDich.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="fw-semibold">@g.ThanhVienPhong.NguoiDung.HoVaTen</td>
+                            <td class="small">
+                                <div><strong>@MatchmakingService.ContributionTypeLabel(g.LoaiGiaoDich)</strong> &bull; @MatchmakingService.ContributionMethodLabel(g.PhuongThuc)</div>
+                                @if (!string.IsNullOrWhiteSpace(g.MaThamChieu))
+                                {
+                                    <div class="text-muted">Mã tham chiếu: <code>@g.MaThamChieu</code></div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(g.GhiChu))
+                                {
+                                    <div class="text-muted">@g.GhiChu</div>
+                                }
+                            </td>
+                            <td class="text-end fw-bold">@g.SoTien.ToString("N0") đ</td>
+                            <td class="small">
+                                <div>Ghi nhận: <strong>@g.NguoiGhiNhan.HoVaTen</strong></div>
+                                @if (g.NguoiDoiChieu is not null)
+                                {
+                                    <div class="text-muted">Đối chiếu: @g.NguoiDoiChieu.HoVaTen (@g.NgayDoiChieu?.ToString("dd/MM HH:mm"))</div>
+                                }
+                                else
+                                {
+                                    <div class="text-muted">Chưa đối chiếu</div>
+                                }
+                            </td>
+                            <td class="small">
+                                <span class="sb-pill @gPill">@MatchmakingService.ContributionStatusLabel(g.TrangThai, g.PhuongThuc)</span>
+                                @if (g.GiaoDichVi is not null)
+                                {
+                                    <div class="text-muted mt-1">GD Ví chi: <code>@g.GiaoDichVi.MaGiaoDich[..8]</code></div>
+                                }
+                                @if (g.GiaoDichViNhan is not null)
+                                {
+                                    <div class="text-muted">GD Ví nhận: <code>@g.GiaoDichViNhan.MaGiaoDich[..8]</code></div>
+                                }
+                            </td>
+                            @if (Model.ViewerIsHost)
+                            {
+                                <td class="text-end">
+                                    @if (g.PhuongThuc != "VI" && g.TrangThai == "DANG_XU_LY")
+                                    {
+                                        <div class="d-flex gap-1 justify-content-end">
+                                            <form asp-action="ReconcileContribution" method="post" class="m-0">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="RoomId" value="@r.Id" />
+                                                <input type="hidden" name="ContributionId" value="@g.Id" />
+                                                <input type="hidden" name="Decision" value="THANH_CONG" />
+                                                <button type="submit" class="btn btn-sm btn-outline-success">Khớp</button>
+                                            </form>
+                                            <form asp-action="ReconcileContribution" method="post" class="m-0">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="RoomId" value="@r.Id" />
+                                                <input type="hidden" name="ContributionId" value="@g.Id" />
+                                                <input type="hidden" name="Decision" value="DA_HUY" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Hủy</button>
+                                            </form>
+                                        </div>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h5 m-0">Kết quả trận đấu &amp; cập nhật Elo (K = 32)</h2>
+            <p class="small text-muted mb-0">
+                Đại diện Đội 1 và Đội 2 cùng xác nhận kết quả thì hệ thống cập nhật Elo một lần duy nhất theo điểm Elo trung bình 2 đội. Nếu có bất đồng, mở tranh chấp để Quản trị viên phân xử.
+            </p>
+        </div>
+        @if (Model.EloDeltaIfTeam1Wins.HasValue)
+        {
+            <div class="small text-muted">
+                Dự kiến Elo Đội 1: Thắng <strong>+@Model.EloDeltaIfTeam1Wins</strong> · Hòa <strong>@(Model.EloDeltaIfDraw >= 0 ? "+" : "")@Model.EloDeltaIfDraw</strong> · Thua <strong>@(-Model.EloDeltaIfTeam2Wins)</strong>
+            </div>
+        }
+    </div>
+
+    @{
+        var matchResult = r.KetQuaTranDau;
+    }
+
+    @if (matchResult is not null)
+    {
+        var resPill = matchResult.TrangThaiXacNhan switch
+        {
+            "DA_XAC_NHAN" => "sb-pill-success",
+            "CHO_XAC_NHAN" => "sb-pill-pending",
+            _ => "sb-pill-danger"
+        };
+        <div class="sb-soft-banner mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                    <span class="sb-pill @resPill">@MatchmakingService.ResultStatusLabel(matchResult.TrangThaiXacNhan)</span>
+                    <strong class="ms-2 fs-5">Tỉ số: @matchResult.TiSo</strong>
+                    <span class="ms-2 text-muted">(@MatchmakingService.WinnerLabel(matchResult.SoDoiThang))</span>
+                </div>
+                <span class="small text-muted">Ghi nhận lúc @matchResult.NgayGhiNhan.ToString("dd/MM/yyyy HH:mm")</span>
+            </div>
+            <div class="row g-2 small">
+                <div class="col-md-6">
+                    Xác nhận Đội 1:
+                    @if (matchResult.NguoiXacNhanDoi1 is not null)
+                    {
+                        <strong class="text-success">@matchResult.NguoiXacNhanDoi1.HoVaTen</strong>
+                        <span class="text-muted">(@matchResult.NgayXacNhanDoi1?.ToString("dd/MM HH:mm"))</span>
+                    }
+                    else
+                    {
+                        <span class="text-warning">Chưa xác nhận</span>
+                    }
+                </div>
+                <div class="col-md-6">
+                    Xác nhận Đội 2:
+                    @if (matchResult.NguoiXacNhanDoi2 is not null)
+                    {
+                        <strong class="text-success">@matchResult.NguoiXacNhanDoi2.HoVaTen</strong>
+                        <span class="text-muted">(@matchResult.NgayXacNhanDoi2?.ToString("dd/MM HH:mm"))</span>
+                    }
+                    else
+                    {
+                        <span class="text-warning">Chưa xác nhận</span>
+                    }
+                </div>
+            </div>
+
+            @if (matchResult.TrangThaiXacNhan == "TRANH_CHAP" || matchResult.NguoiXuLyTranhChap is not null)
+            {
+                <div class="mt-2 pt-2 border-top small">
+                    @if (!string.IsNullOrWhiteSpace(matchResult.LyDoTranhChap))
+                    {
+                        <div class="text-danger">
+                            <strong>Tranh chấp bởi @(matchResult.NguoiTranhChap?.HoVaTen ?? "—") (@matchResult.NgayTranhChap?.ToString("dd/MM/yyyy HH:mm")):</strong> @matchResult.LyDoTranhChap
+                        </div>
+                    }
+                    @if (matchResult.NguoiXuLyTranhChap is not null)
+                    {
+                        <div class="text-muted mt-1">
+                            <strong>Phân xử của Admin (@matchResult.NguoiXuLyTranhChap.HoVaTen, @matchResult.NgayXuLyTranhChap?.ToString("dd/MM/yyyy HH:mm")):</strong> @matchResult.GhiChuXuLy
+                        </div>
+                    }
+                    else if (Model.ViewerIsAdmin)
+                    {
+                        <div class="mt-2">
+                            <a asp-area="Admin" asp-controller="Disputes" asp-action="Index" class="btn btn-sm btn-warning">Mở trang Admin phân xử tranh chấp</a>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+    else if (r.TrangThai != "DANG_DAU")
+    {
+        <p class="small text-muted mb-0">
+            @(r.TrangThai == "DA_HUY"
+                ? "Phòng đã hủy nên không ghi nhận kết quả hay cập nhật Elo."
+                : "Chủ phòng cần chia đủ Đội 1, Đội 2 và bấm \"Bắt đầu trận\" trước khi ghi nhận kết quả.")
+        </p>
+    }
+
+    @if (Model.CanSubmitResult)
+    {
+        <form asp-action="SubmitResult" method="post" class="row g-2 align-items-end mb-3">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="RoomId" value="@r.Id" />
+            <div class="col-md-4">
+                <label class="form-label small mb-1">Tỉ số trận đấu</label>
+                <input type="text" name="Score" value="@(matchResult?.TiSo ?? "")" maxlength="50" class="form-control form-control-sm" required placeholder="VD: 21-18, 21-15" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small mb-1">Kết quả</label>
+                <select name="WinningTeam" class="form-select form-select-sm" required>
+                    <option value="1" selected="@(matchResult?.SoDoiThang == 1)">Đội 1 thắng</option>
+                    <option value="2" selected="@(matchResult?.SoDoiThang == 2)">Đội 2 thắng</option>
+                    <option value="0" selected="@(matchResult?.SoDoiThang == 0)">Hòa</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    @(matchResult is null ? "Ghi nhận kết quả (xác nhận đội tôi)" : "Cập nhật tỉ số đề xuất")
+                </button>
+            </div>
+        </form>
+    }
+
+    @if (Model.CanConfirmResult || Model.CanDisputeResult)
+    {
+        <div class="d-flex flex-wrap gap-3 align-items-start mb-3">
+            @if (Model.CanConfirmResult)
+            {
+                <form asp-action="ConfirmResult" method="post" class="m-0" data-confirm="Xác nhận tỉ số trên là chính xác? Hệ thống sẽ chốt trận và cập nhật điểm Elo một lần.">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="roomId" value="@r.Id" />
+                    <button type="submit" class="btn btn-success btn-sm">Xác nhận kết quả &amp; cập nhật Elo</button>
+                </form>
+            }
+
+            @if (Model.CanDisputeResult)
+            {
+                <details class="editor-section flex-grow-1">
+                    <summary class="small text-danger">Mở tranh chấp kết quả</summary>
+                    <form asp-action="DisputeResult" method="post" class="mt-2 d-flex gap-2 flex-wrap align-items-end" data-confirm="Gửi tranh chấp kết quả cho Quản trị viên phân xử?">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="RoomId" value="@r.Id" />
+                        <input type="text" name="Reason" maxlength="1000" class="form-control form-control-sm flex-grow-1" required placeholder="Mô tả sai lệch tỉ số hoặc lý do tranh chấp..." />
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Gửi tranh chấp</button>
+                    </form>
+                </details>
+            }
+        </div>
+    }
+
+    @if (matchResult is not null && matchResult.LichSuElos.Count > 0)
+    {
+        <h3 class="h6 mt-3 mb-2">Lịch sử cập nhật Elo của trận này</h3>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Người chơi</th>
+                        <th class="text-end">Elo trước</th>
+                        <th class="text-end">Thay đổi</th>
+                        <th class="text-end">Elo sau</th>
+                        <th>Thời điểm</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in matchResult.LichSuElos.OrderByDescending(x => x.DiemThayDoi))
+                    {
+                        var cls = e.DiemThayDoi > 0 ? "text-success" : e.DiemThayDoi < 0 ? "text-danger" : "text-muted";
+                        <tr>
+                            <td class="fw-semibold">@e.HoSoTrinhDo.NguoiDung.HoVaTen</td>
+                            <td class="text-end">@e.DiemTruoc</td>
+                            <td class="text-end fw-bold @cls">@(e.DiemThayDoi >= 0 ? "+" : "")@e.DiemThayDoi</td>
+                            <td class="text-end fw-bold">@e.DiemSau</td>
+                            <td class="small text-muted">@e.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

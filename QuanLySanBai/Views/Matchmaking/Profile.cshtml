@@ -1,0 +1,138 @@
+@model QuanLySanBai.ViewModels.SkillProfilePageVM
+@using QuanLySanBai.Services
+@{
+    ViewData["Title"] = "Hồ sơ trình độ & Elo";
+}
+
+<div class="page-heading d-flex justify-content-between align-items-end flex-wrap gap-3 mb-4">
+    <div>
+        <p class="eyebrow">GHÉP TRẬN &amp; ELO</p>
+        <h1 class="mb-1">Hồ sơ trình độ của tôi</h1>
+        <p class="text-muted mb-0">Điểm uy tín: <strong>@Model.Account.DiemUyTin</strong> &bull; Điểm Elo khởi đầu mỗi môn là <strong>1000</strong> và chỉ thay đổi qua kết quả trận đấu đã xác nhận.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="Index" class="btn btn-outline-secondary">Danh sách phòng</a>
+        <a asp-action="Create" class="btn btn-primary @(Model.IsMatchmakingBlocked ? "disabled" : "")">Mở phòng ghép trận</a>
+    </div>
+</div>
+
+@if (Model.IsMatchmakingBlocked)
+{
+    <div class="alert alert-danger mb-4" role="alert">
+        <strong>Tài khoản đang bị hạn chế ghép trận:</strong> @Model.BlockReason
+    </div>
+}
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <div class="card p-4 h-100">
+            <h2 class="h5 mt-0 mb-3">Tạo / cập nhật hồ sơ môn thể thao</h2>
+            <p class="small text-muted">
+                Bạn có thể chọn hạng tự đánh giá khi chưa thi đấu trận nào. Sau khi có lịch sử trận đấu, hạng trình độ được tự động tính từ điểm Elo.
+            </p>
+            <form asp-action="SaveProfile" method="post">
+                @Html.AntiForgeryToken()
+                <div class="mb-3">
+                    <label class="form-label" for="sportId">Môn thể thao</label>
+                    <select id="sportId" name="SportId" class="form-select" required @(Model.IsMatchmakingBlocked ? "disabled" : "")>
+                        @foreach (var s in Model.Sports)
+                        {
+                            <option value="@s.Id">@s.TenMon</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="selfLevel">Hạng trình độ tự đánh giá</label>
+                    <select id="selfLevel" name="SelfLevel" class="form-select" required @(Model.IsMatchmakingBlocked ? "disabled" : "")>
+                        @foreach (var lvl in MatchmakingService.AllowedSelfLevels)
+                        {
+                            <option value="@lvl" selected="@(lvl == "Phong trào")">@lvl</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary" disabled="@Model.IsMatchmakingBlocked">Lưu hồ sơ trình độ</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card p-4 h-100">
+            <h2 class="h5 mt-0 mb-3">Bảng trình độ theo môn</h2>
+            @if (Model.Profiles.Count == 0)
+            {
+                <p class="text-muted mb-0">Bạn chưa khởi tạo hồ sơ trình độ nào. Chọn môn bên cạnh để bắt đầu.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Môn</th>
+                                <th class="text-end">Elo</th>
+                                <th>Hạng</th>
+                                <th class="text-center">Trận</th>
+                                <th class="text-center">T / H / B</th>
+                                <th>Cập nhật</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in Model.Profiles)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">@p.MonTheThao.TenMon</td>
+                                    <td class="text-end fw-bold">@p.DiemElo</td>
+                                    <td><span class="sb-pill sb-pill-info">@(p.HangTrinhDo ?? MatchmakingService.ComputeRank(p.DiemElo))</span></td>
+                                    <td class="text-center">@p.SoTranDaDau</td>
+                                    <td class="text-center small">@p.SoTranThang / @p.SoTranHoa / @p.SoTranThua</td>
+                                    <td class="small text-muted">@p.NgayCapNhat.ToString("dd/MM/yyyy HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card p-4">
+    <h2 class="h5 mt-0 mb-3">Lịch sử biến động Elo gần đây</h2>
+    @if (Model.RecentEloHistory.Count == 0)
+    {
+        <p class="text-muted mb-0">Chưa có biến động Elo nào.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Thời gian</th>
+                        <th>Môn</th>
+                        <th>Phòng</th>
+                        <th class="text-end">Trước</th>
+                        <th class="text-end">Thay đổi</th>
+                        <th class="text-end">Sau</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var h in Model.RecentEloHistory)
+                    {
+                        var deltaClass = h.DiemThayDoi > 0 ? "text-success" : h.DiemThayDoi < 0 ? "text-danger" : "text-muted";
+                        <tr>
+                            <td class="small">@h.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@h.HoSoTrinhDo.MonTheThao.TenMon</td>
+                            <td>
+                                <a asp-action="Details" asp-route-id="@h.KetQuaTranDau.PhongGhepId">@h.KetQuaTranDau.PhongGhep.TieuDe</a>
+                            </td>
+                            <td class="text-end">@h.DiemTruoc</td>
+                            <td class="text-end fw-bold @deltaClass">@(h.DiemThayDoi >= 0 ? "+" : "")@h.DiemThayDoi</td>
+                            <td class="text-end fw-bold">@h.DiemSau</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

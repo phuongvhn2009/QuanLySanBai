@@ -17,6 +17,7 @@
     var rowVer = Convert.ToBase64String(Model.RowVersion);
     var cancelPreview = ViewBag.CancelPreview as QuanLySanBai.ViewModels.CancelPreviewVM;
     var checkInQrUri = ViewBag.CheckInQrUri as string;
+    var matchRoom = ViewBag.MatchRoom as QuanLySanBai.Models.Entities.PhongGhepTran;
     var primarySlot = Model.ChiTietDatSans.FirstOrDefault(x => x.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")) ?? Model.ChiTietDatSans.FirstOrDefault();
     var pillClass = Model.TrangThai switch
     {
@@ -208,6 +209,14 @@
                 @if (canReschedule)
                 {
                     <a asp-action="DoiLich" asp-route-id="@Model.Id" class="btn btn-outline-secondary w-100">Đổi lịch đặt sân</a>
+                }
+                @if (matchRoom is not null)
+                {
+                    <a asp-controller="Matchmaking" asp-action="Details" asp-route-id="@matchRoom.Id" class="btn btn-outline-primary w-100">Xem phòng ghép trận (@matchRoom.MaPhong)</a>
+                }
+                else if (primarySlot is not null && Model.TrangThai is ("DA_XAC_NHAN" or "DANG_SU_DUNG") && primarySlot.TrangThaiSlot is ("DA_XAC_NHAN" or "DA_CHECK_IN") && VietnamTime.End(primarySlot.NgaySuDung, primarySlot.GioKetThuc) > now)
+                {
+                    <a asp-controller="Matchmaking" asp-action="Create" asp-route-slotId="@primarySlot.Id" class="btn btn-outline-primary w-100">Mở phòng ghép trận</a>
                 }
             </div>
 

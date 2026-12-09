@@ -1,0 +1,283 @@
+@model QuanLySanBai.ViewModels.CreateRoomVM
+@{
+    ViewData["Title"] = "Mở phòng ghép trận";
+    var initialSlot = Model.EligibleBookings.FirstOrDefault(b => b.SlotId == Model.Form.ChiTietDatSanId)
+        ?? Model.EligibleBookings.FirstOrDefault();
+    var initialMax = initialSlot?.CourtCapacity ?? 50;
+}
+
+<div class="mb-3">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Quay lại danh sách phòng</a>
+</div>
+
+<div class="page-heading mb-4">
+    <div>
+        <p class="eyebrow">GHÉP TRẬN</p>
+        <h1 class="mb-1">Mở phòng ghép trận mới</h1>
+        <p class="text-muted mb-0">Phòng phải gắn với một buổi đặt sân đã xác nhận (hoặc đã check-in) của chính bạn và đúng môn thể thao của sân.</p>
+    </div>
+</div>
+
+@if (Model.IsMatchmakingBlocked)
+{
+    <div class="alert alert-danger" role="alert">
+        <strong>Không thể tạo phòng:</strong> @Model.BlockReason
+    </div>
+}
+else if (Model.EligibleBookings.Count == 0)
+{
+    <div class="card p-4">
+        <p class="mb-2">Bạn chưa có buổi đặt sân nào đủ điều kiện để mở phòng ghép trận.</p>
+        <p class="small text-muted mb-3">Điều kiện: Đơn đặt sân thuộc tài khoản của bạn, trạng thái Đã xác nhận hoặc Đang sử dụng, chưa kết thúc giờ chơi và chưa gắn phòng đang hoạt động.</p>
+        <div>
+            <a asp-controller="Bookings" asp-action="Index" class="btn btn-outline-primary btn-sm">Xem lịch đặt của tôi</a>
+            <a asp-controller="Courts" asp-action="Index" class="btn btn-primary btn-sm">Đặt sân ngay</a>
+        </div>
+    </div>
+}
+else
+{
+    <form asp-action="Create" method="post" class="card p-4">
+        @Html.AntiForgeryToken()
+        <div class="row g-3">
+            <div class="col-12">
+                <label class="form-label" for="slotSelect">Chọn buổi đặt sân hợp lệ</label>
+                <select id="slotSelect" name="ChiTietDatSanId" class="form-select" required>
+                    @foreach (var b in Model.EligibleBookings)
+                    {
+                        var timeStr = $"{b.Start:HH:mm}–{(b.End == TimeOnly.MinValue ? "24:00" : b.End.ToString("HH:mm"))}";
+                        <option value="@b.SlotId"
+                                data-sport-id="@b.SportId"
+                                data-sport-code="@b.SportCode"
+                                data-sport-name="@b.SportName"
+                                data-court-name="@b.CourtName"
+                                data-type-name="@b.CourtTypeName"
+                                data-date-short="@b.Date.ToString("dd/MM")"
+                                data-capacity="@b.CourtCapacity"
+                                data-price="@b.SlotPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                selected="@(Model.Form.ChiTietDatSanId == b.SlotId)">
+                            [@b.OrderCode] @b.SportName — @b.FacilityName / @b.CourtName (@b.CourtTypeName, tối đa @b.CourtCapacity người) — @b.Date.ToString("dd/MM/yyyy") @timeStr (@b.SlotPrice.ToString("N0") đ)
+                        </option>
+                    }
+                </select>
+                <input type="hidden" id="sportIdInput" name="MonTheThaoId" value="@Model.Form.MonTheThaoId" />
+                <div class="form-text" id="sportHint">Môn thể thao và giới hạn người tự động khớp theo loại sân đã đặt.</div>
+            </div>
+
+            <div class="col-md-8">
+                <label class="form-label" for="tieuDe">Tiêu đề phòng</label>
+                <input id="tieuDe" name="TieuDe" value="@Model.Form.TieuDe" class="form-control" maxlength="150" required />
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label" for="theLoai">Thể loại</label>
+                <select id="theLoai" name="TheLoai" class="form-select" required>
+                    <option value="GHEP_NGUOI" selected="@(Model.Form.TheLoai == "GHEP_NGUOI")">Ghép người lẻ</option>
+                    <option value="TIM_DOI" selected="@(Model.Form.TheLoai == "TIM_DOI")">Tìm đội giao hữu</option>
+                </select>
+                <div class="form-text" id="typeHint">Tự động gợi ý số người theo môn và thể loại.</div>
+            </div>
+
+            <div class="col-12">
+                <div class="small text-muted mb-1">Chọn nhanh thể thức phù hợp với sân:</div>
+                <div class="d-flex flex-wrap gap-2" id="formatPresets"></div>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label" for="eloMin">Elo tối thiểu</label>
+                <input id="eloMin" name="DiemEloToiThieu" type="number" min="0" max="3000" value="@Model.Form.DiemEloToiThieu" class="form-control" required />
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label" for="eloMax">Elo tối đa</label>
+                <input id="eloMax" name="DiemEloToiDa" type="number" min="0" max="3000" value="@Model.Form.DiemEloToiDa" class="form-control" required />
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label" for="soLuongToiDa">Số người tối đa</label>
+                <input id="soLuongToiDa" name="SoLuongToiDa" type="number" min="2" max="@initialMax" value="@Model.Form.SoLuongToiDa" class="form-control" required />
+                <div class="form-text" id="capacityHint">Giới hạn của sân: 2–@initialMax người.</div>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label" for="tienChia">Tiền chia dự kiến / người (đ)</label>
+                <input id="tienChia" name="TienChiaMoiNguoi" type="number" min="0" max="100000000" step="1" value="@Model.Form.TienChiaMoiNguoi.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" class="form-control" required />
+                <div class="form-text" id="priceHint">Tự tính theo giá sân chia đều số người.</div>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label" for="ghiChu">Ghi chú phòng (tùy chọn)</label>
+                <textarea id="ghiChu" name="GhiChu" rows="3" maxlength="1000" class="form-control" placeholder="Ví dụ: Giao lưu vui vẻ, đánh đôi nam nữ, mang cầu/bóng sẵn...">@Model.Form.GhiChu</textarea>
+            </div>
+
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Tạo phòng ghép trận</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Hủy</a>
+            </div>
+        </div>
+    </form>
+
+    @section Scripts {
+        <script>
+            (function () {
+                const slotSelect = document.getElementById('slotSelect');
+                const sportInput = document.getElementById('sportIdInput');
+                const sportHint = document.getElementById('sportHint');
+                const titleInput = document.getElementById('tieuDe');
+                const typeSelect = document.getElementById('theLoai');
+                const typeHint = document.getElementById('typeHint');
+                const presetsEl = document.getElementById('formatPresets');
+                const maxInput = document.getElementById('soLuongToiDa');
+                const capacityHint = document.getElementById('capacityHint');
+                const shareInput = document.getElementById('tienChia');
+                const priceHint = document.getElementById('priceHint');
+                if (!slotSelect) return;
+
+                let titleEditedManually = false;
+                titleInput?.addEventListener('input', () => { titleEditedManually = true; });
+
+                const fmt = n => Math.round(n).toLocaleString('vi-VN') + ' đ';
+
+                function currentSlotInfo() {
+                    const opt = slotSelect.options[slotSelect.selectedIndex];
+                    if (!opt) return null;
+                    return {
+                        sportId: opt.dataset.sportId || '',
+                        sportCode: (opt.dataset.sportCode || '').toUpperCase(),
+                        sportName: opt.dataset.sportName || '',
+                        courtName: opt.dataset.courtName || '',
+                        typeName: opt.dataset.typeName || '',
+                        dateShort: opt.dataset.dateShort || '',
+                        capacity: Math.max(2, Number(opt.dataset.capacity || 4)),
+                        price: Math.max(0, Number(opt.dataset.price || 0))
+                    };
+                }
+
+                function recommendedPlayers(sportCode, roomType, cap) {
+                    if (roomType === 'TIM_DOI') {
+                        const raw = (sportCode === 'CAU_LONG' || sportCode === 'TENNIS' || sportCode === 'PICKLEBALL')
+                            ? Math.min(4, cap)
+                            : cap;
+                        return raw >= 2 && raw % 2 !== 0 ? Math.max(2, raw - 1) : Math.max(2, raw);
+                    }
+                    if (sportCode === 'CAU_LONG' || sportCode === 'TENNIS' || sportCode === 'PICKLEBALL') return 2;
+                    if (sportCode === 'BONG_RO') return Math.min(6, cap);
+                    if (sportCode === 'BONG_DA') return Math.max(2, Math.min(cap, Math.floor(cap / 2)));
+                    return Math.max(2, Math.min(cap, Math.ceil(cap / 2)));
+                }
+
+                function presetsFor(sportCode, cap) {
+                    const all = (sportCode === 'CAU_LONG' || sportCode === 'TENNIS' || sportCode === 'PICKLEBALL')
+                        ? [
+                            { label: 'Đánh đơn 1v1 (2 người)', players: 2, type: 'GHEP_NGUOI' },
+                            { label: 'Đánh đôi 2v2 (4 người)', players: 4, type: 'TIM_DOI' }
+                        ]
+                        : sportCode === 'BONG_DA'
+                        ? [
+                            { label: 'Ghép lẻ (5 người)', players: 5, type: 'GHEP_NGUOI' },
+                            { label: '3v3 (6 người)', players: 6, type: 'TIM_DOI' },
+                            { label: '5v5 (10 người)', players: 10, type: 'TIM_DOI' },
+                            { label: '7v7 (14 người)', players: 14, type: 'TIM_DOI' },
+                            { label: '11v11 (22 người)', players: 22, type: 'TIM_DOI' }
+                        ]
+                        : sportCode === 'BONG_RO'
+                        ? [
+                            { label: '3v3 (6 người)', players: 6, type: 'GHEP_NGUOI' },
+                            { label: '5v5 (10 người)', players: 10, type: 'TIM_DOI' }
+                        ]
+                        : [
+                            { label: '2 người', players: 2, type: 'GHEP_NGUOI' },
+                            { label: `Đủ sân (${cap} người)`, players: cap, type: 'TIM_DOI' }
+                        ];
+                    return all.filter(p => p.players <= cap);
+                }
+
+                function updateSharePrice(recalcInput) {
+                    const info = currentSlotInfo();
+                    if (!info) return;
+                    let count = parseInt(maxInput.value, 10);
+                    if (Number.isNaN(count) || count < 2) count = 2;
+                    if (count > info.capacity) {
+                        count = info.capacity;
+                        maxInput.value = String(count);
+                    }
+                    const perPerson = Math.round(info.price / count);
+                    if (recalcInput) {
+                        shareInput.value = String(perPerson);
+                    }
+                    const entered = Math.max(0, Number(shareInput.value || 0));
+                    const totalExpected = entered * count;
+                    priceHint.textContent = `Giá sân ${fmt(info.price)} ÷ ${count} người = ${fmt(perPerson)}/người (Tổng dự kiến: ${fmt(totalExpected)}).`;
+                }
+
+                function renderPresets(info) {
+                    if (!presetsEl) return;
+                    presetsEl.innerHTML = '';
+                    presetsFor(info.sportCode, info.capacity).forEach(p => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'btn btn-sm btn-outline-secondary py-0 px-2';
+                        btn.style.minHeight = '30px';
+                        btn.textContent = p.label;
+                        btn.addEventListener('click', () => {
+                            typeSelect.value = p.type;
+                            maxInput.value = String(p.players);
+                            maxInput.step = p.type === 'TIM_DOI' ? '2' : '1';
+                            updateTypeHint(info);
+                            updateSharePrice(true);
+                        });
+                        presetsEl.appendChild(btn);
+                    });
+                }
+
+                function updateTypeHint(info) {
+                    if (!typeHint) return;
+                    typeHint.textContent = typeSelect.value === 'TIM_DOI'
+                        ? `Tìm đội giao hữu (${info.sportName}): dùng số chẵn để chia đều 2 đội (tối đa ${info.capacity} người).`
+                        : `Ghép người lẻ (${info.sportName}): cho phép 2–${info.capacity} người theo sức chứa sân.`;
+                }
+
+                function syncFromSlot(autoAdjustPlayers) {
+                    const info = currentSlotInfo();
+                    if (!info) return;
+                    sportInput.value = info.sportId;
+                    maxInput.min = '2';
+                    maxInput.max = String(info.capacity);
+                    maxInput.step = typeSelect.value === 'TIM_DOI' ? '2' : '1';
+                    sportHint.textContent = `Môn: ${info.sportName} • Loại sân: ${info.typeName} • Sức chứa tối đa: ${info.capacity} người • Giá sân: ${fmt(info.price)}.`;
+                    capacityHint.textContent = `Giới hạn phù hợp của sân: 2–${info.capacity} người.`;
+
+                    if (!titleEditedManually && titleInput) {
+                        titleInput.value = `${info.sportName} - ${info.courtName} (${info.dateShort})`;
+                    }
+
+                    if (autoAdjustPlayers) {
+                        maxInput.value = String(recommendedPlayers(info.sportCode, typeSelect.value, info.capacity));
+                    } else {
+                        const cur = parseInt(maxInput.value, 10) || 2;
+                        if (cur > info.capacity) maxInput.value = String(info.capacity);
+                    }
+
+                    updateTypeHint(info);
+                    renderPresets(info);
+                    updateSharePrice(autoAdjustPlayers);
+                }
+
+                slotSelect.addEventListener('change', () => syncFromSlot(true));
+                typeSelect.addEventListener('change', () => {
+                    const info = currentSlotInfo();
+                    if (!info) return;
+                    maxInput.step = typeSelect.value === 'TIM_DOI' ? '2' : '1';
+                    maxInput.value = String(recommendedPlayers(info.sportCode, typeSelect.value, info.capacity));
+                    updateTypeHint(info);
+                    updateSharePrice(true);
+                });
+                maxInput.addEventListener('input', () => updateSharePrice(true));
+                maxInput.addEventListener('change', () => updateSharePrice(true));
+                shareInput.addEventListener('input', () => updateSharePrice(false));
+
+                syncFromSlot(false);
+            })();
+        </script>
+    }
+}

@@ -159,6 +159,12 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
         var paid = OrderFinance.ComputeNetPaid(order.ThanhToanDons);
         var now = await service.ServerNow();
         var activeSlot = order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"));
+        ViewBag.MatchRoom = activeSlot is null
+            ? null
+            : await db.PhongGhepTrans.AsNoTracking()
+                .Where(r => r.ChiTietDatSanId == activeSlot.Id && r.TrangThai != "DA_HUY")
+                .OrderByDescending(r => r.Id)
+                .FirstOrDefaultAsync();
 
         ViewBag.Paid = paid;
         var canCancelByTime = activeSlot is not null && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > now;

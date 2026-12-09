@@ -5,7 +5,7 @@ using QuanLySanBai.Services;
 namespace QuanLySanBai.Controllers;
 public class CourtsController(QuanLySanBaiContext db, BookingService service) : Controller
 {
-    public async Task<IActionResult> Index(int? sportId,string? area,DateOnly? date,long? selectedCourtId=null,int page=1)
+    public async Task<IActionResult> Index(int? sportId,int? courtTypeId,string? area,DateOnly? date,long? selectedCourtId=null,int page=1)
     {
         if(!ModelState.IsValid || page<1 || page>10000) return BadRequest();
         var query=service.PublicCourts
@@ -14,6 +14,7 @@ public class CourtsController(QuanLySanBaiContext db, BookingService service) : 
             .Include(s=>s.HinhAnhSans)
             .AsQueryable();
         if(sportId.HasValue) query=query.Where(s=>s.LoaiSan.MonTheThaoId==sportId);
+        if(courtTypeId.HasValue) query=query.Where(s=>s.LoaiSanId==courtTypeId);
         if(!string.IsNullOrWhiteSpace(area)) query=query.Where(s=>s.CoSo.DiaChi.Contains(area));
         List<Models.Entities.San> courts;
         if(date.HasValue)
@@ -47,7 +48,9 @@ public class CourtsController(QuanLySanBaiContext db, BookingService service) : 
                 .Select(w => (decimal?)w.SoDuKhaDung)
                 .SingleOrDefaultAsync() ?? 0m;
         }
-        ViewBag.Sports=await db.MonTheThaos.Where(m=>m.TrangThai).ToListAsync(); ViewBag.Date=date; ViewBag.Area=area; ViewBag.SportId=sportId; ViewBag.Page=page; ViewBag.SelectedCourtId=previewTarget?.Id;
+        ViewBag.Sports=await db.MonTheThaos.AsNoTracking().Where(m=>m.TrangThai).OrderBy(m=>m.TenMon).ToListAsync();
+        ViewBag.CourtTypes=await db.LoaiSans.AsNoTracking().Include(t=>t.MonTheThao).Where(t=>t.MonTheThao.TrangThai).OrderBy(t=>t.MonTheThao.TenMon).ThenBy(t=>t.TenLoai).ToListAsync();
+        ViewBag.Date=date; ViewBag.Area=area; ViewBag.SportId=sportId; ViewBag.CourtTypeId=courtTypeId; ViewBag.Page=page; ViewBag.SelectedCourtId=previewTarget?.Id;
         return View(courts);
     }
     public async Task<IActionResult> Details([FromServices] IReviewService reviews, long id, DateOnly? date, int? star = null, int reviewPage = 1)
