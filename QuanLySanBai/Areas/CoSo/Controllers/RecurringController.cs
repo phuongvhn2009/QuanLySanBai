@@ -122,6 +122,31 @@ public class RecurringController(
         return RedirectToAction(nameof(Details), new { maNhom });
     }
 
+    [HttpGet]
+    public async Task<IActionResult> LookupCustomer(long facilityId, string? phone)
+    {
+        await operations.Require(Actor, facilityId, "TAO_DON");
+        var normalized = phone?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+            return Json(new { found = false });
+
+        var user = await db.NguoiDungs.AsNoTracking()
+            .Where(u => u.SoDienThoai == normalized)
+            .Select(u => new { u.HoVaTen, u.TrangThai, u.BiKhoaDatSan })
+            .SingleOrDefaultAsync();
+
+        if (user is null)
+            return Json(new { found = false, message = "Chưa tìm thấy tài khoản khớp SĐT này." });
+
+        return Json(new
+        {
+            found = true,
+            name = user.HoVaTen,
+            active = user.TrangThai,
+            lockedBooking = user.BiKhoaDatSan
+        });
+    }
+
     private async Task PopulateFacilityOptionsAsync(long facilityId)
     {
         var courts = await db.Sans.AsNoTracking()

@@ -1,129 +1,608 @@
 @model QuanLySanBai.ViewModels.PolicyForm
 @{
     ViewData["Title"] = "Thêm phiên bản chính sách hủy/đổi";
+    var todayIso = QuanLySanBai.Services.VietnamTime.Today.ToString("yyyy-MM-dd");
+    var fromIso = Model.From.ToString("yyyy-MM-dd");
+    var untilIso = Model.Until?.ToString("yyyy-MM-dd") ?? "";
+    var initialFeesJson = System.Text.Json.JsonSerializer.Serialize(
+        (Model.Fees.Count > 0 ? Model.Fees : [new QuanLySanBai.ViewModels.FeeForm()])
+        .OrderBy(f => f.From)
+        .Select(f => new
+        {
+            from = f.From,
+            until = f.Until,
+            cancelPercent = f.CancelPercent,
+            changePercent = f.ChangePercent
+        }));
 }
 
 <div class="page-heading mb-3">
     <div>
-        <p class="eyebrow mb-1">Chính sách đặt sân</p>
+        <p class="eyebrow mb-1">Chính sách hủy &amp; đổi lịch</p>
         <h1 class="mt-0 mb-1">Thêm phiên bản chính sách</h1>
-        <p class="text-muted small mb-0">Khoảng giờ áp dụng phải liên tục từ <code>0</code> giờ đến vô hạn (để trống ô <em>Đến giờ</em> ở dòng cuối).</p>
+        <p class="text-muted small mb-0">Thiết lập mức phí theo số giờ khách báo trước so với giờ chơi. Hệ thống tự nối tiếp các mốc liên tục từ <strong>0 giờ</strong> đến <strong>∞</strong>.</p>
     </div>
     <div class="action-row">
         <a class="btn btn-outline-secondary" href="/CoSo/Configuration?id=@Model.FacilityId">← Quay lại cấu hình</a>
     </div>
 </div>
 
-<form method="post" id="policyCreateForm" class="card p-3 p-sm-4 col-lg-9">
-    <div asp-validation-summary="All" class="text-danger small mb-2"></div>
-    <div class="alert alert-danger d-none py-2 px-3 small mb-3" role="alert" id="policyDateErrorBanner">
-        <strong>Lỗi ngày hiệu lực:</strong> <span id="policyDateErrorText"></span>
-    </div>
+<form method="post" id="policyCreateForm">
     <input asp-for="FacilityId" type="hidden" />
 
-    <div class="row g-3 mb-3">
-        <div class="col-12">
-            <label for="Name" class="form-label small fw-semibold">Tên chính sách</label>
-            <input asp-for="Name" class="form-control" placeholder="VD: Chính sách hủy/đổi tiêu chuẩn 2026" />
-        </div>
-        <div class="col-12 col-sm-6">
-            <label for="From" class="form-label small fw-semibold">Hiệu lực từ</label>
-            <input asp-for="From" type="date" class="form-control" />
-        </div>
-        <div class="col-12 col-sm-6">
-            <label for="Until" class="form-label small fw-semibold">Đến ngày (để trống = vô hạn)</label>
-            <input asp-for="Until" type="date" class="form-control" />
-        </div>
-    </div>
+    <div class="row g-4 align-items-start">
+        <div class="col-12 col-lg-8">
+            <div class="card p-3 p-sm-4">
+                <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+                <div class="alert alert-danger d-none py-2 px-3 small mb-3" role="alert" id="policyFormErrorBanner">
+                    <strong>Kiểm tra lại:</strong> <span id="policyFormErrorText"></span>
+                </div>
 
-    <div class="mb-4">
-        <label class="form-check d-flex align-items-center gap-2">
-            <input asp-for="AllowChange" class="form-check-input m-0" />
-            <span class="fw-semibold small">Cho phép khách đổi lịch (theo mức phí từng mốc thời gian)</span>
-        </label>
-    </div>
-
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-        <h2 class="h6 fw-bold mb-0">Các mốc phí theo số giờ trước trận</h2>
-        <button type="button" id="add-fee" class="btn btn-outline-secondary btn-sm">+ Thêm mức phí</button>
-    </div>
-
-    <div id="fees" class="d-flex flex-column gap-2 mb-4">
-        @for (int i = 0; i < Model.Fees.Count; i++)
-        {
-            <fieldset class="border rounded-3 p-3 bg-light m-0">
-                <legend class="h6 small fw-bold mb-2">Mức phí @(i + 1)</legend>
-                <div class="row g-2">
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small fw-semibold mb-1">Từ giờ</label>
-                        <input name="Fees[@i].From" type="number" min="0" step="0.01" value="@Model.Fees[i].From" class="form-control form-control-sm" required />
+                <!-- BƯỚC 1: MẪU GỢI Ý NHANH -->
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <span class="small fw-bold text-uppercase text-muted">1. Chọn nhanh mẫu thực tế (tùy chọn)</span>
+                        <span class="small text-muted">Bấm 1 lần để điền sẵn các mốc hợp lệ</span>
                     </div>
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small fw-semibold mb-1">Đến giờ</label>
-                        <input name="Fees[@i].Until" type="number" min="0" step="0.01" value="@Model.Fees[i].Until" class="form-control form-control-sm" placeholder="Trống = ∞" />
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small fw-semibold mb-1">Phí hủy (%)</label>
-                        <input name="Fees[@i].CancelPercent" type="number" min="0" max="100" step="0.01" value="@Model.Fees[i].CancelPercent" class="form-control form-control-sm" required />
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small fw-semibold mb-1">Phí đổi (%)</label>
-                        <input name="Fees[@i].ChangePercent" type="number" min="0" max="100" step="0.01" value="@Model.Fees[i].ChangePercent" class="form-control form-control-sm" required />
+                    <div class="row g-2" id="policyPresets">
+                        <div class="col-6 col-md-3">
+                            <button type="button" class="sb-policy-preset-btn w-100 h-100" data-preset="standard">
+                                <span class="fw-bold small d-block">Tiêu chuẩn</span>
+                                <span class="sb-policy-preset-sub">≥24h miễn phí · 6–24h 50%</span>
+                            </button>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <button type="button" class="sb-policy-preset-btn w-100 h-100" data-preset="flexible">
+                                <span class="fw-bold small d-block">Linh hoạt</span>
+                                <span class="sb-policy-preset-sub">≥4h miễn phí · &lt;4h 50%</span>
+                            </button>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <button type="button" class="sb-policy-preset-btn w-100 h-100" data-preset="strict">
+                                <span class="fw-bold small d-block">Nghiêm ngặt</span>
+                                <span class="sb-policy-preset-sub">≥48h miễn phí · &lt;12h 100%</span>
+                            </button>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <button type="button" class="sb-policy-preset-btn w-100 h-100" data-preset="nochange">
+                                <span class="fw-bold small d-block">Không đổi lịch</span>
+                                <span class="sb-policy-preset-sub">&lt;24h không hoàn · Tắt đổi</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </fieldset>
-        }
-    </div>
 
-    <div class="d-flex justify-content-end gap-2">
-        <a class="btn btn-outline-secondary" href="/CoSo/Configuration?id=@Model.FacilityId">Hủy</a>
-        <button class="btn btn-primary px-4">Lưu chính sách</button>
+                <!-- BƯỚC 2: THÔNG TIN & NGÀY HIỆU LỰC -->
+                <div class="mb-4">
+                    <div class="small fw-bold text-uppercase text-muted mb-2">2. Thông tin &amp; Thời gian áp dụng</div>
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label for="Name" class="form-label small fw-semibold mb-1">Tên chính sách</label>
+                            <input asp-for="Name" id="Name" class="form-control" placeholder="VD: Chính sách hủy/đổi tiêu chuẩn 2026" required />
+                        </div>
+
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1" for="policyFromBtn">Hiệu lực từ ngày</label>
+                            <div class="sb-dp-wrap">
+                                <input id="From" name="From" type="hidden" value="@fromIso" />
+                                <button type="button" id="policyFromBtn" class="sb-dp-trigger" aria-expanded="false">
+                                    <span id="policyFromDisplay">@Model.From.ToString("dd/MM/yyyy")</span>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                                </button>
+                                <div id="policyFromPop" class="sb-dp-popover d-none" role="dialog" aria-label="Chọn ngày bắt đầu hiệu lực"></div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-sm-6">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-semibold m-0" for="policyUntilBtn">Đến ngày</label>
+                                <button type="button" id="policyUntilClearBtn" class="btn btn-link btn-sm p-0 text-decoration-none small @(Model.Until.HasValue ? "" : "d-none")">Đặt vô thời hạn</button>
+                            </div>
+                            <div class="sb-dp-wrap">
+                                <input id="Until" name="Until" type="hidden" value="@untilIso" />
+                                <button type="button" id="policyUntilBtn" class="sb-dp-trigger" aria-expanded="false">
+                                    <span id="policyUntilDisplay" class="@(Model.Until.HasValue ? "" : "text-muted fw-normal")">@(Model.Until.HasValue ? Model.Until.Value.ToString("dd/MM/yyyy") : "Vô thời hạn")</span>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                                </button>
+                                <div id="policyUntilPop" class="sb-dp-popover sb-dp-popover-end d-none" role="dialog" aria-label="Chọn ngày kết thúc hiệu lực"></div>
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="p-3 rounded-3 border bg-light">
+                                <div class="form-check form-switch m-0">
+                                    <input asp-for="AllowChange" id="AllowChange" class="form-check-input" role="switch" />
+                                    <label class="form-check-label fw-semibold small" for="AllowChange">Cho phép khách tự đổi lịch sang khung giờ khác</label>
+                                </div>
+                                <div class="small text-muted mt-1" id="allowChangeHint">Khi bật, khách có thể đổi lịch và chịu phí đổi tương ứng từng mốc giờ bên dưới.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BƯỚC 3: CÁC MỐC PHÍ TỰ NỐI TIẾP -->
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <div>
+                            <div class="small fw-bold text-uppercase text-muted">3. Quy định mức phí theo số giờ trước trận</div>
+                            <div class="small text-muted">Chỉ cần nhập mốc chuyển tiếp ở cột <strong>Đến (giờ)</strong> — mốc sau tự nối tiếp liền mạch, dòng cuối tự động là <strong>Trở lên (∞)</strong>.</div>
+                        </div>
+                        <button type="button" id="add-fee" class="btn btn-outline-primary btn-sm">+ Thêm mốc thời gian</button>
+                    </div>
+
+                    <div id="fees" class="d-flex flex-column gap-2"></div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+                    <a class="btn btn-outline-secondary" href="/CoSo/Configuration?id=@Model.FacilityId">Hủy</a>
+                    <button type="submit" class="btn btn-primary px-4">Lưu chính sách</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- XEM TRƯỚC HIỂN THỊ CHO KHÁCH -->
+        <div class="col-12 col-lg-4">
+            <div class="card p-3 p-sm-4 sticky-top" style="top: 84px;">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <h2 class="h6 fw-bold mb-0">Khách hàng sẽ thấy</h2>
+                    <span id="prevChangeBadge" class="sb-pill sb-pill-info">Được đổi lịch</span>
+                </div>
+                <div class="fw-bold mb-1" id="prevPolicyName">Chính sách hủy/đổi</div>
+                <div class="small text-muted mb-3" id="prevPolicyDates">Hiệu lực: —</div>
+
+                <div class="sb-policy-timeline mb-2" id="prevTimelineBar"></div>
+                <div class="d-flex justify-content-between small text-muted mb-3" id="prevTimelineTicks"></div>
+
+                <div class="d-flex flex-column gap-2" id="prevTierList"></div>
+            </div>
+        </div>
     </div>
 </form>
 
 @section Scripts {
     <script>
-        document.getElementById('add-fee').addEventListener('click', () => {
-            const host = document.getElementById('fees');
-            const i = host.children.length;
-            const node = host.firstElementChild.cloneNode(true);
-            node.querySelector('legend').textContent = 'Mức phí ' + (i + 1);
-            node.querySelectorAll('input').forEach(x => {
-                x.name = x.name.replace(/Fees\[\d+\]/, 'Fees[' + i + ']');
-                x.value = '';
-            });
-            host.appendChild(node);
-        });
-
         (() => {
+            const initialFees = @Html.Raw(initialFeesJson);
+            const todayIso = '@todayIso';
+
+            const presets = {
+                standard: {
+                    defaultName: 'Chính sách tiêu chuẩn',
+                    allowChange: true,
+                    fees: [
+                        { from: 0, until: 6, cancelPercent: 100, changePercent: 50 },
+                        { from: 6, until: 24, cancelPercent: 50, changePercent: 20 },
+                        { from: 24, until: null, cancelPercent: 0, changePercent: 0 }
+                    ]
+                },
+                flexible: {
+                    defaultName: 'Chính sách linh hoạt',
+                    allowChange: true,
+                    fees: [
+                        { from: 0, until: 4, cancelPercent: 50, changePercent: 0 },
+                        { from: 4, until: null, cancelPercent: 0, changePercent: 0 }
+                    ]
+                },
+                strict: {
+                    defaultName: 'Chính sách giờ cao điểm',
+                    allowChange: true,
+                    fees: [
+                        { from: 0, until: 12, cancelPercent: 100, changePercent: 100 },
+                        { from: 12, until: 48, cancelPercent: 50, changePercent: 30 },
+                        { from: 48, until: null, cancelPercent: 0, changePercent: 0 }
+                    ]
+                },
+                nochange: {
+                    defaultName: 'Chính sách không đổi lịch',
+                    allowChange: false,
+                    fees: [
+                        { from: 0, until: 24, cancelPercent: 100, changePercent: 0 },
+                        { from: 24, until: null, cancelPercent: 50, changePercent: 0 }
+                    ]
+                }
+            };
+
             const form = document.getElementById('policyCreateForm');
+            const nameInput = document.getElementById('Name');
+            const allowChangeCb = document.getElementById('AllowChange');
+            const allowChangeHint = document.getElementById('allowChangeHint');
+            const feesHost = document.getElementById('fees');
+            const addFeeBtn = document.getElementById('add-fee');
+            const errBanner = document.getElementById('policyFormErrorBanner');
+            const errText = document.getElementById('policyFormErrorText');
+            const presetBtns = [...document.querySelectorAll('.sb-policy-preset-btn')];
+
             const pFrom = document.getElementById('From');
             const pUntil = document.getElementById('Until');
-            const errBox = document.getElementById('policyDateErrorBanner');
-            const errTxt = document.getElementById('policyDateErrorText');
-            function syncPolicyDates() {
-                if (!pFrom || !pUntil) return true;
-                if (pFrom.value) pUntil.min = pFrom.value;
-                else pUntil.removeAttribute('min');
-                if (pUntil.value) pFrom.max = pUntil.value;
-                else pFrom.removeAttribute('max');
+            const pFromBtn = document.getElementById('policyFromBtn');
+            const pUntilBtn = document.getElementById('policyUntilBtn');
+            const pFromDisp = document.getElementById('policyFromDisplay');
+            const pUntilDisp = document.getElementById('policyUntilDisplay');
+            const pUntilClearBtn = document.getElementById('policyUntilClearBtn');
+            const pFromPop = document.getElementById('policyFromPop');
+            const pUntilPop = document.getElementById('policyUntilPop');
 
-                const invalid = Boolean(pFrom.value && pUntil.value && pUntil.value < pFrom.value);
-                pUntil.setCustomValidity(invalid ? 'Ngày hết hiệu lực phải sau hoặc bằng Hiệu lực từ.' : '');
-                if (errBox && errTxt) {
-                    errTxt.textContent = invalid ? 'Ngày hết hiệu lực không được nhỏ hơn Hiệu lực từ.' : '';
-                    errBox.classList.toggle('d-none', !invalid);
+            const prevName = document.getElementById('prevPolicyName');
+            const prevDates = document.getElementById('prevPolicyDates');
+            const prevChangeBadge = document.getElementById('prevChangeBadge');
+            const prevTimelineBar = document.getElementById('prevTimelineBar');
+            const prevTimelineTicks = document.getElementById('prevTimelineTicks');
+            const prevTierList = document.getElementById('prevTierList');
+
+            let tiers = Array.isArray(initialFees) && initialFees.length > 0
+                ? initialFees.map(f => ({
+                    from: Number(f.from) || 0,
+                    until: f.until === null || f.until === undefined || f.until === '' ? null : Number(f.until),
+                    cancelPercent: Number(f.cancelPercent) || 0,
+                    changePercent: Number(f.changePercent) || 0
+                }))
+                : [{ from: 0, until: null, cancelPercent: 0, changePercent: 0 }];
+
+            function normalizeChain() {
+                if (tiers.length === 0) tiers = [{ from: 0, until: null, cancelPercent: 0, changePercent: 0 }];
+                tiers[0].from = 0;
+                for (let i = 0; i < tiers.length; i++) {
+                    if (i > 0) tiers[i].from = Number(tiers[i - 1].until);
+                    if (i === tiers.length - 1) {
+                        tiers[i].until = null;
+                    } else if (tiers[i].until === null || isNaN(tiers[i].until) || tiers[i].until <= tiers[i].from) {
+                        tiers[i].until = tiers[i].from + 6;
+                    }
+                    tiers[i].cancelPercent = Math.min(100, Math.max(0, Number(tiers[i].cancelPercent) || 0));
+                    tiers[i].changePercent = allowChangeCb?.checked
+                        ? Math.min(100, Math.max(0, Number(tiers[i].changePercent) || 0))
+                        : 0;
                 }
-                return !invalid;
             }
-            [pFrom, pUntil].forEach(el => {
-                el?.addEventListener('change', syncPolicyDates);
-                el?.addEventListener('input', syncPolicyDates);
+
+            function describeTier(t, idx, total) {
+                const isLast = idx === total - 1 || t.until === null;
+                if (idx === 0 && isLast) return 'Mọi thời điểm trước giờ chơi (từ 0 giờ trở lên)';
+                if (idx === 0) return `Sát giờ chơi (trong vòng ${t.until} tiếng trước trận)`;
+                if (isLast) return `Báo trước từ ${t.from} tiếng trở lên`;
+                return `Trước giờ chơi từ ${t.from} đến ${t.until} tiếng`;
+            }
+
+            function renderTiers() {
+                normalizeChain();
+                const allowChg = Boolean(allowChangeCb?.checked);
+                feesHost.innerHTML = tiers.map((t, i) => {
+                    const isLast = i === tiers.length - 1;
+                    const desc = describeTier(t, i, tiers.length);
+                    const refundPct = Math.round((100 - t.cancelPercent) * 100) / 100;
+                    return `
+                    <div class="sb-policy-tier" data-tier-idx="${i}">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="sb-pill sb-pill-info">Mốc ${i + 1}</span>
+                                <span class="small fw-semibold text-dark">${desc}</span>
+                            </div>
+                            ${tiers.length > 1
+                                ? `<button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none fw-semibold" data-remove-tier="${i}">× Xóa mốc</button>`
+                                : ''}
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Từ (giờ trước trận)</label>
+                                <input type="hidden" name="Fees[${i}].From" value="${t.from}" />
+                                <div class="sb-policy-locked">${t.from} giờ${i === 0 ? ' · Sát giờ' : ''}</div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Đến (giờ trước trận)</label>
+                                ${isLast
+                                    ? `<input type="hidden" name="Fees[${i}].Until" value="" />
+                                       <div class="sb-policy-locked">∞ · Trở lên</div>`
+                                    : `<div class="input-group input-group-sm">
+                                           <input name="Fees[${i}].Until" type="number" min="${t.from + 1}" step="1" value="${t.until}" class="form-control form-control-sm sb-tier-until" data-idx="${i}" required />
+                                           <span class="input-group-text">giờ</span>
+                                       </div>`}
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Phí hủy (%) <span class="text-muted fw-normal">· Hoàn ${refundPct}%</span></label>
+                                <div class="input-group input-group-sm">
+                                    <input name="Fees[${i}].CancelPercent" type="number" min="0" max="100" step="1" value="${t.cancelPercent}" class="form-control form-control-sm sb-tier-cancel" data-idx="${i}" required />
+                                    <span class="input-group-text">%</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Phí đổi lịch (%)</label>
+                                ${allowChg
+                                    ? `<div class="input-group input-group-sm">
+                                           <input name="Fees[${i}].ChangePercent" type="number" min="0" max="100" step="1" value="${t.changePercent}" class="form-control form-control-sm sb-tier-change" data-idx="${i}" required />
+                                           <span class="input-group-text">%</span>
+                                       </div>`
+                                    : `<input type="hidden" name="Fees[${i}].ChangePercent" value="0" />
+                                       <div class="sb-policy-locked text-muted fw-normal">Không áp dụng</div>`}
+                            </div>
+                        </div>
+                    </div>`;
+                }).join('');
+
+                bindTierInputs();
+                renderPreview();
+            }
+
+            function bindTierInputs() {
+                feesHost.querySelectorAll('.sb-tier-until').forEach(inp => {
+                    const applyUntil = (rerender) => {
+                        const i = Number(inp.dataset.idx);
+                        const raw = Number(inp.value);
+                        if (!isNaN(raw) && raw > tiers[i].from) {
+                            tiers[i].until = raw;
+                            for (let k = i + 1; k < tiers.length; k++) {
+                                tiers[k].from = tiers[k - 1].until;
+                                if (k < tiers.length - 1 && (tiers[k].until === null || tiers[k].until <= tiers[k].from)) {
+                                    tiers[k].until = tiers[k].from + 6;
+                                }
+                            }
+                            if (!rerender) {
+                                const nextRow = feesHost.querySelector(`[data-tier-idx="${i + 1}"]`);
+                                const nextFromInp = nextRow?.querySelector(`input[name="Fees[${i + 1}].From"]`);
+                                const nextFromBox = nextRow?.querySelector('.sb-policy-locked');
+                                if (nextFromInp) nextFromInp.value = String(tiers[i + 1].from);
+                                if (nextFromBox) nextFromBox.textContent = `${tiers[i + 1].from} giờ`;
+                                renderPreview();
+                                return;
+                            }
+                        }
+                        if (rerender) renderTiers();
+                    };
+                    inp.addEventListener('input', () => applyUntil(false));
+                    inp.addEventListener('change', () => applyUntil(true));
+                });
+                feesHost.querySelectorAll('.sb-tier-cancel').forEach(inp => {
+                    inp.addEventListener('input', () => {
+                        const i = Number(inp.dataset.idx);
+                        tiers[i].cancelPercent = Math.min(100, Math.max(0, Number(inp.value) || 0));
+                        const lbl = inp.closest('.col-6')?.querySelector('label span');
+                        if (lbl) lbl.textContent = `· Hoàn ${Math.round((100 - tiers[i].cancelPercent) * 100) / 100}%`;
+                        renderPreview();
+                    });
+                });
+                feesHost.querySelectorAll('.sb-tier-change').forEach(inp => {
+                    inp.addEventListener('input', () => {
+                        const i = Number(inp.dataset.idx);
+                        tiers[i].changePercent = Math.min(100, Math.max(0, Number(inp.value) || 0));
+                        renderPreview();
+                    });
+                });
+                feesHost.querySelectorAll('[data-remove-tier]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const i = Number(btn.dataset.removeTier);
+                        if (tiers.length <= 1) return;
+                        tiers.splice(i, 1);
+                        renderTiers();
+                    });
+                });
+            }
+
+            function renderPreview() {
+                const nm = (nameInput?.value || '').trim();
+                if (prevName) prevName.textContent = nm || 'Chính sách mới (chưa đặt tên)';
+
+                const fTxt = pFromDisp?.textContent || '—';
+                const uTxt = pUntil?.value ? (pUntilDisp?.textContent || '—') : 'Vô thời hạn';
+                if (prevDates) prevDates.textContent = `Hiệu lực: ${fTxt} – ${uTxt}`;
+
+                const allowChg = Boolean(allowChangeCb?.checked);
+                if (prevChangeBadge) {
+                    prevChangeBadge.className = allowChg ? 'sb-pill sb-pill-success' : 'sb-pill sb-pill-neutral';
+                    prevChangeBadge.textContent = allowChg ? 'Được đổi lịch' : 'Không cho đổi lịch';
+                }
+                if (allowChangeHint) {
+                    allowChangeHint.textContent = allowChg
+                        ? 'Khi bật, khách có thể đổi lịch và chịu phí đổi tương ứng từng mốc giờ bên dưới.'
+                        : 'Đang tắt: khách chỉ có thể hủy đơn theo bảng phí hủy, không thể đổi sang giờ khác.';
+                }
+
+                if (prevTimelineBar && prevTimelineTicks) {
+                    prevTimelineBar.innerHTML = tiers.map(t => {
+                        const cls = t.cancelPercent >= 70
+                            ? 'sb-policy-seg-high'
+                            : (t.cancelPercent > 0 ? 'sb-policy-seg-mid' : 'sb-policy-seg-free');
+                        return `<div class="${cls} flex-grow-1" title="Phí hủy ${t.cancelPercent}%"></div>`;
+                    }).join('');
+                    prevTimelineTicks.innerHTML = `<span>0h</span>` +
+                        tiers.slice(0, -1).map(t => `<span>${t.until}h</span>`).join('') +
+                        `<span>∞</span>`;
+                }
+
+                if (prevTierList) {
+                    prevTierList.innerHTML = tiers.map((t, i) => {
+                        const isLast = i === tiers.length - 1;
+                        const rangeLbl = (i === 0 && isLast)
+                            ? 'Mọi thời điểm (≥ 0h)'
+                            : (i === 0 ? `Dưới ${t.until} giờ trước trận` : (isLast ? `Từ ${t.from} giờ trở lên` : `Từ ${t.from} – ${t.until} giờ`));
+                        const refundPct = Math.round((100 - t.cancelPercent) * 100) / 100;
+                        const badgeCls = t.cancelPercent >= 70 ? 'text-danger' : (t.cancelPercent > 0 ? 'text-warning' : 'text-success');
+                        return `
+                        <div class="p-2 px-3 rounded-3 border bg-light small">
+                            <div class="fw-bold text-dark">${rangeLbl}</div>
+                            <div class="d-flex justify-content-between mt-1">
+                                <span>Hủy đơn: <strong class="${badgeCls}">phí ${t.cancelPercent}%</strong> (hoàn ${refundPct}%)</span>
+                            </div>
+                            ${allowChg ? `<div class="text-muted">Đổi lịch: phí <strong>${t.changePercent}%</strong></div>` : ''}
+                        </div>`;
+                    }).join('');
+                }
+            }
+
+            addFeeBtn?.addEventListener('click', () => {
+                presetBtns.forEach(b => b.classList.remove('active'));
+                const last = tiers[tiers.length - 1];
+                const step = last.from === 0 ? 6 : (last.from < 24 ? 18 : 24);
+                const splitAt = last.from + step;
+                last.until = splitAt;
+                tiers.push({
+                    from: splitAt,
+                    until: null,
+                    cancelPercent: Math.max(0, last.cancelPercent - 50),
+                    changePercent: allowChangeCb?.checked ? Math.max(0, last.changePercent - 20) : 0
+                });
+                renderTiers();
             });
+
+            presetBtns.forEach(btn => btn.addEventListener('click', () => {
+                const p = presets[btn.dataset.preset];
+                if (!p) return;
+                presetBtns.forEach(b => b.classList.toggle('active', b === btn));
+                if (nameInput && !nameInput.value.trim()) nameInput.value = p.defaultName;
+                if (allowChangeCb) allowChangeCb.checked = p.allowChange;
+                tiers = p.fees.map(f => ({ ...f }));
+                renderTiers();
+            }));
+
+            nameInput?.addEventListener('input', renderPreview);
+            allowChangeCb?.addEventListener('change', renderTiers);
+
+            // Vietnamese Date Pickers (.sb-dp-*)
+            const monthNames = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'];
+            function parseIsoDate(s) {
+                if (!s) return null;
+                const [y, m, d] = s.split('-').map(Number);
+                return new Date(y, m - 1, d);
+            }
+            function toIsoDate(dt) {
+                return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            }
+            function toVnDate(dt) {
+                return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()}`;
+            }
+            function syncDatesDisplay() {
+                const st = parseIsoDate(pFrom?.value) || parseIsoDate(todayIso);
+                if (pFrom && st) pFrom.value = toIsoDate(st);
+                if (pFromDisp && st) pFromDisp.textContent = toVnDate(st);
+
+                let en = parseIsoDate(pUntil?.value);
+                if (en && st && en < st) {
+                    en = new Date(st);
+                    if (pUntil) pUntil.value = toIsoDate(en);
+                }
+                if (pUntilDisp) {
+                    if (en) {
+                        pUntilDisp.textContent = toVnDate(en);
+                        pUntilDisp.classList.remove('text-muted', 'fw-normal');
+                    } else {
+                        pUntilDisp.textContent = 'Vô thời hạn';
+                        pUntilDisp.classList.add('text-muted', 'fw-normal');
+                    }
+                }
+                pUntilClearBtn?.classList.toggle('d-none', !en);
+                renderPreview();
+            }
+            function closePops() {
+                pFromPop?.classList.add('d-none');
+                pUntilPop?.classList.add('d-none');
+                pFromBtn?.setAttribute('aria-expanded', 'false');
+                pUntilBtn?.setAttribute('aria-expanded', 'false');
+            }
+            function renderCalendar(pop, btn, targetInput, minIso, viewDate) {
+                const year = viewDate.getFullYear();
+                const month = viewDate.getMonth();
+                const minDt = parseIsoDate(minIso) || new Date(2020, 0, 1);
+                const selectedIso = targetInput.value || '';
+                const firstDay = new Date(year, month, 1);
+                const startOffset = (firstDay.getDay() + 6) % 7;
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const prevMonthLast = new Date(year, month, 0);
+                const canPrev = prevMonthLast >= minDt;
+
+                let html = `<div class="sb-dp-head">
+                    <button type="button" class="sb-dp-nav-btn" data-nav="-1" ${canPrev ? '' : 'disabled'} aria-label="Tháng trước">&#8249;</button>
+                    <div class="fw-bold small">${monthNames[month]} ${year}</div>
+                    <button type="button" class="sb-dp-nav-btn" data-nav="1" aria-label="Tháng sau">&#8250;</button>
+                </div>
+                <div class="sb-dp-weekdays"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div>
+                <div class="sb-dp-grid">`;
+
+                for (let b = 0; b < startOffset; b++) html += '<span></span>';
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const dt = new Date(year, month, d);
+                    const iso = toIsoDate(dt);
+                    const disabled = dt < minDt;
+                    const cls = ['sb-dp-day', disabled ? 'is-disabled' : '', iso === selectedIso ? 'is-selected' : ''].filter(Boolean).join(' ');
+                    html += `<button type="button" class="${cls}" data-iso="${iso}" ${disabled ? 'disabled' : ''}>${d}</button>`;
+                }
+                html += '</div>';
+                pop.innerHTML = html;
+
+                pop.querySelectorAll('.sb-dp-nav-btn').forEach(nb => nb.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const dir = Number(nb.dataset.nav);
+                    renderCalendar(pop, btn, targetInput, minIso, new Date(year, month + dir, 1));
+                }));
+                pop.querySelectorAll('.sb-dp-day[data-iso]').forEach(dbtn => dbtn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    targetInput.value = dbtn.dataset.iso;
+                    syncDatesDisplay();
+                    closePops();
+                }));
+            }
+            pFromBtn?.addEventListener('click', e => {
+                e.stopPropagation();
+                const isOpen = !pFromPop.classList.contains('d-none');
+                closePops();
+                if (!isOpen) {
+                    const base = parseIsoDate(pFrom.value) || parseIsoDate(todayIso);
+                    renderCalendar(pFromPop, pFromBtn, pFrom, '2020-01-01', new Date(base.getFullYear(), base.getMonth(), 1));
+                    pFromPop.classList.remove('d-none');
+                    pFromBtn.setAttribute('aria-expanded', 'true');
+                }
+            });
+            pUntilBtn?.addEventListener('click', e => {
+                e.stopPropagation();
+                const isOpen = !pUntilPop.classList.contains('d-none');
+                closePops();
+                if (!isOpen) {
+                    const minIso = pFrom.value || todayIso;
+                    const base = parseIsoDate(pUntil.value) || parseIsoDate(minIso);
+                    renderCalendar(pUntilPop, pUntilBtn, pUntil, minIso, new Date(base.getFullYear(), base.getMonth(), 1));
+                    pUntilPop.classList.remove('d-none');
+                    pUntilBtn.setAttribute('aria-expanded', 'true');
+                }
+            });
+            pUntilClearBtn?.addEventListener('click', () => {
+                pUntil.value = '';
+                syncDatesDisplay();
+                closePops();
+            });
+            document.addEventListener('click', e => {
+                if (!e.target.closest('.sb-dp-wrap')) closePops();
+            });
+
             form?.addEventListener('submit', e => {
-                if (!syncPolicyDates()) e.preventDefault();
+                errBanner?.classList.add('d-none');
+                const showErr = msg => {
+                    e.preventDefault();
+                    if (errText && errBanner) {
+                        errText.textContent = msg;
+                        errBanner.classList.remove('d-none');
+                        errBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                };
+                if (!nameInput?.value.trim()) {
+                    showErr('Vui lòng nhập Tên chính sách.');
+                    nameInput?.focus();
+                    return;
+                }
+                if (pFrom.value && pUntil.value && pUntil.value < pFrom.value) {
+                    showErr('Ngày kết thúc hiệu lực phải sau hoặc bằng ngày bắt đầu.');
+                    return;
+                }
+                for (let i = 0; i < tiers.length; i++) {
+                    if (i < tiers.length - 1 && (tiers[i].until === null || tiers[i].until <= tiers[i].from)) {
+                        showErr(`Mốc ${i + 1}: Giờ kết thúc phải lớn hơn ${tiers[i].from} giờ.`);
+                        return;
+                    }
+                    if (tiers[i].cancelPercent < 0 || tiers[i].cancelPercent > 100 || tiers[i].changePercent < 0 || tiers[i].changePercent > 100) {
+                        showErr(`Mốc ${i + 1}: Tỷ lệ phí phải nằm trong khoảng 0% đến 100%.`);
+                        return;
+                    }
+                }
             });
-            syncPolicyDates();
+
+            renderTiers();
+            syncDatesDisplay();
         })();
     </script>
 }

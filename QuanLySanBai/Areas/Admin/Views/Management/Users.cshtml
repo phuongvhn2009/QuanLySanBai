@@ -1,8 +1,195 @@
 @using QuanLySanBai.Services
 @model List<QuanLySanBai.Models.Entities.NguoiDung>
-@{ ViewData["Title"]="Người dùng"; var actor=AccessService.UserId(User); }
-<div class="page-heading"><div><h1>Người dùng</h1><p class="text-muted">Tra cứu và quản lý trạng thái tài khoản.</p></div></div>
-<form method="get" class="card p-3 mb-4"><label for="search" class="form-label small fw-semibold mb-1">Tên hoặc số điện thoại</label><div class="action-row"><input id="search" name="search" value="@Context.Request.Query["search"]" class="form-control sb-inline-input" placeholder="Nhập để tìm tài khoản" /><button class="btn btn-primary">Tìm kiếm</button><a class="btn btn-outline-secondary" asp-action="Users">Xóa bộ lọc</a></div></form>
-<div class="card"><div class="table-responsive"><table class="table align-middle mb-0 table-mobile-cards"><thead><tr><th>Người dùng</th><th>Liên hệ</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead><tbody>
-@foreach(var u in Model) { <tr><td data-label="Người dùng"><span>@u.HoVaTen @if(u.Id==actor) { <span class="role-label">Bạn</span> }</span></td><td data-label="Liên hệ"><div>@u.SoDienThoai<br /><span class="text-muted small">@u.Email</span></div></td><td data-label="Trạng thái"><span class="status-label">@(u.TrangThai ? "Hoạt động" : "Đã khóa")</span></td><td data-label="Thao tác" class="text-end sb-mobile-action-cell">@if(u.Id!=actor) { <form asp-action="SetActive" method="post" data-confirm="@(u.TrangThai ? "Khóa tài khoản này? Người dùng sẽ bị đăng xuất và không thể đăng nhập." : "Mở khóa để tài khoản này đăng nhập lại?")"><input name="id" value="@u.Id" type="hidden" /><input name="active" value="@((!u.TrangThai).ToString().ToLowerInvariant())" type="hidden" /><button class="btn @(u.TrangThai ? "btn-outline-danger" : "btn-outline-primary")">@(u.TrangThai ? "Khóa tài khoản" : "Mở khóa")</button></form> } else { <span class="text-muted small">Đang đăng nhập</span> }</td></tr> }
-</tbody></table></div></div><p class="text-muted small mt-3">Hiển thị tối đa 200 tài khoản. Dùng tìm kiếm để thu hẹp kết quả.</p>
+@{
+    ViewData["Title"] = "Người dùng";
+    var actor = AccessService.UserId(User);
+    var totalUsers = (int)(ViewBag.TotalUsers ?? Model.Count);
+    var activeUsers = (int)(ViewBag.ActiveUsers ?? Model.Count(u => u.TrangThai));
+    var lockedUsers = (int)(ViewBag.LockedUsers ?? Model.Count(u => !u.TrangThai));
+    var search = ViewBag.Search as string;
+    var statusFilter = ViewBag.StatusFilter as string;
+    var roleFilter = ViewBag.RoleFilter as string;
+}
+
+<div class="page-heading mb-4">
+    <div>
+        <a href="/Admin" class="small text-decoration-none">← Tổng quan quản trị</a>
+        <h1 class="mt-1 mb-1">Quản lý người dùng</h1>
+        <p class="text-muted mb-0">Tra cứu tài khoản toàn hệ thống, kiểm tra vai trò và khóa/mở khóa quyền đăng nhập.</p>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-navy">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Tổng tài khoản</div>
+                <div class="sb-kpi-value">@totalUsers</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đang hoạt động</div>
+                <div class="sb-kpi-value">@activeUsers</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon @(lockedUsers > 0 ? "is-red" : "is-amber")">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đang khóa</div>
+                <div class="sb-kpi-value">@lockedUsers</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<form method="get" class="card p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-5">
+            <label for="search" class="form-label small fw-semibold mb-1">Tên, SĐT hoặc Email</label>
+            <input id="search" name="search" value="@search" class="form-control form-control-sm" placeholder="Nhập để tìm tài khoản..." />
+        </div>
+        <div class="col-6 col-md-2">
+            <label for="status" class="form-label small fw-semibold mb-1">Trạng thái</label>
+            <select id="status" name="status" class="form-select form-select-sm">
+                <option value="" selected="@(string.IsNullOrEmpty(statusFilter))">Tất cả</option>
+                <option value="active" selected="@(statusFilter == "active")">Hoạt động</option>
+                <option value="locked" selected="@(statusFilter == "locked")">Đã khóa</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label for="role" class="form-label small fw-semibold mb-1">Vai trò</label>
+            <select id="role" name="role" class="form-select form-select-sm">
+                <option value="" selected="@(string.IsNullOrEmpty(roleFilter))">Tất cả vai trò</option>
+                <option value="ADMIN" selected="@(roleFilter == "ADMIN")">Quản trị viên</option>
+                <option value="CHU_SAN" selected="@(roleFilter == "CHU_SAN")">Chủ cơ sở</option>
+                <option value="KHACH_HANG" selected="@(roleFilter == "KHACH_HANG")">Khách hàng</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Tìm kiếm</button>
+            @if (!string.IsNullOrWhiteSpace(search) || !string.IsNullOrEmpty(statusFilter) || !string.IsNullOrEmpty(roleFilter))
+            {
+                <a class="btn btn-outline-secondary btn-sm" asp-action="Users">Đặt lại</a>
+            }
+        </div>
+    </div>
+</form>
+
+<div class="card p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h2 class="h5 m-0">Danh sách tài khoản</h2>
+        <span class="small text-muted">Hiển thị <strong>@Model.Count</strong> tài khoản (tối đa 200)</span>
+    </div>
+
+    @if (Model.Count == 0)
+    {
+        <div class="empty-state py-4">Không tìm thấy tài khoản nào phù hợp.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0 table-mobile-cards">
+                <thead>
+                    <tr>
+                        <th>Người dùng</th>
+                        <th>Vai trò</th>
+                        <th>Liên hệ</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in Model)
+                    {
+                        var initials = string.IsNullOrWhiteSpace(u.HoVaTen)
+                            ? "?"
+                            : u.HoVaTen.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Last().Substring(0, 1).ToUpperInvariant();
+                        var roles = u.NguoiDungVaiTros
+                            .Select(r => r.VaiTro?.MaVaiTro)
+                            .Where(c => !string.IsNullOrWhiteSpace(c))
+                            .Distinct()
+                            .ToList();
+
+                        <tr>
+                            <td data-label="Người dùng">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="sb-user-avatar" aria-hidden="true">@initials</span>
+                                    <div>
+                                        <div class="fw-semibold">
+                                            @u.HoVaTen
+                                            @if (u.Id == actor)
+                                            {
+                                                <span class="role-label ms-1">Bạn</span>
+                                            }
+                                        </div>
+                                        <div class="small text-muted">ID #@u.Id · Uy tín @u.DiemUyTin</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td data-label="Vai trò">
+                                <div class="d-flex flex-wrap gap-1">
+                                    @if (roles.Count == 0)
+                                    {
+                                        <span class="sb-pill sb-pill-neutral">Khách hàng</span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var rc in roles)
+                                        {
+                                            var rLabel = rc == "ADMIN" ? "Quản trị viên" : rc == "CHU_SAN" ? "Chủ cơ sở" : "Khách hàng";
+                                            var rClass = rc == "ADMIN" ? "sb-pill-danger" : rc == "CHU_SAN" ? "sb-pill-info" : "sb-pill-neutral";
+                                            <span class="sb-pill @rClass">@rLabel</span>
+                                        }
+                                    }
+                                </div>
+                            </td>
+                            <td data-label="Liên hệ">
+                                <div>
+                                    <div class="fw-semibold">@u.SoDienThoai</div>
+                                    <div class="text-muted small">@(string.IsNullOrWhiteSpace(u.Email) ? "Chưa có email" : u.Email)</div>
+                                </div>
+                            </td>
+                            <td data-label="Trạng thái">
+                                <span class="sb-pill @(u.TrangThai ? "sb-pill-success" : "sb-pill-danger")">
+                                    @(u.TrangThai ? "Hoạt động" : "Đã khóa")
+                                </span>
+                            </td>
+                            <td data-label="Thao tác" class="text-end sb-mobile-action-cell">
+                                @if (u.Id != actor)
+                                {
+                                    <form asp-action="SetActive" method="post" class="m-0" data-confirm="@(u.TrangThai ? $"Khóa tài khoản {u.HoVaTen}? Người dùng sẽ bị đăng xuất và không thể đăng nhập." : $"Mở khóa để tài khoản {u.HoVaTen} đăng nhập lại?")">
+                                        <input name="id" value="@u.Id" type="hidden" />
+                                        <input name="active" value="@((!u.TrangThai).ToString().ToLowerInvariant())" type="hidden" />
+                                        <input name="search" value="@search" type="hidden" />
+                                        <input name="status" value="@statusFilter" type="hidden" />
+                                        <input name="role" value="@roleFilter" type="hidden" />
+                                        <button class="btn btn-sm @(u.TrangThai ? "btn-outline-danger" : "btn-outline-primary")">
+                                            @(u.TrangThai ? "Khóa tài khoản" : "Mở khóa")
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">Đang đăng nhập</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

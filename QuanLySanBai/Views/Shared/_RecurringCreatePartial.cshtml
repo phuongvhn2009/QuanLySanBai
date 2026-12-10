@@ -9,45 +9,85 @@
     var basePath = isStaff ? "/CoSo/Recurring" : "/LichCoDinh";
     var backUrl = isStaff ? $"/CoSo/Recurring?facilityId={Model.FacilityId}" : "/LichCoDinh";
     var weekDays = new (int Val, string Label)[] { (1, "Thứ 2"), (2, "Thứ 3"), (3, "Thứ 4"), (4, "Thứ 5"), (5, "Thứ 6"), (6, "Thứ 7"), (7, "CN") };
+    var todayStr = VietnamTime.Today.ToString("yyyy-MM-dd");
+    var facilities = courts.Select(c => c.CoSo).DistinctBy(c => c.Id).OrderBy(c => c.TenCoSo).ToList();
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
 }
 
-<div class="page-heading mb-3">
+<div class="page-heading mb-4">
     <div>
-        <a href="@backUrl">← Danh sách lịch cố định</a>
-        <h1 class="mt-2 mb-1">Cấu hình lịch đặt cố định</h1>
-        <p class="text-muted mb-0 small">Chọn thứ lặp hàng tuần, kiểm tra xung đột trước khi chốt giữ chỗ an toàn (B05).</p>
+        <a href="@backUrl" class="small text-decoration-none">← Danh sách lịch cố định</a>
+        <h1 class="mt-1 mb-1">Cấu hình lịch đặt cố định</h1>
+        <p class="text-muted mb-0">Chọn sân, khung giờ và thứ lặp hàng tuần; kiểm tra trùng lịch từng buổi và chọn phương án thay thế nếu trùng.</p>
     </div>
 </div>
 
 @if (courts.Count == 0 || slots.Count == 0)
 {
-    <div class="empty-state">Chưa có sân hoạt động hoặc khung giờ mặc định để đặt lịch cố định.</div>
+    <div class="empty-state py-5">Chưa có sân hoạt động hoặc khung giờ mặc định để đặt lịch cố định.</div>
 }
 else
 {
-    <form action="@($"{basePath}/Preview")" method="post" class="card p-3 p-md-4 mb-4">
+    <div class="booking-stepper mb-4" aria-label="Quy trình đặt lịch cố định">
+        <span class="booking-step @(preview is null ? "is-active" : "is-done")">@(preview is null ? "" : "✓ ")1. Thiết lập quy tắc lặp</span>
+        <span class="booking-step-sep">›</span>
+        <span class="booking-step @(preview is not null && string.IsNullOrEmpty(preview.ValidationError) ? "is-active" : "")">2. Kiểm tra xung đột &amp; Xác nhận</span>
+    </div>
+
+    <form action="@($"{basePath}/Preview")" method="post" class="card p-3 p-md-4 mb-4" id="recRuleForm">
         @Html.AntiForgeryToken()
-        <input type="hidden" name="FacilityId" value="@Model.FacilityId" />
+        <input type="hidden" name="FacilityId" id="recFacilityIdHidden" value="@Model.FacilityId" />
         <div class="row g-3">
             @if (isStaff)
             {
                 <div class="col-12 col-md-6">
-                    <label class="form-label fw-semibold" for="recPhone">SĐT khách hàng (đã có tài khoản)</label>
+                    <label class="form-label small fw-semibold mb-1" for="recPhone">SĐT khách hàng (đã có tài khoản)</label>
                     <input id="recPhone" name="CustomerPhone" value="@Model.CustomerPhone" class="form-control" placeholder="VD: 0912345678" required maxlength="20" />
+                    <div id="recCustomerLookupStatus" class="form-text small"></div>
                 </div>
             }
-            <div class="col-12 @(isStaff ? "col-md-6" : "col-md-6")">
-                <label class="form-label fw-semibold" for="recCourt">Sân thi đấu</label>
+            else if (facilities.Count > 1)
+            {
+                <div class="col-12 col-md-6">
+                    <label class="form-label small fw-semibold mb-1" for="recFacFilter">Lọc theo cơ sở</label>
+                    <select id="recFacFilter" class="form-select">
+                        <option value="">-- Tất cả cơ sở (@facilities.Count) --</option>
+                        @foreach (var f in facilities)
+                        {
+                            <option value="@f.Id" selected="@(f.Id == Model.FacilityId)">@f.TenCoSo</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold mb-1" for="recCourt">Sân thi đấu</label>
                 <select id="recCourt" name="CourtId" class="form-select" required>
-                    @foreach (var c in courts)
+                    @if (!isStaff && facilities.Count > 1)
                     {
-                        var label = isStaff ? c.TenSan : $"{c.CoSo.TenCoSo} — {c.TenSan}";
-                        <option value="@c.Id" data-facility="@c.CoSoId" selected="@(c.Id == Model.CourtId)">@label</option>
+                        foreach (var fac in facilities)
+                        {
+                            <optgroup label="@fac.TenCoSo" data-facility-group="@fac.Id">
+                                @foreach (var c in courts.Where(x => x.CoSoId == fac.Id))
+                                {
+                                    <option value="@c.Id" data-facility="@c.CoSoId" selected="@(c.Id == Model.CourtId)">@c.TenSan</option>
+                                }
+                            </optgroup>
+                        }
+                    }
+                    else
+                    {
+                        foreach (var c in courts)
+                        {
+                            var label = isStaff ? c.TenSan : $"{c.CoSo.TenCoSo} — {c.TenSan}";
+                            <option value="@c.Id" data-facility="@c.CoSoId" selected="@(c.Id == Model.CourtId)">@label</option>
+                        }
                     }
                 </select>
             </div>
+
             <div class="col-12 col-md-6">
-                <label class="form-label fw-semibold" for="recSlot">Khung giờ cố định</label>
+                <label class="form-label small fw-semibold mb-1" for="recSlot">Khung giờ cố định</label>
                 <select id="recSlot" name="SlotId" class="form-select" required>
                     @foreach (var s in slots)
                     {
@@ -55,17 +95,51 @@ else
                     }
                 </select>
             </div>
+
             <div class="col-6 col-md-3">
-                <label class="form-label fw-semibold" for="recStart">Từ ngày</label>
-                <input id="recStart" name="StartDate" type="date" value="@Model.StartDate.ToString("yyyy-MM-dd")" class="form-control" required />
+                <label class="form-label small fw-semibold mb-1" for="recStartBtn">Từ ngày</label>
+                <div class="sb-dp-wrap" id="recStartWrap">
+                    <input id="recStart" name="StartDate" type="hidden" value="@Model.StartDate.ToString("yyyy-MM-dd")" />
+                    <button type="button" id="recStartBtn" class="sb-dp-trigger" aria-expanded="false">
+                        <span id="recStartDisplay">@Model.StartDate.ToString("dd/MM/yyyy")</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                    </button>
+                    <div id="recStartPop" class="sb-dp-popover d-none" role="dialog" aria-label="Chọn ngày bắt đầu"></div>
+                </div>
             </div>
             <div class="col-6 col-md-3">
-                <label class="form-label fw-semibold" for="recEnd">Đến ngày</label>
-                <input id="recEnd" name="EndDate" type="date" value="@Model.EndDate.ToString("yyyy-MM-dd")" class="form-control" required />
+                <label class="form-label small fw-semibold mb-1" for="recEndBtn">Đến ngày (tối đa 90 ngày)</label>
+                <div class="sb-dp-wrap" id="recEndWrap">
+                    <input id="recEnd" name="EndDate" type="hidden" value="@Model.EndDate.ToString("yyyy-MM-dd")" />
+                    <button type="button" id="recEndBtn" class="sb-dp-trigger" aria-expanded="false">
+                        <span id="recEndDisplay">@Model.EndDate.ToString("dd/MM/yyyy")</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                    </button>
+                    <div id="recEndPop" class="sb-dp-popover sb-dp-popover-end d-none" role="dialog" aria-label="Chọn ngày kết thúc"></div>
+                </div>
             </div>
+
             <div class="col-12">
-                <div class="form-label fw-semibold mb-2">Các thứ lặp trong tuần</div>
-                <div class="sb-weekday-chips">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small text-muted fw-semibold">Khoảng thời gian nhanh:</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="min-height:30px" data-rec-days="13">2 tuần</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="min-height:30px" data-rec-days="29">1 tháng</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="min-height:30px" data-rec-days="59">2 tháng</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="min-height:30px" data-rec-days="89">3 tháng (tối đa)</button>
+                </div>
+            </div>
+
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <span class="form-label small fw-semibold m-0">Các thứ lặp trong tuần</span>
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="min-height:28px;font-size:.76rem" data-rec-wd="1,3,5">T2 · T4 · T6</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="min-height:28px;font-size:.76rem" data-rec-wd="2,4,6">T3 · T5 · T7</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="min-height:28px;font-size:.76rem" data-rec-wd="1,2,3,4,5">Thứ 2–Thứ 6</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="min-height:28px;font-size:.76rem" data-rec-wd="6,7">Cuối tuần</button>
+                    </div>
+                </div>
+                <div class="sb-weekday-chips" id="recWeekdayGroup">
                     @foreach (var d in weekDays)
                     {
                         var checkedAttr = Model.DaysOfWeek.Contains(d.Val);
@@ -76,13 +150,20 @@ else
                     }
                 </div>
             </div>
+
             <div class="col-12">
-                <label class="form-label fw-semibold" for="recNote">Ghi chú (tùy chọn)</label>
-                <input id="recNote" name="Note" value="@Model.Note" class="form-control" maxlength="500" placeholder="VD: Đội bóng cố định tối thứ 3 & 5" />
+                <label class="form-label small fw-semibold mb-1" for="recNote">Ghi chú (tùy chọn)</label>
+                <input id="recNote" name="Note" value="@Model.Note" class="form-control" maxlength="500" placeholder="VD: Đội bóng cố định tối thứ 3 &amp; 5" />
             </div>
         </div>
-        <div class="mt-3 d-flex flex-wrap gap-2">
-            <button type="submit" class="btn btn-primary">Xem trước lịch &amp; kiểm tra trùng</button>
+
+        <div id="recRuleErr" class="alert alert-danger py-2 small mt-3 mb-0 d-none"></div>
+
+        <div class="mt-3 pt-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="small text-muted" id="recEstimatedHint">
+                Đang tính số buổi dự kiến...
+            </div>
+            <button type="submit" class="btn btn-primary" id="recPreviewBtn">Xem trước lịch &amp; kiểm tra trùng</button>
         </div>
     </form>
 
@@ -94,7 +175,12 @@ else
         }
         else
         {
-            <form action="@($"{basePath}/Create")" method="post">
+            var hasResolvableConflicts = preview.DanhSachBuoi.Any(x => x.IsConflict && x.CacLuaChonThayThe.Count > 0);
+            <div id="recStaleBanner" class="alert alert-warning d-none mb-3 small">
+                <strong>Thông số quy tắc vừa thay đổi:</strong> Bảng xem trước bên dưới đang phản ánh cấu hình cũ. Vui lòng bấm <strong>"Xem trước lịch &amp; kiểm tra trùng"</strong> lại trước khi xác nhận.
+            </div>
+
+            <form action="@($"{basePath}/Create")" method="post" id="recCreateForm">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="FacilityId" value="@preview.Input.FacilityId" />
                 <input type="hidden" name="CourtId" value="@preview.Input.CourtId" />
@@ -108,23 +194,29 @@ else
                     <input type="hidden" name="DaysOfWeek" value="@d" />
                 }
 
-                <div class="row g-2 mb-3">
+                <div class="row g-3 mb-3">
                     <div class="col-4">
-                        <div class="card p-3 text-center h-100">
-                            <div class="small text-muted">Tổng buổi</div>
-                            <div class="fs-4 fw-bold">@preview.TongSoBuoi</div>
+                        <div class="sb-kpi-card justify-content-center text-center">
+                            <div>
+                                <div class="sb-kpi-label">Tổng buổi</div>
+                                <div class="sb-kpi-value">@preview.TongSoBuoi</div>
+                            </div>
                         </div>
                     </div>
                     <div class="col-4">
-                        <div class="card p-3 text-center h-100 border-success">
-                            <div class="small text-success">Hợp lệ</div>
-                            <div class="fs-4 fw-bold text-success">@preview.SoBuoiHopLe</div>
+                        <div class="sb-kpi-card justify-content-center text-center border-success-subtle">
+                            <div>
+                                <div class="sb-kpi-label text-success">Sẵn sàng đặt</div>
+                                <div class="sb-kpi-value text-success" id="recLiveValidCount">@preview.SoBuoiHopLe</div>
+                            </div>
                         </div>
                     </div>
                     <div class="col-4">
-                        <div class="card p-3 text-center h-100 @(preview.SoBuoiXungDot > 0 ? "border-danger" : "")">
-                            <div class="small @(preview.SoBuoiXungDot > 0 ? "text-danger" : "text-muted")">Xung đột</div>
-                            <div class="fs-4 fw-bold @(preview.SoBuoiXungDot > 0 ? "text-danger" : "")">@preview.SoBuoiXungDot</div>
+                        <div class="sb-kpi-card justify-content-center text-center @(preview.SoBuoiXungDot > 0 ? "border-danger-subtle" : "")">
+                            <div>
+                                <div class="sb-kpi-label @(preview.SoBuoiXungDot > 0 ? "text-danger" : "")">Xung đột bỏ qua</div>
+                                <div class="sb-kpi-value @(preview.SoBuoiXungDot > 0 ? "text-danger" : "")" id="recLiveSkipCount">@preview.DanhSachBuoi.Count(x => x.IsConflict && x.SelectedOverride == "SKIP")</div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -132,100 +224,117 @@ else
                 <div class="card p-3 mb-3">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div>
-                            <strong>@preview.TenCoSo — @preview.TenSan</strong>
+                            <div class="fw-bold">@preview.TenCoSo — @preview.TenSan · @VietnamTime.FormatSlot(preview.GioBatDau, preview.GioKetThuc)</div>
                             <div class="small text-muted">
-                                Khách: @preview.TenKhachHang (@preview.SdtKhachHang) · Tổng dự kiến: <strong>@preview.TongTienDuKien.ToString("N0") đ</strong> (Cọc từ @preview.TienCocDuKien.ToString("N0") đ)
+                                Khách hàng: <strong class="text-dark">@preview.TenKhachHang</strong> (@preview.SdtKhachHang)
+                                · Tổng dự kiến: <strong class="text-primary" id="recLiveTotalAmt">@preview.TongTienDuKien.ToString("N0") đ</strong>
+                                (Cọc từ <strong id="recLiveDepAmt">@preview.TienCocDuKien.ToString("N0") đ</strong>)
                             </div>
                         </div>
-                        <label class="form-check d-flex align-items-center gap-2 m-0">
-                            <input class="form-check-input m-0" type="checkbox" name="SkipConflicts" value="true" checked="@preview.Input.SkipConflicts" />
-                            <span class="small fw-semibold">Bỏ qua buổi xung đột nếu chưa đổi lịch</span>
-                        </label>
-                    </div>
-                    @if (!isStaff && preview.CanCreate)
-                    {
-                        <div class="mt-2 pt-2 border-top">
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            @if (hasResolvableConflicts)
+                            {
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="recAutoResolveBtn">Tự chọn sân thay thế còn trống</button>
+                            }
                             <label class="form-check d-flex align-items-center gap-2 m-0">
-                                <input class="form-check-input m-0" type="checkbox" name="PayByWallet" value="true" checked="@preview.Input.PayByWallet" disabled="@(preview.WalletBalance < preview.TongTienDuKien)" />
-                                <span class="small">
-                                    Thanh toán ngay toàn bộ bằng Ví (Số dư: <strong>@preview.WalletBalance.ToString("N0") đ</strong>@(preview.WalletBalance < preview.TongTienDuKien ? " — không đủ, sẽ tạo đơn giữ chỗ" : ""))
+                                <input class="form-check-input m-0" type="checkbox" id="recSkipConflicts" name="SkipConflicts" value="true" checked="@preview.Input.SkipConflicts" />
+                                <span class="small fw-semibold">Tự bỏ qua buổi xung đột nếu giữ nguyên SKIP</span>
+                            </label>
+                        </div>
+                    </div>
+                    @if (!isStaff)
+                    {
+                        <div class="mt-2 pt-2 border-top" id="recWalletPayWrap">
+                            <label class="form-check d-flex align-items-center gap-2 m-0">
+                                <input class="form-check-input m-0" type="checkbox" id="recPayByWallet" name="PayByWallet" value="true" checked="@preview.Input.PayByWallet" disabled="@(preview.WalletBalance < preview.TongTienDuKien || preview.SoBuoiHopLe == 0)" />
+                                <span class="small" id="recWalletPayLabel">
+                                    Thanh toán ngay toàn bộ bằng Ví (Số dư: <strong>@preview.WalletBalance.ToString("N0") đ</strong><span id="recWalletAffordNote">@(preview.WalletBalance < preview.TongTienDuKien ? " — không đủ cho toàn chuỗi, sẽ tạo đơn giữ chỗ" : " — đủ thanh toán ngay")</span>)
                                 </span>
                             </label>
                         </div>
                     }
                 </div>
 
-                <div class="table-responsive mb-3">
-                    <table class="table align-middle table-mobile-cards">
-                        <thead>
-                            <tr>
-                                <th>Buổi / Ngày</th>
-                                <th>Sân &amp; Giờ</th>
-                                <th>Giá / Cọc</th>
-                                <th>Trạng thái</th>
-                                <th>Xử lý xung đột</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var s in preview.DanhSachBuoi)
-                            {
-                                var dateKey = s.NgaySuDung.ToString("yyyy-MM-dd");
-                                var isOk = !s.IsConflict;
-                                <tr class="@(isOk ? "sb-recurring-row-ok" : "sb-recurring-row-conflict")">
-                                    <td data-label="Ngày">
-                                        <strong>@s.ThuLabel, @s.NgaySuDung.ToString("dd/MM/yyyy")</strong>
-                                    </td>
-                                    <td data-label="Sân / Giờ">
-                                        <span>@s.TenSan · @VietnamTime.FormatSlot(s.GioBatDau, s.GioKetThuc)</span>
-                                    </td>
-                                    <td data-label="Giá / Cọc">
-                                        <span>@(s.GiaThue > 0 ? $"{s.GiaThue:N0} đ" : "-")</span>
-                                    </td>
-                                    <td data-label="Trạng thái">
-                                        @if (isOk)
-                                        {
-                                            <span class="sb-pill sb-pill-success">Hợp lệ · Sẵn sàng</span>
-                                        }
-                                        else
-                                        {
-                                            <div>
-                                                <span class="sb-pill sb-pill-danger">Xung đột</span>
-                                                <div class="small text-danger mt-1">@s.LyDoXungDot</div>
-                                            </div>
-                                        }
-                                    </td>
-                                    <td data-label="Xử lý" class="sb-mobile-action-cell">
-                                        @if (isOk)
-                                        {
-                                            <span class="small text-success fw-semibold">Đặt bình thường</span>
-                                        }
-                                        else
-                                        {
-                                            <select name="Overrides[@dateKey]" class="form-select form-select-sm">
-                                                <option value="SKIP" selected="@(s.SelectedOverride == "SKIP")">Bỏ qua buổi này</option>
-                                                @foreach (var alt in s.CacLuaChonThayThe)
-                                                {
-                                                    <option value="@alt.Key" selected="@(s.SelectedOverride == alt.Key)">Đổi: @alt.Label</option>
-                                                }
-                                            </select>
-                                        }
-                                    </td>
+                <div class="card p-3 mb-3">
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0 table-mobile-cards" id="recPreviewTable">
+                            <thead>
+                                <tr>
+                                    <th>Buổi / Ngày</th>
+                                    <th>Sân &amp; Giờ</th>
+                                    <th>Giá / Cọc</th>
+                                    <th>Trạng thái</th>
+                                    <th>Xử lý xung đột</th>
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @foreach (var s in preview.DanhSachBuoi)
+                                {
+                                    var dateKey = s.NgaySuDung.ToString("yyyy-MM-dd");
+                                    var isOk = !s.IsConflict;
+                                    <tr class="@(isOk ? "sb-recurring-row-ok" : "sb-recurring-row-conflict")"
+                                        data-ok="@(isOk ? "1" : "0")"
+                                        data-base-price="@s.GiaThue.ToString(inv)"
+                                        data-base-deposit="@s.TienCoc.ToString(inv)">
+                                        <td data-label="Ngày">
+                                            <strong>@s.ThuLabel, @s.NgaySuDung.ToString("dd/MM/yyyy")</strong>
+                                        </td>
+                                        <td data-label="Sân / Giờ">
+                                            <span>@s.TenSan · @VietnamTime.FormatSlot(s.GioBatDau, s.GioKetThuc)</span>
+                                        </td>
+                                        <td data-label="Giá / Cọc" class="rec-row-price">
+                                            <span>@(isOk && s.GiaThue > 0 ? $"{s.GiaThue:N0} đ" : "-")</span>
+                                        </td>
+                                        <td data-label="Trạng thái" class="rec-row-status">
+                                            @if (isOk)
+                                            {
+                                                <span class="sb-pill sb-pill-success">Hợp lệ · Sẵn sàng</span>
+                                            }
+                                            else
+                                            {
+                                                <div>
+                                                    <span class="sb-pill sb-pill-danger">Xung đột</span>
+                                                    <div class="small text-danger mt-1">@s.LyDoXungDot</div>
+                                                </div>
+                                            }
+                                        </td>
+                                        <td data-label="Xử lý" class="sb-mobile-action-cell">
+                                            @if (isOk)
+                                            {
+                                                <span class="small text-success fw-semibold">Đặt bình thường</span>
+                                            }
+                                            else
+                                            {
+                                                <select name="Overrides[@dateKey]" class="form-select form-select-sm rec-override-sel">
+                                                    <option value="SKIP" data-price="0" data-deposit="0" selected="@(s.SelectedOverride == "SKIP")">Bỏ qua buổi này</option>
+                                                    @foreach (var alt in s.CacLuaChonThayThe)
+                                                    {
+                                                        <option value="@alt.Key" data-price="@alt.Price.ToString(inv)" data-deposit="@alt.Deposit.ToString(inv)" selected="@(s.SelectedOverride == alt.Key)">Đổi: @alt.Label</option>
+                                                    }
+                                                </select>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
-                @if (preview.CanCreate)
-                {
-                    <button type="submit" class="btn btn-primary" data-confirm="Xác nhận tạo chuỗi lịch cố định? Các buổi hợp lệ sẽ được giữ chỗ ngay dưới khóa đồng thời B05.">
-                        Xác nhận tạo lịch cố định (@preview.SoBuoiHopLe buổi hợp lệ)
+                <div id="recCreateGuardWarn" class="alert alert-warning mb-3 small @(preview.CanCreate ? "d-none" : "")">
+                    @if (!preview.CanCreate)
+                    {
+                        <span>Tất cả buổi dự kiến đang ở trạng thái xung đột/bỏ qua. Vui lòng chọn sân/giờ thay thế ở bảng trên hoặc điều chỉnh quy tắc lặp.</span>
+                    }
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <button type="submit" id="recConfirmCreateBtn" class="btn btn-primary"
+                            disabled="@(!preview.CanCreate)"
+                            data-confirm="Xác nhận tạo chuỗi lịch cố định? Các buổi hợp lệ sẽ được giữ chỗ ngay dưới khóa đồng thời B05.">
+                        Xác nhận tạo lịch cố định (<span id="recConfirmCountSpan">@preview.SoBuoiHopLe</span> buổi)
                     </button>
-                }
-                else
-                {
-                    <div class="alert alert-warning mb-0">Tất cả buổi dự kiến đều bị xung đột. Vui lòng chọn sân/khung giờ thay thế ở trên hoặc đổi quy tắc lặp.</div>
-                }
+                </div>
             </form>
         }
     }
@@ -233,12 +342,46 @@ else
 
 <script>
 (() => {
+    const ruleForm = document.getElementById('recRuleForm');
+    if (!ruleForm) return;
+
+    const facHidden = document.getElementById('recFacilityIdHidden');
+    const facFilter = document.getElementById('recFacFilter');
     const courtSel = document.getElementById('recCourt');
     const slotSel = document.getElementById('recSlot');
-    if (!courtSel || !slotSel) return;
+    const startInput = document.getElementById('recStart');
+    const endInput = document.getElementById('recEnd');
+    const phoneInput = document.getElementById('recPhone');
+    const lookupEl = document.getElementById('recCustomerLookupStatus');
+    const estHint = document.getElementById('recEstimatedHint');
+    const ruleErr = document.getElementById('recRuleErr');
+    const isStaff = @(isStaff ? "true" : "false");
+    const fmtMoney = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(n || 0)) + ' đ';
+
+    function filterCourtsByFacility() {
+        if (!facFilter || !courtSel) return;
+        const selectedFac = facFilter.value;
+        let firstVisible = null;
+        for (const og of courtSel.querySelectorAll('optgroup')) {
+            const ok = !selectedFac || og.dataset.facilityGroup === selectedFac;
+            og.hidden = !ok;
+        }
+        for (const opt of courtSel.options) {
+            const ok = !selectedFac || opt.dataset.facility === selectedFac;
+            opt.hidden = !ok;
+            opt.disabled = !ok;
+            if (ok && !firstVisible) firstVisible = opt;
+        }
+        if (courtSel.selectedOptions[0]?.disabled && firstVisible) {
+            courtSel.value = firstVisible.value;
+        }
+    }
+
     function syncSlots() {
+        if (!courtSel || !slotSel) return;
         const fac = courtSel.selectedOptions[0]?.dataset.facility;
         if (!fac) return;
+        if (facHidden) facHidden.value = fac;
         let firstVisible = null;
         for (const opt of slotSel.options) {
             const ok = opt.dataset.facility === fac;
@@ -246,10 +389,479 @@ else
             opt.disabled = !ok;
             if (ok && !firstVisible) firstVisible = opt;
         }
-        if (slotSel.selectedOptions[0]?.disabled && firstVisible) slotSel.value = firstVisible.value;
+        if (slotSel.selectedOptions[0]?.disabled && firstVisible) {
+            slotSel.value = firstVisible.value;
+        }
     }
-    courtSel.addEventListener('change', syncSlots);
+
+    facFilter?.addEventListener('change', () => { filterCourtsByFacility(); syncSlots(); markStaleIfNeeded(); });
+    courtSel?.addEventListener('change', () => { syncSlots(); markStaleIfNeeded(); });
+    filterCourtsByFacility();
     syncSlots();
+
+    // Strict Vietnamese Custom Date Picker & 2-way date clamping (Start <= End <= Start + 90 days)
+    const todayIso = '@todayStr';
+    function parseIsoDate(s) {
+        if (!s) return null;
+        const [y, m, d] = s.split('-').map(Number);
+        return new Date(y, m - 1, d);
+    }
+    function toIsoDate(dt) {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+    function toVnDate(dt) {
+        const d = String(dt.getDate()).padStart(2, '0');
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        return `${d}/${m}/${dt.getFullYear()}`;
+    }
+    function syncDateBounds() {
+        const minToday = parseIsoDate(todayIso);
+        let st = parseIsoDate(startInput?.value) || minToday;
+        if (minToday && st < minToday) {
+            st = minToday;
+            if (startInput) startInput.value = toIsoDate(st);
+        }
+        if (!st || !endInput) return;
+
+        const maxDt = new Date(st);
+        maxDt.setDate(maxDt.getDate() + 90);
+        let curEnd = parseIsoDate(endInput.value) || st;
+        if (curEnd < st) curEnd = new Date(st);
+        if (curEnd > maxDt) curEnd = new Date(maxDt);
+        endInput.value = toIsoDate(curEnd);
+
+        const stDisp = document.getElementById('recStartDisplay');
+        const enDisp = document.getElementById('recEndDisplay');
+        if (stDisp) stDisp.textContent = toVnDate(st);
+        if (enDisp) enDisp.textContent = toVnDate(curEnd);
+
+        const diffDays = Math.round((curEnd - st) / 86400000);
+        document.querySelectorAll('[data-rec-days]').forEach(btn => {
+            btn.classList.toggle('btn-primary', Number(btn.dataset.recDays) === diffDays);
+            btn.classList.toggle('btn-outline-secondary', Number(btn.dataset.recDays) !== diffDays);
+        });
+    }
+
+    function createCalendarController(btnId, popId, inputEl, getBounds) {
+        const btn = document.getElementById(btnId);
+        const pop = document.getElementById(popId);
+        if (!btn || !pop || !inputEl) return null;
+        let viewYear = 0;
+        let viewMonth = 0;
+
+        function close() {
+            pop.classList.add('d-none');
+            btn.setAttribute('aria-expanded', 'false');
+        }
+
+        function buildValidMonths(minDt, maxDt) {
+            const list = [];
+            let y = minDt.getFullYear();
+            let m = minDt.getMonth();
+            const endY = maxDt.getFullYear();
+            const endM = maxDt.getMonth();
+            while (y < endY || (y === endY && m <= endM)) {
+                list.push({ y, m, key: `${y}-${m}` });
+                m++;
+                if (m > 11) { m = 0; y++; }
+            }
+            return list;
+        }
+
+        function render() {
+            const { minDt, maxDt } = getBounds();
+            const curDt = parseIsoDate(inputEl.value) || minDt;
+            if (viewYear === 0) {
+                viewYear = curDt.getFullYear();
+                viewMonth = curDt.getMonth();
+            }
+            const validMonths = buildValidMonths(minDt, maxDt);
+            const curKey = `${viewYear}-${viewMonth}`;
+            let idx = validMonths.findIndex(x => x.key === curKey);
+            if (idx === -1) {
+                const targetDt = curDt < minDt ? minDt : curDt > maxDt ? maxDt : curDt;
+                viewYear = targetDt.getFullYear();
+                viewMonth = targetDt.getMonth();
+                idx = Math.max(0, validMonths.findIndex(x => x.key === `${viewYear}-${viewMonth}`));
+            }
+
+            const stDt = parseIsoDate(startInput?.value);
+            const enDt = parseIsoDate(endInput?.value);
+            const selectedDays = new Set(Array.from(document.querySelectorAll('#recWeekdayGroup input:checked')).map(c => Number(c.value)));
+
+            const firstOfMonth = new Date(viewYear, viewMonth, 1);
+            const firstIsoWeekday = firstOfMonth.getDay() === 0 ? 7 : firstOfMonth.getDay();
+            const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+            pop.innerHTML = '';
+
+            const head = document.createElement('div');
+            head.className = 'sb-dp-head';
+
+            const prevBtn = document.createElement('button');
+            prevBtn.type = 'button';
+            prevBtn.className = 'sb-dp-nav-btn';
+            prevBtn.textContent = '‹';
+            prevBtn.disabled = idx <= 0;
+            prevBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                if (idx > 0) {
+                    viewYear = validMonths[idx - 1].y;
+                    viewMonth = validMonths[idx - 1].m;
+                    render();
+                }
+            });
+
+            const monthSel = document.createElement('select');
+            monthSel.className = 'form-select form-select-sm fw-semibold';
+            monthSel.style.width = 'auto';
+            for (const vm of validMonths) {
+                const opt = document.createElement('option');
+                opt.value = vm.key;
+                opt.textContent = `Tháng ${String(vm.m + 1).padStart(2, '0')}/${vm.y}`;
+                opt.selected = vm.key === `${viewYear}-${viewMonth}`;
+                monthSel.appendChild(opt);
+            }
+            monthSel.addEventListener('click', (ev) => ev.stopPropagation());
+            monthSel.addEventListener('change', (ev) => {
+                ev.stopPropagation();
+                const [yStr, mStr] = monthSel.value.split('-');
+                viewYear = Number(yStr);
+                viewMonth = Number(mStr);
+                render();
+            });
+
+            const nextBtn = document.createElement('button');
+            nextBtn.type = 'button';
+            nextBtn.className = 'sb-dp-nav-btn';
+            nextBtn.textContent = '›';
+            nextBtn.disabled = idx >= validMonths.length - 1;
+            nextBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                if (idx < validMonths.length - 1) {
+                    viewYear = validMonths[idx + 1].y;
+                    viewMonth = validMonths[idx + 1].m;
+                    render();
+                }
+            });
+
+            head.append(prevBtn, monthSel, nextBtn);
+            pop.appendChild(head);
+
+            const wkHead = document.createElement('div');
+            wkHead.className = 'sb-dp-weekdays';
+            ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].forEach(lbl => {
+                const sp = document.createElement('span');
+                sp.textContent = lbl;
+                wkHead.appendChild(sp);
+            });
+            pop.appendChild(wkHead);
+
+            const grid = document.createElement('div');
+            grid.className = 'sb-dp-grid';
+            for (let i = 1; i < firstIsoWeekday; i++) {
+                grid.appendChild(document.createElement('span'));
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dt = new Date(viewYear, viewMonth, day);
+                const iso = toIsoDate(dt);
+                const disabled = dt < minDt || dt > maxDt;
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'sb-dp-day';
+                b.textContent = String(day);
+                b.disabled = disabled;
+                if (disabled) b.classList.add('is-disabled');
+                if (iso === inputEl.value) b.classList.add('is-selected');
+                else if (stDt && enDt && dt >= stDt && dt <= enDt) {
+                    b.classList.add('is-in-range');
+                    const wd = dt.getDay() === 0 ? 7 : dt.getDay();
+                    if (selectedDays.has(wd)) b.classList.add('is-match-day');
+                }
+
+                b.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    if (disabled) return;
+                    inputEl.value = iso;
+                    close();
+                    updateEstimatedSessions();
+                    markStaleIfNeeded();
+                });
+                grid.appendChild(b);
+            }
+            pop.appendChild(grid);
+        }
+
+        btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const isOpen = !pop.classList.contains('d-none');
+            document.querySelectorAll('.sb-dp-popover').forEach(p => p.classList.add('d-none'));
+            document.querySelectorAll('.sb-dp-trigger').forEach(t => t.setAttribute('aria-expanded', 'false'));
+            if (!isOpen) {
+                viewYear = 0;
+                render();
+                pop.classList.remove('d-none');
+                btn.setAttribute('aria-expanded', 'true');
+            }
+        });
+
+        return { close };
+    }
+
+    const startPicker = createCalendarController('recStartBtn', 'recStartPop', startInput, () => {
+        const minDt = parseIsoDate(todayIso);
+        const maxDt = new Date(minDt);
+        maxDt.setDate(maxDt.getDate() + 365);
+        return { minDt, maxDt };
+    });
+
+    const endPicker = createCalendarController('recEndBtn', 'recEndPop', endInput, () => {
+        const minDt = parseIsoDate(startInput?.value) || parseIsoDate(todayIso);
+        const maxDt = new Date(minDt);
+        maxDt.setDate(maxDt.getDate() + 90);
+        return { minDt, maxDt };
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.sb-dp-wrap')) {
+            startPicker?.close();
+            endPicker?.close();
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            startPicker?.close();
+            endPicker?.close();
+        }
+    });
+
+    function updateEstimatedSessions() {
+        syncDateBounds();
+        if (!estHint) return;
+        const st = parseIsoDate(startInput?.value);
+        const en = parseIsoDate(endInput?.value);
+        const days = new Set(Array.from(document.querySelectorAll('#recWeekdayGroup input:checked')).map(c => Number(c.value)));
+        if (!st || !en || en < st || days.size === 0) {
+            estHint.innerHTML = '<span class="text-danger">Chọn ít nhất 1 thứ trong tuần và khoảng ngày hợp lệ.</span>';
+            return;
+        }
+        let cnt = 0;
+        for (let d = new Date(st); d <= en; d.setDate(d.getDate() + 1)) {
+            const isoDay = d.getDay() === 0 ? 7 : d.getDay();
+            if (days.has(isoDay)) cnt++;
+        }
+        if (cnt > 60) {
+            estHint.innerHTML = `<span class="text-danger fw-semibold">Dự kiến ${cnt} buổi (vượt giới hạn tối đa 60 buổi/chuỗi). Vui lòng rút ngắn khoảng ngày.</span>`;
+        } else if (cnt === 0) {
+            estHint.innerHTML = '<span class="text-warning-emphasis">Không có ngày nào khớp với thứ đã chọn trong khoảng ngày này.</span>';
+        } else {
+            estHint.innerHTML = `Dự kiến khoảng <strong>${cnt} buổi</strong> (tối đa 60 buổi / 90 ngày).`;
+        }
+    }
+
+    document.querySelectorAll('[data-rec-days]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const st = parseIsoDate(startInput?.value);
+            if (!st || !endInput) return;
+            const target = new Date(st);
+            target.setDate(target.getDate() + Number(btn.dataset.recDays || 13));
+            endInput.value = toIsoDate(target);
+            updateEstimatedSessions();
+            markStaleIfNeeded();
+        });
+    });
+
+    document.querySelectorAll('[data-rec-wd]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const set = new Set((btn.dataset.recWd || '').split(',').filter(Boolean));
+            document.querySelectorAll('#recWeekdayGroup input[type="checkbox"]').forEach(cb => {
+                cb.checked = set.has(cb.value);
+            });
+            updateEstimatedSessions();
+            markStaleIfNeeded();
+        });
+    });
+
+    ruleForm.addEventListener('submit', (e) => {
+        if (!ruleErr) return;
+        ruleErr.classList.add('d-none');
+        const checkedDays = document.querySelectorAll('#recWeekdayGroup input:checked').length;
+        if (checkedDays === 0) {
+            e.preventDefault();
+            ruleErr.textContent = 'Vui lòng chọn ít nhất 1 thứ lặp trong tuần.';
+            ruleErr.classList.remove('d-none');
+            return;
+        }
+        const st = parseIsoDate(startInput?.value);
+        const en = parseIsoDate(endInput?.value);
+        if (st && en && en < st) {
+            e.preventDefault();
+            ruleErr.textContent = 'Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.';
+            ruleErr.classList.remove('d-none');
+        }
+    });
+
+    // Staff live customer lookup
+    if (isStaff && phoneInput && lookupEl) {
+        let lookupTimer = null;
+        async function doLookup() {
+            const p = phoneInput.value.trim();
+            const fId = facHidden?.value || '@Model.FacilityId';
+            if (p.length < 8) {
+                lookupEl.textContent = '';
+                return;
+            }
+            try {
+                const res = await fetch(`/CoSo/Recurring/LookupCustomer?facilityId=${encodeURIComponent(fId)}&phone=${encodeURIComponent(p)}`, { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data.found) {
+                    lookupEl.innerHTML = `<span class="text-danger">${data.message || 'Không tìm thấy tài khoản khớp SĐT này.'}</span>`;
+                } else if (!data.active || data.lockedBooking) {
+                    lookupEl.innerHTML = `<span class="text-danger">Khách hàng <strong>${data.name}</strong> đang bị khóa hoặc tạm ngưng đặt sân.</span>`;
+                } else {
+                    lookupEl.innerHTML = `<span class="text-success fw-semibold">✓ Khách hàng: ${data.name}</span>`;
+                }
+            } catch { }
+        }
+        phoneInput.addEventListener('input', () => {
+            clearTimeout(lookupTimer);
+            lookupTimer = setTimeout(doLookup, 350);
+        });
+        if (phoneInput.value.trim().length >= 8) doLookup();
+    }
+
+    // Stale preview detection & live conflict override totals
+    const staleBanner = document.getElementById('recStaleBanner');
+    const confirmBtn = document.getElementById('recConfirmCreateBtn');
+    const createGuardWarn = document.getElementById('recCreateGuardWarn');
+    const ruleSnapshot = () => [
+        courtSel?.value || '',
+        slotSel?.value || '',
+        startInput?.value || '',
+        endInput?.value || '',
+        phoneInput?.value?.trim() || '',
+        Array.from(document.querySelectorAll('#recWeekdayGroup input:checked')).map(c => c.value).sort().join(',')
+    ].join('|');
+    const initialSnapshot = confirmBtn ? ruleSnapshot() : null;
+
+    function markStaleIfNeeded() {
+        if (!initialSnapshot || !staleBanner) return;
+        const isStale = ruleSnapshot() !== initialSnapshot;
+        staleBanner.classList.toggle('d-none', !isStale);
+        recalcPreviewSummary();
+    }
+
+    const walletBalance = @(preview?.WalletBalance.ToString(inv) ?? "0");
+    function recalcPreviewSummary() {
+        const rows = document.querySelectorAll('#recPreviewTable tbody tr');
+        if (rows.length === 0) return;
+
+        let validCount = 0;
+        let skipCount = 0;
+        let totalAmt = 0;
+        let totalDep = 0;
+
+        rows.forEach(tr => {
+            const isBaseOk = tr.dataset.ok === '1';
+            if (isBaseOk) {
+                validCount++;
+                totalAmt += parseFloat(tr.dataset.basePrice || '0') || 0;
+                totalDep += parseFloat(tr.dataset.baseDeposit || '0') || 0;
+                return;
+            }
+            const sel = tr.querySelector('.rec-override-sel');
+            const opt = sel?.selectedOptions[0];
+            const val = sel?.value || 'SKIP';
+            const priceCell = tr.querySelector('.rec-row-price');
+            const statusCell = tr.querySelector('.rec-row-status');
+
+            if (val !== 'SKIP' && opt) {
+                const p = parseFloat(opt.dataset.price || '0') || 0;
+                const d = parseFloat(opt.dataset.deposit || '0') || 0;
+                validCount++;
+                totalAmt += p;
+                totalDep += d;
+                tr.classList.remove('sb-recurring-row-conflict');
+                tr.classList.add('sb-recurring-row-ok');
+                if (priceCell) priceCell.innerHTML = `<span class="fw-semibold text-primary">${fmtMoney(p)}</span>`;
+                if (statusCell) statusCell.innerHTML = `<span class="sb-pill sb-pill-info">Đã đổi lịch · Hợp lệ</span>`;
+            } else {
+                skipCount++;
+                tr.classList.add('sb-recurring-row-conflict');
+                tr.classList.remove('sb-recurring-row-ok');
+                if (priceCell) priceCell.innerHTML = '<span>-</span>';
+            }
+        });
+
+        const validEl = document.getElementById('recLiveValidCount');
+        const skipEl = document.getElementById('recLiveSkipCount');
+        const totEl = document.getElementById('recLiveTotalAmt');
+        const depEl = document.getElementById('recLiveDepAmt');
+        const spanEl = document.getElementById('recConfirmCountSpan');
+        if (validEl) validEl.textContent = String(validCount);
+        if (skipEl) skipEl.textContent = String(skipCount);
+        if (totEl) totEl.textContent = fmtMoney(totalAmt);
+        if (depEl) depEl.textContent = fmtMoney(totalDep);
+        if (spanEl) spanEl.textContent = String(validCount);
+
+        const payCb = document.getElementById('recPayByWallet');
+        const affordNote = document.getElementById('recWalletAffordNote');
+        if (payCb) {
+            const canAfford = validCount > 0 && walletBalance >= totalAmt;
+            payCb.disabled = !canAfford;
+            if (!canAfford) payCb.checked = false;
+            if (affordNote) {
+                affordNote.textContent = canAfford
+                    ? ' — đủ thanh toán ngay'
+                    : ' — không đủ cho toàn chuỗi, sẽ tạo đơn giữ chỗ';
+            }
+        }
+
+        const skipChecked = document.getElementById('recSkipConflicts')?.checked ?? true;
+        const isStale = initialSnapshot ? (ruleSnapshot() !== initialSnapshot) : false;
+        const blockedByUnskipped = !skipChecked && skipCount > 0;
+        const blocked = isStale || validCount === 0 || blockedByUnskipped;
+
+        if (confirmBtn) confirmBtn.disabled = blocked;
+        if (createGuardWarn) {
+            if (blockedByUnskipped) {
+                createGuardWarn.textContent = `Còn ${skipCount} buổi xung đột chưa chọn sân/giờ thay thế. Vui lòng bật "Tự bỏ qua buổi xung đột" hoặc đổi lịch cho từng buổi ở bảng trên.`;
+                createGuardWarn.classList.remove('d-none');
+            } else if (validCount === 0) {
+                createGuardWarn.textContent = 'Chưa có buổi hợp lệ nào để tạo lịch. Vui lòng chọn sân/giờ thay thế hoặc điều chỉnh quy tắc lặp.';
+                createGuardWarn.classList.remove('d-none');
+            } else {
+                createGuardWarn.classList.add('d-none');
+            }
+        }
+    }
+
+    document.getElementById('recAutoResolveBtn')?.addEventListener('click', () => {
+        document.querySelectorAll('.rec-override-sel').forEach(sel => {
+            if (sel.value === 'SKIP' && sel.options.length > 1) {
+                sel.selectedIndex = 1;
+            }
+        });
+        recalcPreviewSummary();
+    });
+
+    document.querySelectorAll('.rec-override-sel').forEach(sel => sel.addEventListener('change', recalcPreviewSummary));
+    document.getElementById('recSkipConflicts')?.addEventListener('change', recalcPreviewSummary);
+
+    [startInput, endInput, phoneInput].forEach(el => {
+        el?.addEventListener('input', () => { updateEstimatedSessions(); markStaleIfNeeded(); });
+        el?.addEventListener('change', () => { updateEstimatedSessions(); markStaleIfNeeded(); });
+    });
+    document.querySelectorAll('#recWeekdayGroup input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener('change', () => { updateEstimatedSessions(); markStaleIfNeeded(); });
+    });
+
+    updateEstimatedSessions();
+    if (confirmBtn) recalcPreviewSummary();
 })();
 </script>
-

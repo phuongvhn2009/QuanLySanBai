@@ -62,6 +62,85 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
         db.KhungGioMacDinhs.Add(new KhungGioMacDinh { CoSoId = form.FacilityId, GioBatDau = form.Start, GioKetThuc = form.End });
         await db.SaveChangesAsync();
     }
+    public async Task DeleteSlot(long actor, long facilityId, int slotId)
+    {
+        await Owned(actor, facilityId);
+        var slot = await db.KhungGioMacDinhs.SingleOrDefaultAsync(k => k.Id == slotId && k.CoSoId == facilityId)
+            ?? throw new FacilityAccessException();
+        var inUse = await db.ChiTietDatSans.AnyAsync(c => c.KhungGioId == slotId)
+            || await db.LichDatCoDinhs.AnyAsync(l => l.KhungGioId == slotId)
+            || await db.YeuCauDoiLiches.AnyAsync(y => y.KhungGioMoiId == slotId);
+        if (inUse)
+            throw new BusinessException("Khung giờ đã có đơn đặt, lịch cố định hoặc yêu cầu đổi lịch nên không thể xóa.");
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var unusedPrices = await db.BangGia.Where(g => g.KhungGioId == slotId).ToListAsync();
+        if (unusedPrices.Count > 0) db.BangGia.RemoveRange(unusedPrices);
+        db.KhungGioMacDinhs.Remove(slot);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+    public async Task<(int Deleted, int Kept)> DeleteUnusedSlots(long actor, long facilityId)
+    {
+        await Owned(actor, facilityId);
+        var slots = await db.KhungGioMacDinhs.Where(k => k.CoSoId == facilityId).ToListAsync();
+        if (slots.Count == 0)
+            throw new BusinessException("Cơ sở chưa có khung giờ nào.");
+
+        var slotIds = slots.Select(s => s.Id).ToList();
+        var usedIds = new HashSet<int>();
+        foreach (var id in await db.ChiTietDatSans.Where(c => slotIds.Contains(c.KhungGioId)).Select(c => c.KhungGioId).Distinct().ToListAsync()) usedIds.Add(id);
+        foreach (var id in await db.LichDatCoDinhs.Where(l => slotIds.Contains(l.KhungGioId)).Select(l => l.KhungGioId).Distinct().ToListAsync()) usedIds.Add(id);
+        foreach (var id in await db.YeuCauDoiLiches.Where(y => slotIds.Contains(y.KhungGioMoiId)).Select(y => y.KhungGioMoiId).Distinct().ToListAsync()) usedIds.Add(id);
+
+        var removable = slots.Where(s => !usedIds.Contains(s.Id)).ToList();
+        if (removable.Count == 0)
+            throw new BusinessException("Không có khung giờ trống nào để xóa (tất cả đều đang có đơn đặt hoặc lịch cố định).");
+
+        var removableIds = removable.Select(s => s.Id).ToList();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var unusedPrices = await db.BangGia.Where(g => removableIds.Contains(g.KhungGioId)).ToListAsync();
+        if (unusedPrices.Count > 0) db.BangGia.RemoveRange(unusedPrices);
+        db.KhungGioMacDinhs.RemoveRange(removable);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return (removable.Count, slots.Count - removable.Count);
+    }
+    public async Task<int> GenerateSlots(long actor, long facilityId, TimeOnly start, TimeOnly end, int stepMinutes)
+    {
+        await Owned(actor, facilityId);
+        if (!VietnamTime.ValidHours(start, end) || stepMinutes is not (30 or 60 or 90 or 120))
+            throw new BusinessException("Khoảng giờ hoặc thời lượng mỗi khung không hợp lệ.");
+
+        int ToMins(TimeOnly t, bool isEnd) => isEnd && t == TimeOnly.MinValue ? 1440 : t.Hour * 60 + t.Minute;
+        var sMin = ToMins(start, false);
+        var eMin = ToMins(end, true);
+        if (eMin - sMin < stepMinutes)
+            throw new BusinessException("Khoảng giờ phải lớn hơn hoặc bằng thời lượng mỗi khung.");
+
+        var existing = await db.KhungGioMacDinhs.Where(k => k.CoSoId == facilityId)
+            .Select(k => new { Start = k.GioBatDau, End = k.GioKetThuc })
+            .ToListAsync();
+        var ranges = existing.Select(x => (Start: ToMins(x.Start, false), End: ToMins(x.End, true))).ToList();
+
+        int added = 0;
+        for (int cur = sMin; cur + stepMinutes <= eMin; cur += stepMinutes)
+        {
+            int next = cur + stepMinutes;
+            if (ranges.Any(r => cur < r.End && r.Start < next)) continue;
+            var sTime = new TimeOnly(cur / 60, cur % 60);
+            var eTime = next == 1440 ? TimeOnly.MinValue : new TimeOnly(next / 60, next % 60);
+            db.KhungGioMacDinhs.Add(new KhungGioMacDinh { CoSoId = facilityId, GioBatDau = sTime, GioKetThuc = eTime });
+            ranges.Add((cur, next));
+            added++;
+        }
+
+        if (added == 0)
+            throw new BusinessException("Không có khung mới nào được tạo (các khoảng giờ này đã bị trùng với khung hiện có). Hãy xóa khung cũ trước nếu muốn chia lại.");
+
+        await db.SaveChangesAsync();
+        return added;
+    }
     public async Task<CoSo> RequirePriceAccess(long actor, long id)
     {
         var c = await db.CoSos.SingleOrDefaultAsync(x => x.Id == id && x.TrangThaiDuyet == "DA_DUYET");
@@ -135,6 +214,37 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
         await RequirePriceAccess(actor, facilityId);
         var price = await db.BangGia.SingleOrDefaultAsync(p => p.Id == id && p.San.CoSoId == facilityId) ?? throw new FacilityAccessException();
         price.DangApDung = false; await db.SaveChangesAsync();
+        if (updates is not null) await updates.Calendar(price.SanId);
+    }
+
+    public async Task ResumePrice(long actor, long facilityId, long id)
+    {
+        await RequirePriceAccess(actor, facilityId);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var price = await db.BangGia.SingleOrDefaultAsync(p => p.Id == id && p.San.CoSoId == facilityId)
+            ?? throw new FacilityAccessException();
+        if (price.DangApDung)
+        {
+            await tx.CommitAsync();
+            return;
+        }
+
+        var maxEnd = price.NgayHieuLucDen ?? new DateOnly(9999, 12, 31);
+        var hasConflict = await db.BangGia.AnyAsync(g =>
+            g.Id != price.Id &&
+            g.SanId == price.SanId &&
+            g.KhungGioId == price.KhungGioId &&
+            g.ThuTrongTuan == price.ThuTrongTuan &&
+            g.DangApDung &&
+            g.NgayHieuLucTu <= maxEnd &&
+            (g.NgayHieuLucDen == null || g.NgayHieuLucDen >= price.NgayHieuLucTu));
+
+        if (hasConflict)
+            throw new BusinessException("Đang có mức giá khác hoạt động trùng khung giờ/thứ/ngày này. Hãy tắt giá đang chạy trước hoặc tạo mức giá mới.");
+
+        price.DangApDung = true;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
         if (updates is not null) await updates.Calendar(price.SanId);
     }
     public static void ValidateFees(List<FeeForm> fees)

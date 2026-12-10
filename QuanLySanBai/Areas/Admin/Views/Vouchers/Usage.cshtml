@@ -3,51 +3,114 @@
 @{
     var voucher = ViewBag.Voucher as QuanLySanBai.Models.Entities.Voucher;
     ViewData["Title"] = $"Lịch sử voucher {voucher?.MaVoucher}";
+    var holdingCount = Model.Count(r => r.TrangThai == "GIU_CHO");
+    var appliedCount = Model.Count(r => r.TrangThai == "DA_AP_DUNG");
+    var totalSubsidy = Model.Where(r => r.TrangThai == "DA_AP_DUNG").Sum(r => r.SoTienGiamThucTe);
 }
 
-<div class="page-heading mb-3">
+<div class="page-heading mb-4">
     <div>
-        <a asp-action="Index">← Quản lý voucher</a>
-        <h1 class="mt-2 mb-1">Lịch sử sử dụng: @voucher?.MaVoucher</h1>
-        <p class="text-muted small mb-0">@voucher?.TieuDe@(voucher?.CoSo is not null ? $" · {voucher.CoSo.TenCoSo}" : " · Toàn sàn")</p>
+        <a asp-action="Index" class="small text-decoration-none">← Quản lý voucher</a>
+        <h1 class="mt-1 mb-1">Lịch sử sử dụng: <span class="sb-voucher-code-badge ms-1">@voucher?.MaVoucher</span></h1>
+        <p class="text-muted mb-0">
+            @voucher?.TieuDe · @(voucher?.CoSo is not null ? voucher.CoSo.TenCoSo : "Toàn sàn")
+            @if (voucher is not null)
+            {
+                <span> · @OrderLabels.VoucherSponsor(voucher.BenChiuGiam)</span>
+            }
+        </p>
     </div>
 </div>
 
-@if (Model.Count == 0)
-{
-    <div class="empty-state">Chưa có lượt giữ chỗ hoặc sử dụng nào cho voucher này.</div>
-}
-else
-{
-    <div class="d-flex flex-column gap-2">
-        @foreach (var r in Model)
-        {
-            var pill = r.TrangThai == "DA_AP_DUNG" ? "sb-pill-success" : r.TrangThai == "GIU_CHO" ? "sb-pill-pending" : "sb-pill-neutral";
-            <article class="sb-voucher-card">
-                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-1">
-                    <div>
-                        <strong>Đơn #@r.MaDatSan</strong>
-                        <span class="small text-muted ms-1">@r.TenKhachHang · @r.SdtKhachHang</span>
-                    </div>
-                    <span class="sb-pill @pill">@OrderLabels.VoucherUsageStatus(r.TrangThai)</span>
-                </div>
-                <div class="small text-muted">
-                    Số tiền giảm: <strong class="text-success">-@r.SoTienGiamThucTe.ToString("N0") đ</strong>
-                    @if (r.NgayApDung.HasValue)
-                    {
-                        <span> · Áp dụng: @r.NgayApDung.Value.ToString("dd/MM/yyyy HH:mm")</span>
-                    }
-                    @if (r.GiuChoDen.HasValue)
-                    {
-                        <span> · Giữ đến: @r.GiuChoDen.Value.ToString("dd/MM/yyyy HH:mm")</span>
-                    }
-                    @if (r.NgayGiaiToa.HasValue)
-                    {
-                        <span> · Giải tỏa: @r.NgayGiaiToa.Value.ToString("dd/MM/yyyy HH:mm")</span>
-                    }
-                </div>
-            </article>
-        }
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-amber">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đang giữ chỗ</div>
+                <div class="sb-kpi-value">@holdingCount lượt</div>
+            </div>
+        </div>
     </div>
-}
+    <div class="col-6 col-md-4">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đã áp dụng</div>
+                <div class="sb-kpi-value">@appliedCount lượt</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-red">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Tổng tiền đã giảm</div>
+                <div class="sb-kpi-value">@totalSubsidy.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+</div>
 
+<div class="card p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 m-0">Chi tiết giao dịch áp dụng</h2>
+        <span class="small text-muted">@Model.Count bản ghi</span>
+    </div>
+
+    @if (Model.Count == 0)
+    {
+        <div class="empty-state py-4">Chưa có lượt giữ chỗ hoặc sử dụng nào cho voucher này.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 table-mobile-cards">
+                <thead>
+                    <tr>
+                        <th>Đơn đặt sân</th>
+                        <th>Khách hàng</th>
+                        <th class="text-end">Số tiền giảm</th>
+                        <th>Trạng thái</th>
+                        <th>Mốc thời gian</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model)
+                    {
+                        var pill = r.TrangThai == "DA_AP_DUNG" ? "sb-pill-success" : r.TrangThai == "GIU_CHO" ? "sb-pill-pending" : "sb-pill-neutral";
+                        <tr>
+                            <td data-label="Đơn đặt sân"><strong>#@r.MaDatSan</strong></td>
+                            <td data-label="Khách hàng">
+                                <div class="fw-semibold">@r.TenKhachHang</div>
+                                <div class="small text-muted">@r.SdtKhachHang</div>
+                            </td>
+                            <td data-label="Số tiền giảm" class="text-end fw-bold text-success">-@r.SoTienGiamThucTe.ToString("N0") đ</td>
+                            <td data-label="Trạng thái"><span class="sb-pill @pill">@OrderLabels.VoucherUsageStatus(r.TrangThai)</span></td>
+                            <td data-label="Mốc thời gian" class="small text-muted">
+                                @if (r.NgayApDung.HasValue)
+                                {
+                                    <div>Áp dụng: @r.NgayApDung.Value.ToString("dd/MM/yyyy HH:mm")</div>
+                                }
+                                @if (r.GiuChoDen.HasValue)
+                                {
+                                    <div>Giữ đến: @r.GiuChoDen.Value.ToString("dd/MM/yyyy HH:mm")</div>
+                                }
+                                @if (r.NgayGiaiToa.HasValue)
+                                {
+                                    <div>Giải tỏa: @r.NgayGiaiToa.Value.ToString("dd/MM/yyyy HH:mm")</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

@@ -7,6 +7,13 @@
     var signedIn = User.Identity?.IsAuthenticated == true;
     var admin = User.IsInRole("ADMIN");
     var id = AccessService.UserId(User);
+    var adminPendingFacilities = signedIn && admin
+        ? await Db.CoSos.AsNoTracking().CountAsync(c => c.TrangThaiDuyet == "CHO_DUYET")
+        : 0;
+    var adminPendingPayouts = signedIn && admin
+        ? await Db.YeuCauRutTiens.AsNoTracking().CountAsync(w => w.TrangThai == "CHO_DUYET")
+        : 0;
+    var adminTotalPending = adminPendingFacilities + adminPendingPayouts;
     var approvedFacilities = signedIn && !admin
         ? await Db.CoSos.AsNoTracking()
             .Where(c => c.TrangThaiDuyet == "DA_DUYET" && (c.ChuSoHuuId == id || c.ThanhVienCoSos.Any(m => m.NguoiDungId == id && m.TrangThaiHoatDong && m.PhanQuyenThanhViens.Any())))
@@ -19,7 +26,25 @@
     var role = admin ? "Quản trị viên" : owner ? "Chủ cơ sở" : hasFacilities ? "Nhân viên cơ sở" : "Khách hàng";
     var path = Context.Request.Path.Value ?? "";
     var unreadNotifCount = signedIn && id > 0 ? await NotificationService.DemChuaDocAsync(id) : 0;
-    var recentNotifs = signedIn && id > 0 ? await NotificationService.LayMoiNhatAsync(id, 5) : [];
+    var recentNotifs = signedIn && id > 0 ? await NotificationService.LayMoiNhatAsync(id, 8) : [];
+    static string NotifTone(string? code) => code switch
+    {
+        "XAC_NHAN" or "HOAN_TAT" => "is-success",
+        "HUY_DON" => "is-danger",
+        "DOI_LICH" or "CHECK_IN" => "is-warning",
+        "DAT_SAN" => "is-info",
+        "DANH_GIA" => "is-purple",
+        _ => "is-navy"
+    };
+    static string NotifSvgPath(string? code) => code switch
+    {
+        "XAC_NHAN" or "HOAN_TAT" => "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m9 12 2 2 4-4\"/>",
+        "HUY_DON" => "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m15 9-6 6M9 9l6 6\"/>",
+        "DOI_LICH" or "CHECK_IN" => "<circle cx=\"12\" cy=\"12\" r=\"9\"/><polyline points=\"12 7 12 12 15 14\"/>",
+        "DAT_SAN" => "<rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/><line x1=\"16\" y1=\"2\" x2=\"16\" y2=\"6\"/><line x1=\"8\" y1=\"2\" x2=\"8\" y2=\"6\"/><line x1=\"3\" y1=\"10\" x2=\"21\" y2=\"10\"/>",
+        "DANH_GIA" => "<polygon points=\"12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2\"/>",
+        _ => "<path d=\"M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9\"/><path d=\"M13.73 21a2 2 0 0 1-3.46 0\"/>"
+    };
 }
 <nav class="navbar navbar-expand-lg app-nav" data-bs-theme="dark" aria-label="Điều hướng chính">
     <div class="container">
@@ -49,9 +74,18 @@
                     <span id="sbNotifBadge" class="sb-notif-badge @(unreadNotifCount == 0 ? "d-none" : "")" data-count="@unreadNotifCount">@badgeText</span>
                 </button>
                 <div class="dropdown-menu dropdown-menu-end sb-notif-dropdown p-0" data-bs-theme="light" aria-labelledby="sbNotifBellBtn">
-                    <div class="sb-notif-dropdown-header d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
-                        <span class="fw-bold small">Thông báo</span>
-                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none @(unreadNotifCount == 0 ? "d-none" : "")" id="sbNotifMarkAllBtn">Đánh dấu tất cả đã đọc</button>
+                    <div class="sb-notif-dropdown-header px-3 py-2 border-bottom">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fw-bold">Thông báo</span>
+                                <span id="sbNotifDropUnreadPill" class="sb-pill sb-pill-danger @(unreadNotifCount == 0 ? "d-none" : "")">@unreadNotifCount mới</span>
+                            </div>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold @(unreadNotifCount == 0 ? "d-none" : "")" id="sbNotifMarkAllBtn">✓ Đọc tất cả</button>
+                        </div>
+                        <div class="sb-notif-mini-tabs" role="tablist" aria-label="Lọc nhanh thông báo">
+                            <button type="button" class="sb-notif-mini-tab active" data-notif-tab="all">Tất cả</button>
+                            <button type="button" class="sb-notif-mini-tab" data-notif-tab="unread">Chưa đọc</button>
+                        </div>
                     </div>
                     <div id="sbNotifDropdownList" class="sb-notif-dropdown-list">
                         @if (recentNotifs.Count == 0)
@@ -63,19 +97,31 @@
                             @foreach (var n in recentNotifs)
                             {
                                 var itemHref = string.IsNullOrWhiteSpace(n.DuongDanDieuHuong) ? "/ThongBao" : n.DuongDanDieuHuong;
+                                var tone = NotifTone(n.LoaiThongBao);
                                 <a href="@itemHref" class="sb-notif-dropdown-item @(n.DaDoc ? "" : "is-unread")" data-notif-id="@n.Id" data-notif-read="@(n.DaDoc ? "true" : "false")">
-                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-                                        <span class="badge text-bg-light border text-dark">@n.NhanLoai</span>
-                                        <span class="text-muted" style="font-size:.72rem">@n.ThoiGianHienThi</span>
+                                    <span class="sb-notif-ico @tone" aria-hidden="true">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">@Html.Raw(NotifSvgPath(n.LoaiThongBao))</svg>
+                                    </span>
+                                    <div class="flex-grow-1 min-w-0">
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                            <div class="fw-semibold small text-dark text-break lh-sm">@n.TieuDe</div>
+                                            @if (!n.DaDoc)
+                                            {
+                                                <span class="sb-notif-unread-dot mt-1" aria-label="Chưa đọc"></span>
+                                            }
+                                        </div>
+                                        <div class="text-muted small sb-notif-snippet text-break mb-1">@n.NoiDung</div>
+                                        <div class="d-flex align-items-center justify-content-between gap-2">
+                                            <span class="sb-notif-type-pill @tone">@n.NhanLoai</span>
+                                            <span class="text-muted" style="font-size:.71rem" title="@n.ThoiGianHienThi">@n.ThoiGianTuongDoi</span>
+                                        </div>
                                     </div>
-                                    <div class="fw-semibold small text-dark text-break">@n.TieuDe</div>
-                                    <div class="text-muted small sb-notif-snippet text-break">@n.NoiDung</div>
                                 </a>
                             }
                         }
                     </div>
                     <div class="border-top text-center py-2 bg-light rounded-bottom">
-                        <a href="/ThongBao" class="small fw-semibold text-decoration-none">Xem tất cả thông báo</a>
+                        <a href="/ThongBao" class="small fw-semibold text-decoration-none">Xem tất cả thông báo →</a>
                     </div>
                 </div>
             </div>
@@ -88,20 +134,40 @@
                 @if (admin)
                 {
                     var isAdminHome = path == "/Admin";
-                    var isManageCatalog = path.Contains("Facilities") || path.Contains("Users") || path.Contains("Catalog") || path.Contains("Payouts") || path.Contains("/Admin/Reviews") || path.Contains("/Admin/Vouchers");
+                    var isManageCatalog = !isAdminHome && path.StartsWith("/Admin", StringComparison.OrdinalIgnoreCase);
                     <a class="nav-link @(isAdminHome ? "active" : "")" aria-current="@(isAdminHome ? "page" : null)" href="/Admin">Tổng quan</a>
                     <div class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle @(isManageCatalog ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            Mục lục quản trị
+                        <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-2 @(isManageCatalog ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span>Mục lục quản trị</span>
+                            @if (adminTotalPending > 0)
+                            {
+                                <span class="badge rounded-pill text-bg-warning text-dark" style="font-size:.68rem">@adminTotalPending</span>
+                            }
                         </a>
-                        <ul class="dropdown-menu" data-bs-theme="light">
+                        <ul class="dropdown-menu" data-bs-theme="light" style="min-width:250px">
                             <li><h6 class="dropdown-header">Hệ thống &amp; Cơ sở</h6></li>
-                            <li><a class="dropdown-item @(path.Contains("Facilities") ? "active" : "")" href="/Admin/Management/Facilities">Duyệt cơ sở</a></li>
+                            <li>
+                                <a class="dropdown-item d-flex justify-content-between align-items-center @(path.Contains("Facilities") ? "active" : "")" href="/Admin/Management/Facilities">
+                                    <span>Duyệt cơ sở</span>
+                                    @if (adminPendingFacilities > 0)
+                                    {
+                                        <span class="badge rounded-pill text-bg-warning text-dark">@adminPendingFacilities</span>
+                                    }
+                                </a>
+                            </li>
                             <li><a class="dropdown-item @(path.Contains("Users") ? "active" : "")" href="/Admin/Management/Users">Người dùng</a></li>
                             <li><a class="dropdown-item @(path.Contains("Catalog") ? "active" : "")" href="/Admin/Catalog">Danh mục thể thao</a></li>
                             <li><hr class="dropdown-divider" /></li>
                             <li><h6 class="dropdown-header">Tài chính &amp; Vận hành</h6></li>
-                            <li><a class="dropdown-item @(path.Contains("Payouts") ? "active" : "")" href="/Admin/Payouts">Tài chính &amp; Webhook</a></li>
+                            <li>
+                                <a class="dropdown-item d-flex justify-content-between align-items-center @(path.Contains("Payouts") ? "active" : "")" href="/Admin/Payouts">
+                                    <span>Tài chính &amp; Webhook</span>
+                                    @if (adminPendingPayouts > 0)
+                                    {
+                                        <span class="badge rounded-pill text-bg-danger">@adminPendingPayouts</span>
+                                    }
+                                </a>
+                            </li>
                             <li><a class="dropdown-item @(path.Contains("/Admin/Reviews") ? "active" : "")" href="/Admin/Reviews">Kiểm duyệt đánh giá</a></li>
                             <li><a class="dropdown-item @(path.Contains("/Admin/Vouchers") ? "active" : "")" href="/Admin/Vouchers">Voucher &amp; Hạn mức</a></li>
                         </ul>
@@ -116,29 +182,35 @@
                     @if (hasFacilities)
                     {
                         var multiFacility = approvedFacilities.Count > 1;
+                        long? queryFacId = null;
+                        if (isCoSo)
+                        {
+                            var qVal = Context.Request.Query["facilityId"].FirstOrDefault()
+                                ?? Context.Request.Query["coSoId"].FirstOrDefault()
+                                ?? Context.Request.Query["id"].FirstOrDefault();
+                            if (long.TryParse(qVal, out var parsedFacId)) queryFacId = parsedFacId;
+                        }
+                        var defaultOpenFacId = queryFacId.HasValue && approvedFacilities.Any(f => f.Id == queryFacId.Value)
+                            ? queryFacId.Value
+                            : approvedFacilities[0].Id;
+
                         <div class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @(isCoSo ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <a class="nav-link dropdown-toggle @(isCoSo ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" data-bs-auto-close="@(multiFacility ? "outside" : "true")" aria-expanded="false">
                                 @(owner ? "Quản lý cơ sở" : "Cơ sở làm việc")
                             </a>
-                            <ul class="dropdown-menu" data-bs-theme="light">
-                                <li><a class="dropdown-item @(path == "/CoSo" ? "active" : "")" href="/CoSo">@(multiFacility ? "Tổng quan tất cả cơ sở" : "Tổng quan cơ sở")</a></li>
-                                @foreach (var fac in approvedFacilities)
-                                {
-                                    var facOwner = fac.ChuSoHuuId == id;
-                                    var canOrder = await Access.HasPermission(id, fac.Id, "XEM_LICH");
-                                    var canPrice = await Access.HasPermission(id, fac.Id, "QUAN_LY_GIA");
-                                    var canMembers = await Access.CanManage(id, fac.Id);
+                            @if (!multiFacility)
+                            {
+                                var fac = approvedFacilities[0];
+                                var facOwner = fac.ChuSoHuuId == id;
+                                var canOrder = await Access.HasPermission(id, fac.Id, "XEM_LICH");
+                                var canPrice = await Access.HasPermission(id, fac.Id, "QUAN_LY_GIA");
+                                var canMembers = await Access.CanManage(id, fac.Id);
+                                <ul class="dropdown-menu" data-bs-theme="light">
+                                    <li><a class="dropdown-item @(path == "/CoSo" ? "active" : "")" href="/CoSo">Tổng quan cơ sở</a></li>
                                     <li><hr class="dropdown-divider" /></li>
-                                    if (multiFacility)
+                                    @if (canOrder || facOwner)
                                     {
-                                        <li><h6 class="dropdown-header">@fac.TenCoSo</h6></li>
-                                    }
-                                    if (canOrder || facOwner)
-                                    {
-                                        if (!multiFacility)
-                                        {
-                                            <li><h6 class="dropdown-header">Vận hành &amp; Kinh doanh</h6></li>
-                                        }
+                                        <li><h6 class="dropdown-header">Vận hành &amp; Kinh doanh</h6></li>
                                         if (canOrder)
                                         {
                                             <li><a class="dropdown-item @(path.StartsWith("/CoSo/Orders") ? "active" : "")" href="/CoSo/Orders?facilityId=@fac.Id">Lịch và đơn đặt</a></li>
@@ -146,13 +218,10 @@
                                         }
                                         <li><a class="dropdown-item @(path.StartsWith("/CoSo/Reviews") ? "active" : "")" href="/CoSo/Reviews?facilityId=@fac.Id">Đánh giá khách hàng</a></li>
                                     }
-                                    if (facOwner || canPrice || canMembers)
+                                    @if (facOwner || canPrice || canMembers)
                                     {
-                                        if (!multiFacility)
-                                        {
-                                            <li><hr class="dropdown-divider" /></li>
-                                            <li><h6 class="dropdown-header">Cấu hình &amp; Quản trị</h6></li>
-                                        }
+                                        <li><hr class="dropdown-divider" /></li>
+                                        <li><h6 class="dropdown-header">Cấu hình &amp; Quản trị</h6></li>
                                         if (facOwner)
                                         {
                                             <li><a class="dropdown-item @(path.StartsWith("/CoSo/Configuration") ? "active" : "")" href="/CoSo/Configuration?id=@fac.Id">Quản lý sân và cấu hình</a></li>
@@ -171,8 +240,129 @@
                                             <li><a class="dropdown-item @(path.StartsWith("/CoSo/Members") ? "active" : "")" href="/CoSo/Members?coSoId=@fac.Id">Quản lý nhân viên</a></li>
                                         }
                                     }
-                                }
-                            </ul>
+                                </ul>
+                            }
+                            else
+                            {
+                                <div class="dropdown-menu p-2 sb-coso-nav-menu" data-bs-theme="light">
+                                    <a class="dropdown-item rounded fw-semibold d-flex justify-content-between align-items-center mb-2 @(path == "/CoSo" ? "active" : "")" href="/CoSo">
+                                        <span>Tổng quan tất cả cơ sở</span>
+                                        <span class="badge text-bg-light border text-dark">@approvedFacilities.Count</span>
+                                    </a>
+                                    @if (approvedFacilities.Count >= 4)
+                                    {
+                                        <div class="mb-2">
+                                            <input type="search" id="sbNavFacSearch" class="form-control form-control-sm" placeholder="Tìm nhanh cơ sở..." autocomplete="off" />
+                                        </div>
+                                    }
+                                    <div class="sb-coso-fac-list" id="sbNavFacList" data-url-fac-id="@(queryFacId?.ToString() ?? "")">
+                                        @foreach (var fac in approvedFacilities)
+                                        {
+                                            var facOwner = fac.ChuSoHuuId == id;
+                                            var canOrder = await Access.HasPermission(id, fac.Id, "XEM_LICH");
+                                            var canPrice = await Access.HasPermission(id, fac.Id, "QUAN_LY_GIA");
+                                            var canMembers = await Access.CanManage(id, fac.Id);
+                                            var isOpen = fac.Id == defaultOpenFacId;
+                                            var isFacActive = queryFacId == fac.Id;
+                                            <div class="sb-coso-fac-item @(isOpen ? "is-open" : "")" data-nav-fac-id="@fac.Id" data-nav-fac-name="@fac.TenCoSo.ToLowerInvariant()">
+                                                <button type="button" class="sb-coso-fac-btn" aria-expanded="@(isOpen ? "true" : "false")">
+                                                    <span class="text-truncate">@fac.TenCoSo</span>
+                                                    <span class="sb-nav-fac-caret small">@(isOpen ? "▾" : "▸")</span>
+                                                </button>
+                                                <div class="sb-coso-fac-links @(isOpen ? "" : "d-none")">
+                                                    @if (canOrder || facOwner)
+                                                    {
+                                                        if (canOrder)
+                                                        {
+                                                            <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Orders") ? "active" : "")" href="/CoSo/Orders?facilityId=@fac.Id">Lịch và đơn đặt</a>
+                                                            <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Recurring") ? "active" : "")" href="/CoSo/Recurring?facilityId=@fac.Id">Lịch đặt cố định</a>
+                                                        }
+                                                        <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Reviews") ? "active" : "")" href="/CoSo/Reviews?facilityId=@fac.Id">Đánh giá khách hàng</a>
+                                                    }
+                                                    @if (facOwner || canPrice || canMembers)
+                                                    {
+                                                        if (facOwner)
+                                                        {
+                                                            <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Configuration") ? "active" : "")" href="/CoSo/Configuration?id=@fac.Id">Quản lý sân và cấu hình</a>
+                                                        }
+                                                        else if (canPrice)
+                                                        {
+                                                            <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Configuration") ? "active" : "")" href="/CoSo/Configuration?id=@fac.Id">Quản lý bảng giá</a>
+                                                        }
+                                                        if (facOwner || canPrice)
+                                                        {
+                                                            <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Services") ? "active" : "")" href="/CoSo/Services?facilityId=@fac.Id">Dịch vụ &amp; Đồ thuê</a>
+                                                            <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Vouchers") ? "active" : "")" href="/CoSo/Vouchers?facilityId=@fac.Id">Voucher khuyến mãi</a>
+                                                        }
+                                                        if (canMembers)
+                                                        {
+                                                            <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Members") ? "active" : "")" href="/CoSo/Members?coSoId=@fac.Id">Quản lý nhân viên</a>
+                                                        }
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                                <script>
+                                    (function () {
+                                        const list = document.getElementById('sbNavFacList');
+                                        if (!list || list.dataset.wired) return;
+                                        list.dataset.wired = '1';
+                                        const storeKey = 'sb_nav_active_fac_@id';
+                                        const urlFacId = list.dataset.urlFacId;
+
+                                        function setOpenFac(facId) {
+                                            list.querySelectorAll('.sb-coso-fac-item').forEach(item => {
+                                                const match = item.dataset.navFacId === String(facId);
+                                                item.classList.toggle('is-open', match);
+                                                item.querySelector('.sb-coso-fac-btn')?.setAttribute('aria-expanded', match ? 'true' : 'false');
+                                                const caret = item.querySelector('.sb-nav-fac-caret');
+                                                if (caret) caret.textContent = match ? '▾' : '▸';
+                                                item.querySelector('.sb-coso-fac-links')?.classList.toggle('d-none', !match);
+                                            });
+                                            if (facId) localStorage.setItem(storeKey, String(facId));
+                                        }
+
+                                        if (urlFacId) {
+                                            setOpenFac(urlFacId);
+                                        } else {
+                                            const saved = localStorage.getItem(storeKey);
+                                            if (saved && list.querySelector(`.sb-coso-fac-item[data-nav-fac-id="${saved}"]`)) {
+                                                setOpenFac(saved);
+                                            }
+                                        }
+
+                                        list.addEventListener('click', (e) => {
+                                            const btn = e.target.closest('.sb-coso-fac-btn');
+                                            if (!btn) return;
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            const item = btn.closest('.sb-coso-fac-item');
+                                            if (!item) return;
+                                            const alreadyOpen = item.classList.contains('is-open');
+                                            if (alreadyOpen) {
+                                                item.classList.remove('is-open');
+                                                btn.setAttribute('aria-expanded', 'false');
+                                                const caret = item.querySelector('.sb-nav-fac-caret');
+                                                if (caret) caret.textContent = '▸';
+                                                item.querySelector('.sb-coso-fac-links')?.classList.add('d-none');
+                                            } else {
+                                                setOpenFac(item.dataset.navFacId);
+                                            }
+                                        });
+
+                                        const searchInp = document.getElementById('sbNavFacSearch');
+                                        searchInp?.addEventListener('click', (e) => e.stopPropagation());
+                                        searchInp?.addEventListener('input', () => {
+                                            const q = searchInp.value.trim().toLowerCase();
+                                            list.querySelectorAll('.sb-coso-fac-item').forEach(item => {
+                                                item.classList.toggle('d-none', !!q && !(item.dataset.navFacName || '').includes(q));
+                                            });
+                                        });
+                                    })();
+                                </script>
+                            }
                         </div>
                     }
                     else if (applications)

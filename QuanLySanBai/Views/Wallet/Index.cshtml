@@ -3,269 +3,839 @@
 @{
     ViewData["Title"] = "Ví điện tử của tôi";
     var nowVn = VietnamTime.Now;
+    var walletActive = Model.Wallet.TrangThai == "HOAT_DONG";
+    var totalAsset = Model.Wallet.SoDuKhaDung + Model.Wallet.SoDuDongBang;
     var maxWithdraw = Math.Min(100000000m, Model.Wallet.SoDuKhaDung);
-    var canSubmitWithdraw = maxWithdraw >= 10000m;
+    var canSubmitWithdraw = walletActive && maxWithdraw >= 10000m;
+
+    var activePendingDeposits = Model.Deposits
+        .Where(d => d.TrangThai == "KHOI_TAO" && (!d.GiaoDichCong.ThoiGianHetHanQr.HasValue || d.GiaoDichCong.ThoiGianHetHanQr.Value > nowVn))
+        .ToList();
+    var latestActiveDeposit = activePendingDeposits.FirstOrDefault();
+    var pendingWithdrawals = Model.Withdrawals.Where(w => w.TrangThai == "CHO_DUYET").ToList();
+    var lastWithdrawal = Model.Withdrawals.FirstOrDefault();
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
 }
 
-<div class="page-heading">
+<div class="page-heading mb-4">
     <div>
-        <p class="eyebrow">TÀI CHÍNH CÁ NHÂN</p>
-        <h1>Ví điện tử</h1>
+        <p class="eyebrow mb-1">TÀI CHÍNH CÁ NHÂN</p>
+        <h1 class="mt-0 mb-1">Ví điện tử của tôi</h1>
+        <p class="text-muted mb-0">Quản lý số dư đặt sân, nạp nhanh qua VietQR, theo dõi biến động và nhận hoàn tiền tức thì.</p>
     </div>
 </div>
 
-<div class="row g-3 mb-4">
-    <div class="col-md-6">
-        <div class="sb-soft-banner h-100 d-flex flex-column justify-content-center">
-            <h2 class="h6 text-muted mt-0 mb-1">Số dư khả dụng</h2>
-            <p class="display-6 fw-bold text-success mb-2">@Model.Wallet.SoDuKhaDung.ToString("N0") đ</p>
-            <p class="mb-0 text-muted small">
-                Tạm giữ chờ duyệt rút: <strong>@Model.Wallet.SoDuDongBang.ToString("N0") đ</strong> &bull;
-                <span class="sb-pill @(Model.Wallet.TrangThai == "HOAT_DONG" ? "sb-pill-success" : "sb-pill-danger")">@OrderLabels.WalletStatus(Model.Wallet.TrangThai)</span>
-            </p>
-        </div>
+@if (!walletActive)
+{
+    <div class="alert alert-danger mb-4">
+        <strong>Ví hiện đang bị khóa (@OrderLabels.WalletStatus(Model.Wallet.TrangThai)).</strong>
+        Các giao dịch nạp, rút hoặc thanh toán bằng ví đang tạm ngừng. Vui lòng liên hệ quản trị viên để được hỗ trợ.
     </div>
-    <div class="col-md-6">
-        <div class="card p-4 h-100">
-            <h2 class="h5 mt-0">Nạp tiền qua VietQR (SePay)</h2>
-            @if (!Model.SePayConfigured)
-            {
-                <p class="text-warning small mb-2">Chưa cấu hình thông tin tài khoản MB Bank nhận tiền (SePay:AccountNumber).</p>
-            }
-            <div class="d-flex flex-wrap gap-2 mb-3">
-                @foreach (var preset in new[] { 50000, 100000, 200000, 500000 })
+}
+
+<div id="walletRoot" data-avail="@Model.Wallet.SoDuKhaDung.ToString(inv)" data-max-withdraw="@maxWithdraw.ToString(inv)">
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-5" id="walletHeroSection">
+        <section class="sb-wallet-hero h-100">
+            <div>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                    <span class="small fw-bold text-uppercase" style="letter-spacing:.08em;color:#93C5FD">VÍ ĐIỆN TỬ SÂN BÃI</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" id="sbBalancePrivacyBtn" class="btn btn-sm btn-outline-light py-1 px-2" style="min-height:30px;font-size:.76rem" title="Ẩn / hiện số dư">
+                            <span id="sbPrivacyLabel">Ẩn số dư</span>
+                        </button>
+                        <span class="sb-pill @(walletActive ? "sb-pill-success" : "sb-pill-danger")">@OrderLabels.WalletStatus(Model.Wallet.TrangThai)</span>
+                    </div>
+                </div>
+
+                <div class="small" style="color:rgba(255,255,255,.78)">Số dư khả dụng</div>
+                <div class="sb-wallet-balance-val mt-1 mb-3 sb-sensitive-money" data-raw="@Model.Wallet.SoDuKhaDung.ToString("N0") đ">
+                    @Model.Wallet.SoDuKhaDung.ToString("N0") đ
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <div class="sb-wallet-subbox">
+                            <div class="small" style="color:rgba(255,255,255,.72);font-size:.74rem">Tạm giữ chờ duyệt</div>
+                            <div class="fw-bold sb-sensitive-money" data-raw="@Model.Wallet.SoDuDongBang.ToString("N0") đ">
+                                @Model.Wallet.SoDuDongBang.ToString("N0") đ
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="sb-wallet-subbox">
+                            <div class="small" style="color:rgba(255,255,255,.72);font-size:.74rem">Tổng tài sản ví</div>
+                            <div class="fw-bold sb-sensitive-money" data-raw="@totalAsset.ToString("N0") đ">
+                                @totalAsset.ToString("N0") đ
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 pt-2 border-top" style="border-color:rgba(255,255,255,.14) !important">
+                <a href="/Courts" class="btn btn-light btn-sm fw-semibold">Đặt sân bằng ví</a>
+                <a href="/Bookings" class="btn btn-outline-light btn-sm">Lịch đặt của tôi</a>
+                @if (Model.CanWithdraw)
                 {
-                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="min-height:30px;"
-                            onclick="document.getElementById('walletDepositAmount').value='@preset';">
-                        @preset.ToString("N0") đ
-                    </button>
+                    <a href="/CoSo" class="btn btn-outline-light btn-sm ms-auto">Quản lý cơ sở</a>
                 }
             </div>
-            <form asp-action="NapTien" method="post" class="d-flex gap-2 align-items-end flex-wrap">
-                <label class="flex-grow-1 mb-0">
-                    Số tiền muốn nạp (đ)
-                    <input type="number" id="walletDepositAmount" name="Amount" min="1000" max="100000000" step="1000" value="100000" class="form-control" required />
-                </label>
-                <button type="submit" class="btn btn-primary">Tạo mã QR nạp ví</button>
-            </form>
+        </section>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div class="sb-wallet-tabs" id="walletActionTabs">
+                    <button type="button" class="sb-wallet-tab active" data-action-tab="deposit">Nạp tiền VietQR</button>
+                    @if (Model.CanWithdraw)
+                    {
+                        <button type="button" class="sb-wallet-tab" data-action-tab="withdraw">Rút tiền ngân hàng</button>
+                    }
+                </div>
+                <span class="small text-muted">Cập nhật tự động qua SePay</span>
+            </div>
+
+            <div id="walletPanelDeposit">
+                @if (!Model.SePayConfigured)
+                {
+                    <div class="alert alert-warning py-2 small mb-3">
+                        Chưa cấu hình tài khoản ngân hàng nhận tiền (<code>SePay:AccountNumber</code>).
+                    </div>
+                }
+
+                <div id="walletDepositActiveNotice">
+                @if (latestActiveDeposit is not null)
+                {
+                    <div class="alert alert-info py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 small">
+                        <div>
+                            <strong>Đang có lệnh nạp chờ chuyển khoản:</strong>
+                            <code>@latestActiveDeposit.GiaoDichCong.MaDonHangCong</code> · <strong>@latestActiveDeposit.SoTien.ToString("N0") đ</strong>
+                        </div>
+                        <a asp-controller="ThanhToan" asp-action="Qr" asp-route-id="@latestActiveDeposit.GiaoDichCongId" class="btn btn-sm btn-primary py-1">Mở lại mã QR</a>
+                    </div>
+                }
+                </div>
+
+                <div class="mb-2 small fw-semibold text-muted">Chọn nhanh mệnh giá nạp</div>
+                <div class="d-flex flex-wrap gap-2 mb-3" id="depositPresetGroup">
+                    @foreach (var preset in new[] { 50000, 100000, 200000, 500000, 1000000, 2000000 })
+                    {
+                        <button type="button" class="sb-wallet-preset-btn @(preset == 100000 ? "active" : "")" data-preset="@preset">
+                            @preset.ToString("N0") đ
+                        </button>
+                    }
+                </div>
+
+                <form asp-action="NapTien" method="post" id="walletDepositForm">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-sm-7">
+                            <label class="form-label small fw-semibold mb-1" for="walletDepositAmount">Số tiền muốn nạp (1.000 – 100.000.000 đ)</label>
+                            <div class="input-group">
+                                <input type="number" id="walletDepositAmount" name="Amount" min="1000" max="100000000" step="1000" value="100000" class="form-control fw-bold" required @(walletActive ? null : "disabled") />
+                                <span class="input-group-text">đ</span>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-5 d-grid">
+                            <button type="submit" class="btn btn-primary" @(walletActive ? null : "disabled")>Tạo mã QR nạp ví</button>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 small text-muted">
+                        <span>Số dư dự kiến sau nạp: <strong class="text-success" id="depositAfterPreview">@((Model.Wallet.SoDuKhaDung + 100000m).ToString("N0")) đ</strong></span>
+                        <span>Tiền vào ví ngay khi ngân hàng báo có</span>
+                    </div>
+                    <div id="depositClientErr" class="alert alert-danger py-2 small mt-2 mb-0 d-none"></div>
+                </form>
+
+                @if (!Model.CanWithdraw)
+                {
+                    <div class="mt-3 pt-3 border-top small text-muted">
+                        Số dư ví dùng để thanh toán tiền cọc / toàn bộ khi đặt sân và nhận hoàn tiền tự động nếu hủy lịch đúng hạn. Tính năng rút tiền mặt về ngân hàng chỉ áp dụng cho tài khoản Chủ cơ sở đã duyệt.
+                    </div>
+                }
+            </div>
+
+            @if (Model.CanWithdraw)
+            {
+                <div id="walletPanelWithdraw" class="d-none">
+                    <div id="walletWithdrawSection">
+                    @if (!canSubmitWithdraw)
+                    {
+                        <div class="alert alert-info mb-0 small">
+                            <strong>Chưa đủ điều kiện tạo lệnh rút mới:</strong>
+                            Số dư khả dụng hiện tại là <strong>@Model.Wallet.SoDuKhaDung.ToString("N0") đ</strong> (yêu cầu tối thiểu <strong>10.000 đ</strong>).
+                            @if (Model.Wallet.SoDuDongBang > 0)
+                            {
+                                <span>Bạn đang có <strong>@Model.Wallet.SoDuDongBang.ToString("N0") đ</strong> tạm giữ cho yêu cầu rút chờ duyệt.</span>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        @if (lastWithdrawal is not null)
+                        {
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2 rounded border bg-light mb-3 small">
+                                <span>Tài khoản gần nhất: <strong>@lastWithdrawal.TenNganHang</strong> · <code>@lastWithdrawal.SoTaiKhoan</code> (@lastWithdrawal.TenChuTaiKhoan)</span>
+                                <button type="button" class="btn btn-sm btn-outline-primary py-1" id="useLastBankBtn">Điền lại thông tin này</button>
+                            </div>
+                        }
+
+                        <form asp-action="RutTien" method="post" id="walletWithdrawForm" data-confirm="Xác nhận tạo yêu cầu rút tiền? Số tiền rút sẽ được tạm đóng băng đến khi Admin duyệt chuyển khoản.">
+                            <input type="hidden" name="Key" value="@Guid.NewGuid().ToString("N")" />
+                            <div class="row g-2 mb-2">
+                                <div class="col-12 col-sm-6">
+                                    <label class="form-label small fw-semibold mb-1" for="walletWithdrawAmount">Số tiền rút (tối thiểu 10.000 đ)</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" id="walletWithdrawAmount" name="Amount" min="10000" max="@maxWithdraw.ToString(inv)" step="1000" class="form-control fw-bold" placeholder="Nhập số tiền" required />
+                                        <button type="button" class="btn btn-outline-secondary" data-wd-pct="0.25">25%</button>
+                                        <button type="button" class="btn btn-outline-secondary" data-wd-pct="0.5">50%</button>
+                                        <button type="button" class="btn btn-outline-primary fw-semibold" data-wd-pct="1">Tối đa</button>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-sm-6">
+                                    <label class="form-label small fw-semibold mb-1" for="wdBank">Ngân hàng nhận</label>
+                                    <select id="wdBank" name="BankName" class="form-select form-select-sm" required>
+                                        <option value="MBBank">MB Bank (MBBank)</option>
+                                        <option value="VCB">Vietcombank (VCB)</option>
+                                        <option value="TCB">Techcombank (TCB)</option>
+                                        <option value="ICB">VietinBank (ICB)</option>
+                                        <option value="BIDV">BIDV</option>
+                                        <option value="ACB">ACB</option>
+                                        <option value="VPB">VPBank (VPB)</option>
+                                        <option value="TPB">TPBank (TPB)</option>
+                                        <option value="STB">Sacombank (STB)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-12 col-sm-6">
+                                    <label class="form-label small fw-semibold mb-1" for="wdAccNum">Số tài khoản (6–20 số)</label>
+                                    <input id="wdAccNum" type="text" name="AccountNumber" minlength="6" maxlength="20" pattern="[0-9]{6,20}" inputmode="numeric" placeholder="VD: 0123456789" class="form-control form-control-sm" required />
+                                </div>
+                                <div class="col-12 col-sm-6">
+                                    <label class="form-label small fw-semibold mb-1" for="wdAccHolder">Tên chủ tài khoản (khớp ngân hàng)</label>
+                                    <input id="wdAccHolder" type="text" name="AccountHolder" minlength="2" maxlength="100" placeholder="VD: NGUYEN VAN A" class="form-control form-control-sm text-uppercase" required />
+                                </div>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 mb-2 small text-muted">
+                                <span>Khả dụng còn lại sau khi giữ: <strong class="text-dark" id="withdrawRemainPreview">@Model.Wallet.SoDuKhaDung.ToString("N0") đ</strong></span>
+                                <span>Tối đa lần rút: <strong>@maxWithdraw.ToString("N0") đ</strong></span>
+                            </div>
+                            <div id="withdrawClientErr" class="alert alert-danger py-2 small mb-2 d-none"></div>
+                            <button type="submit" class="btn btn-primary w-100">Gửi yêu cầu rút tiền</button>
+                        </form>
+                    }
+                    </div>
+                </div>
+            }
         </div>
     </div>
 </div>
 
-@if (Model.CanWithdraw)
+<div id="walletPendingSection">
+@if (activePendingDeposits.Count > 0 || pendingWithdrawals.Count > 0)
 {
-    <details class="editor-section mb-4">
-        <summary>Yêu cầu rút tiền về tài khoản ngân hàng (Dành cho Chủ sân)</summary>
-        @if (!canSubmitWithdraw)
-        {
-            <div class="alert alert-info mt-3 mb-0 small">
-                Số dư khả dụng hiện tại (@Model.Wallet.SoDuKhaDung.ToString("N0") đ) đang dưới mức rút tối thiểu <strong>10.000 đ</strong>.
+    <div class="card p-3 mb-4 border-warning-subtle" style="background:rgba(245,158,11,.05)">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <h2 class="h6 m-0 fw-bold">Giao dịch đang chờ xử lý (@(activePendingDeposits.Count + pendingWithdrawals.Count))</h2>
+            <span class="small text-muted">Bạn có thể tiếp tục thanh toán hoặc tự hủy lệnh khi chưa xử lý</span>
+        </div>
+        <div class="d-flex flex-column gap-2">
+            @foreach (var d in activePendingDeposits)
+            {
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2 rounded bg-white border">
+                    <div class="small">
+                        <span class="sb-pill sb-pill-pending me-1">Nạp ví QR</span>
+                        <code>@d.GiaoDichCong.MaDonHangCong</code> · <strong class="text-success">+@d.SoTien.ToString("N0") đ</strong>
+                        @if (d.GiaoDichCong.ThoiGianHetHanQr.HasValue)
+                        {
+                            <span class="text-muted ms-1">· Hết hạn @d.GiaoDichCong.ThoiGianHetHanQr.Value.ToString("HH:mm")</span>
+                        }
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a asp-controller="ThanhToan" asp-action="Qr" asp-route-id="@d.GiaoDichCongId" class="btn btn-sm btn-primary">Mở QR</a>
+                        <form asp-action="CancelDeposit" method="post" class="m-0" data-wallet-ajax="1">
+                            <input type="hidden" name="gatewayTxId" value="@d.GiaoDichCongId" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Hủy lệnh nạp</button>
+                        </form>
+                    </div>
+                </div>
+            }
+            @foreach (var w in pendingWithdrawals)
+            {
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2 rounded bg-white border">
+                    <div class="small">
+                        <span class="sb-pill sb-pill-pending me-1">Chờ duyệt rút</span>
+                        <code>#Rút @w.Id</code> → @w.TenNganHang · @w.SoTaiKhoan · <strong class="text-danger">-@w.SoTien.ToString("N0") đ</strong> (đang tạm giữ)
+                    </div>
+                    <form asp-action="CancelWithdrawal" method="post" class="m-0" data-wallet-ajax="1" data-confirm="Hủy yêu cầu rút #@w.Id và giải tỏa @w.SoTien.ToString("N0") đ về số dư khả dụng ngay lập tức?">
+                        <input type="hidden" name="requestId" value="@w.Id" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Hủy &amp; hoàn khả dụng</button>
+                    </form>
+                </div>
+            }
+        </div>
+    </div>
+}
+</div>
+
+<div class="row g-3 mb-4" id="walletKpiSection">
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><polyline points="19 12 12 19 5 12" /></svg>
             </div>
+            <div>
+                <div class="sb-kpi-label">Tổng tiền đã nạp</div>
+                <div class="sb-kpi-value sb-sensitive-money" data-raw="@Model.TotalDeposited.ToString("N0") đ">@Model.TotalDeposited.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-navy">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đã thanh toán đơn</div>
+                <div class="sb-kpi-value sb-sensitive-money" data-raw="@Model.TotalSpent.ToString("N0") đ">@Model.TotalSpent.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-amber">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đã nhận hoàn tiền</div>
+                <div class="sb-kpi-value sb-sensitive-money" data-raw="@Model.TotalRefunded.ToString("N0") đ">@Model.TotalRefunded.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-red">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đã rút ngân hàng</div>
+                <div class="sb-kpi-value sb-sensitive-money" data-raw="@Model.TotalWithdrawn.ToString("N0") đ">@Model.TotalWithdrawn.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card p-3 p-md-4" id="walletHistorySection">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div class="sb-wallet-tabs" id="walletHistoryTabs">
+            <button type="button" class="sb-wallet-tab active" data-hist-tab="ledger">
+                <span>Biến động số dư</span>
+                <span class="badge text-bg-light border text-dark">@Model.Transactions.Count</span>
+            </button>
+            <button type="button" class="sb-wallet-tab" data-hist-tab="deposits">
+                <span>Lịch sử nạp</span>
+                <span class="badge text-bg-light border text-dark">@Model.Deposits.Count</span>
+            </button>
+            <button type="button" class="sb-wallet-tab" data-hist-tab="withdrawals">
+                <span>Lịch sử rút</span>
+                <span class="badge text-bg-light border text-dark">@Model.Withdrawals.Count</span>
+            </button>
+            <button type="button" class="sb-wallet-tab" data-hist-tab="refunds">
+                <span>Hoàn tiền</span>
+                <span class="badge text-bg-light border text-dark">@Model.Refunds.Count</span>
+            </button>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 align-items-center" id="ledgerFiltersWrap">
+            <select id="ledgerTypeFilter" class="form-select form-select-sm" style="width:auto">
+                <option value="">Tất cả loại</option>
+                <option value="IN">Tiền vào (+)</option>
+                <option value="OUT">Tiền ra (-)</option>
+                <option value="HOLD">Tạm giữ / Giải tỏa</option>
+            </select>
+            <input id="ledgerSearchInput" type="search" class="form-control form-control-sm" style="min-width:200px;width:auto" placeholder="Tìm mã đơn, nội dung..." />
+        </div>
+    </div>
+
+    <div id="histPaneLedger">
+        @if (Model.Transactions.Count == 0)
+        {
+            <div class="empty-state py-4">Chưa có biến động số dư nào trong ví.</div>
         }
         else
         {
-            <form asp-action="RutTien" method="post" class="mt-3 row g-3" data-confirm="Xác nhận tạo yêu cầu rút tiền? Số tiền yêu cầu sẽ được tạm đóng băng chờ Admin duyệt.">
-                <input type="hidden" name="Key" value="@Guid.NewGuid().ToString("N")" />
-                <div class="col-md-3">
-                    <label class="form-label w-100">Số tiền rút (đ)
-                        <div class="input-group">
-                            <input type="number" id="walletWithdrawAmount" name="Amount" min="10000" max="@maxWithdraw.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.01" class="form-control" required />
-                            <button type="button" class="btn btn-outline-secondary btn-sm"
-                                    onclick="document.getElementById('walletWithdrawAmount').value='@maxWithdraw.ToString(System.Globalization.CultureInfo.InvariantCulture)';">
-                                Tối đa
-                            </button>
-                        </div>
-                    </label>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label w-100">Ngân hàng
-                        <select name="BankName" class="form-select" required>
-                            <option value="MBBank">MB Bank (MBBank)</option>
-                            <option value="VCB">Vietcombank (VCB)</option>
-                            <option value="TCB">Techcombank (TCB)</option>
-                            <option value="ICB">VietinBank (ICB)</option>
-                            <option value="BIDV">BIDV</option>
-                            <option value="ACB">ACB</option>
-                            <option value="VPB">VPBank (VPB)</option>
-                            <option value="TPB">TPBank (TPB)</option>
-                            <option value="STB">Sacombank (STB)</option>
-                        </select>
-                    </label>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label w-100">Số tài khoản (6–20 số)
-                        <input type="text" name="AccountNumber" minlength="6" maxlength="20" pattern="[0-9]{6,20}" title="Số tài khoản gồm 6–20 chữ số" placeholder="VD: 0123456789" class="form-control" required />
-                    </label>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label w-100">Tên chủ tài khoản
-                        <input type="text" name="AccountHolder" minlength="2" maxlength="100" placeholder="VD: NGUYEN VAN A" class="form-control" required />
-                    </label>
-                </div>
-                <div class="col-12">
-                    <button type="submit" class="btn btn-outline-primary">Gửi yêu cầu rút tiền</button>
-                </div>
-            </form>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 table-mobile-cards" id="walletLedgerTable">
+                    <thead>
+                        <tr>
+                            <th>Thời gian</th>
+                            <th>Loại giao dịch</th>
+                            <th class="text-end">Biến động</th>
+                            <th class="text-end">Khả dụng (Trước → Sau)</th>
+                            <th class="text-end">Tạm giữ</th>
+                            <th>Nội dung</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in Model.Transactions)
+                        {
+                            var isIn = t.LoaiGiaoDich is "NAP" or "HOAN";
+                            var isOut = t.LoaiGiaoDich is "CHI_TRA" or "RUT";
+                            var isHoldFlow = t.LoaiGiaoDich is "GIU_TIEN" or "GIAI_TOA";
+                            var txGroup = isIn ? "IN" : isOut ? "OUT" : "HOLD";
+                            var txPill = isIn ? "sb-pill-success" : isOut ? "sb-pill-danger" : t.LoaiGiaoDich == "GIAI_TOA" ? "sb-pill-info" : "sb-pill-pending";
+                            var signPrefix = isIn ? "+" : isOut ? "-" : t.LoaiGiaoDich == "GIAI_TOA" ? "⇄ +" : "⇄ ";
+                            var amtCls = isIn ? "sb-wallet-amt-in" : isOut ? "sb-wallet-amt-out" : "sb-wallet-amt-hold";
+                            var frozenChanged = t.SoDuDongBangTruoc != t.SoDuDongBangSau;
+                            var searchText = $"{OrderLabels.WalletTxType(t.LoaiGiaoDich)} {t.NoiDung} {t.MaGiaoDich}".ToLowerInvariant();
+                            <tr data-tx-group="@txGroup" data-search="@searchText">
+                                <td data-label="Thời gian" class="text-nowrap small"><span>@t.NgayTao.ToString("dd/MM/yyyy HH:mm")</span></td>
+                                <td data-label="Loại"><span class="sb-pill @txPill">@OrderLabels.WalletTxType(t.LoaiGiaoDich)</span></td>
+                                <td data-label="Biến động" class="text-end text-nowrap"><span class="@amtCls">@signPrefix@t.SoTien.ToString("N0") đ</span></td>
+                                <td data-label="Khả dụng" class="text-end text-nowrap small"><span>@t.SoDuTruoc.ToString("N0") → <strong>@t.SoDuSau.ToString("N0") đ</strong></span></td>
+                                <td data-label="Tạm giữ" class="text-end text-nowrap small @(frozenChanged ? "fw-semibold text-primary" : "text-muted")">
+                                    @if (frozenChanged)
+                                    {
+                                        <span>@t.SoDuDongBangTruoc.ToString("N0") → @t.SoDuDongBangSau.ToString("N0") đ</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@t.SoDuDongBangSau.ToString("N0") đ</span>
+                                    }
+                                </td>
+                                <td data-label="Nội dung" class="text-break small"><span>@(string.IsNullOrWhiteSpace(t.NoiDung) ? "-" : t.NoiDung)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
-    </details>
-}
-else
-{
-    <div class="alert alert-secondary mb-4 small">
-        Tính năng rút tiền về tài khoản ngân hàng hiện chỉ dành cho Chủ sân. Số dư ví của khách hàng được dùng để đặt sân và nhận tiền hoàn tự động.
     </div>
-}
 
-<div class="card p-3 mb-4">
-    <h2 class="h5">Lịch sử biến động số dư (Sổ cái bất biến)</h2>
-    @if (Model.Transactions.Count == 0)
-    {
-        <p class="text-muted mb-0">Chưa có giao dịch ví nào.</p>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0 table-mobile-cards">
-                <thead>
-                    <tr>
-                        <th>Thời gian</th>
-                        <th>Loại</th>
-                        <th class="text-end">Số tiền</th>
-                        <th class="text-end">Khả dụng (Trước → Sau)</th>
-                        <th class="text-end">Đóng băng (Trước → Sau)</th>
-                        <th>Nội dung</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var t in Model.Transactions)
-                    {
-                        var txPill = t.LoaiGiaoDich is "NAP" or "HOAN" or "GIAI_TOA" ? "sb-pill-success"
-                            : t.LoaiGiaoDich is "CHI_TRA" or "GIU_TIEN" or "RUT" ? "sb-pill-pending" : "sb-pill-neutral";
-                        var frozenChanged = t.SoDuDongBangTruoc != t.SoDuDongBangSau;
+    <div id="histPaneDeposits" class="d-none">
+        @if (Model.Deposits.Count == 0)
+        {
+            <div class="empty-state py-4">Chưa có yêu cầu nạp tiền nào.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 table-mobile-cards">
+                    <thead>
                         <tr>
-                            <td data-label="Thời gian" class="text-nowrap"><span>@t.NgayTao.ToString("dd/MM/yyyy HH:mm")</span></td>
-                            <td data-label="Loại"><span class="sb-pill @txPill">@OrderLabels.WalletTxType(t.LoaiGiaoDich)</span></td>
-                            <td data-label="Số tiền" class="text-end fw-bold text-nowrap"><span>@t.SoTien.ToString("N0") đ</span></td>
-                            <td data-label="Khả dụng" class="text-end text-nowrap"><span>@t.SoDuTruoc.ToString("N0") → @t.SoDuSau.ToString("N0") đ</span></td>
-                            <td data-label="Đóng băng" class="text-end text-nowrap @(frozenChanged ? "fw-semibold text-primary" : "text-muted")"><span>@t.SoDuDongBangTruoc.ToString("N0") → @t.SoDuDongBangSau.ToString("N0") đ</span></td>
-                            <td data-label="Nội dung" class="text-break"><span>@t.NoiDung</span></td>
+                            <th>Thời gian</th>
+                            <th>Mã chuyển khoản</th>
+                            <th class="text-end">Số tiền</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Thao tác</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-</div>
-
-<div class="row g-3 mb-4">
-    <div class="col-md-6">
-        <div class="card p-3 h-100">
-            <h2 class="h5">Lịch sử nạp tiền</h2>
-            @if (Model.Deposits.Count == 0)
-            {
-                <p class="text-muted mb-0">Chưa có yêu cầu nạp tiền.</p>
-            }
-            else
-            {
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0 table-mobile-cards">
-                        <thead><tr><th>Mã</th><th class="text-end">Số tiền</th><th>Trạng thái</th><th></th></tr></thead>
-                        <tbody>
-                            @foreach (var d in Model.Deposits)
-                            {
-                                var isExpired = d.TrangThai == "KHOI_TAO" && d.GiaoDichCong.ThoiGianHetHanQr.HasValue && d.GiaoDichCong.ThoiGianHetHanQr.Value <= nowVn;
-                                var depLabel = isExpired ? "Hết hạn QR" : OrderLabels.TransactionStatus(d.TrangThai);
-                                var depPill = d.TrangThai == "THANH_CONG" ? "sb-pill-success"
-                                    : (isExpired || d.TrangThai is "THAT_BAI" or "DA_HUY") ? "sb-pill-danger" : "sb-pill-pending";
-                                <tr>
-                                    <td data-label="Mã" class="text-break"><span>@d.GiaoDichCong.MaDonHangCong</span></td>
-                                    <td data-label="Số tiền" class="text-end text-nowrap"><span>@d.SoTien.ToString("N0") đ</span></td>
-                                    <td data-label="Trạng thái"><span class="sb-pill @depPill">@depLabel</span></td>
-                                    <td class="text-end sb-mobile-action-cell">@if (d.TrangThai == "KHOI_TAO" && !isExpired){<a asp-controller="ThanhToan" asp-action="Qr" asp-route-id="@d.GiaoDichCongId" class="btn btn-sm btn-outline-primary text-nowrap">Mở QR</a>}</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </div>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in Model.Deposits)
+                        {
+                            var isExpired = d.TrangThai == "KHOI_TAO" && d.GiaoDichCong.ThoiGianHetHanQr.HasValue && d.GiaoDichCong.ThoiGianHetHanQr.Value <= nowVn;
+                            var depLabel = isExpired ? "Hết hạn QR" : OrderLabels.TransactionStatus(d.TrangThai);
+                            var depPill = d.TrangThai == "THANH_CONG" ? "sb-pill-success"
+                                : (isExpired || d.TrangThai is "THAT_BAI" or "DA_HUY") ? "sb-pill-danger" : "sb-pill-pending";
+                            <tr>
+                                <td data-label="Thời gian" class="text-nowrap small"><span>@d.NgayTao.ToString("dd/MM/yyyy HH:mm")</span></td>
+                                <td data-label="Mã CK"><code>@d.GiaoDichCong.MaDonHangCong</code></td>
+                                <td data-label="Số tiền" class="text-end text-nowrap fw-bold text-success"><span>+@d.SoTien.ToString("N0") đ</span></td>
+                                <td data-label="Trạng thái"><span class="sb-pill @depPill">@depLabel</span></td>
+                                <td data-label="Thao tác" class="text-end sb-mobile-action-cell">
+                                    <div class="d-inline-flex gap-2 justify-content-end flex-wrap">
+                                        @if (d.TrangThai == "KHOI_TAO" && !isExpired)
+                                        {
+                                            <a asp-controller="ThanhToan" asp-action="Qr" asp-route-id="@d.GiaoDichCongId" class="btn btn-sm btn-outline-primary text-nowrap">Mở QR</a>
+                                        }
+                                        @if (d.TrangThai == "KHOI_TAO")
+                                        {
+                                            <form asp-action="CancelDeposit" method="post" class="m-0" data-wallet-ajax="1">
+                                                <input type="hidden" name="gatewayTxId" value="@d.GiaoDichCongId" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Hủy</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
-    <div class="col-md-6">
-        <div class="card p-3 h-100">
-            <h2 class="h5">Lịch sử rút tiền</h2>
-            @if (Model.Withdrawals.Count == 0)
-            {
-                <p class="text-muted mb-0">Chưa có yêu cầu rút tiền.</p>
-            }
-            else
-            {
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0 table-mobile-cards">
-                        <thead><tr><th>Ngày</th><th>Ngân hàng</th><th class="text-end">Số tiền</th><th>Trạng thái</th></tr></thead>
-                        <tbody>
-                            @foreach (var w in Model.Withdrawals)
-                            {
-                                var wPill = w.TrangThai == "THANH_CONG" ? "sb-pill-success"
-                                    : w.TrangThai is "TU_CHOI" or "THAT_BAI" or "DA_HUY" ? "sb-pill-danger" : "sb-pill-pending";
-                                <tr>
-                                    <td data-label="Ngày" class="text-nowrap"><span>@w.NgayTao.ToString("dd/MM/yyyy HH:mm")</span></td>
-                                    <td data-label="Ngân hàng" class="text-break"><span>@w.TenNganHang - @w.SoTaiKhoan</span></td>
-                                    <td data-label="Số tiền" class="text-end text-nowrap"><span>@w.SoTien.ToString("N0") đ</span></td>
-                                    <td data-label="Trạng thái">
+
+    <div id="histPaneWithdrawals" class="d-none">
+        @if (Model.Withdrawals.Count == 0)
+        {
+            <div class="empty-state py-4">Chưa có yêu cầu rút tiền nào.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 table-mobile-cards">
+                    <thead>
+                        <tr>
+                            <th>Mã / Ngày tạo</th>
+                            <th>Tài khoản nhận</th>
+                            <th class="text-end">Số tiền</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var w in Model.Withdrawals)
+                        {
+                            var wPill = w.TrangThai == "THANH_CONG" ? "sb-pill-success"
+                                : w.TrangThai is "TU_CHOI" or "THAT_BAI" or "DA_HUY" ? "sb-pill-danger" : "sb-pill-pending";
+                            <tr>
+                                <td data-label="Mã / Ngày" class="text-nowrap small">
+                                    <strong>#Rút @w.Id</strong>
+                                    <div class="text-muted">@w.NgayTao.ToString("dd/MM/yyyy HH:mm")</div>
+                                </td>
+                                <td data-label="Tài khoản nhận" class="text-break small">
+                                    <div class="fw-semibold">@w.TenNganHang · <code>@w.SoTaiKhoan</code></div>
+                                    <div class="text-muted">@w.TenChuTaiKhoan</div>
+                                </td>
+                                <td data-label="Số tiền" class="text-end text-nowrap fw-bold"><span>-@w.SoTien.ToString("N0") đ</span></td>
+                                <td data-label="Trạng thái">
+                                    <span class="sb-pill @wPill">@OrderLabels.TransactionStatus(w.TrangThai)</span>
+                                    @if (!string.IsNullOrEmpty(w.LyDoTuChoi))
+                                    {
+                                        <div class="small text-muted mt-1">@w.LyDoTuChoi</div>
+                                    }
+                                </td>
+                                <td data-label="Thao tác" class="text-end sb-mobile-action-cell">
+                                    @if (w.TrangThai == "CHO_DUYET")
+                                    {
+                                        <form asp-action="CancelWithdrawal" method="post" class="m-0" data-wallet-ajax="1" data-confirm="Hủy yêu cầu rút #@w.Id và hoàn @w.SoTien.ToString("N0") đ về số dư khả dụng?">
+                                            <input type="hidden" name="requestId" value="@w.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Hủy lệnh rút</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-muted">@w.NgayXuLy?.ToString("dd/MM HH:mm")</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div id="histPaneRefunds" class="d-none">
+        @if (Model.Refunds.Count == 0)
+        {
+            <div class="empty-state py-4">Chưa có giao dịch hoàn tiền nào.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 table-mobile-cards">
+                    <thead>
+                        <tr>
+                            <th>Thời gian</th>
+                            <th>Mã hoàn / Đơn đặt</th>
+                            <th>Phương thức</th>
+                            <th class="text-end">Số tiền hoàn</th>
+                            <th>Trạng thái</th>
+                            <th>Lý do</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.Refunds)
+                        {
+                            var rPill = r.TrangThai == "THANH_CONG" ? "sb-pill-success"
+                                : r.TrangThai is "THAT_BAI" or "DA_HUY" ? "sb-pill-danger" : "sb-pill-pending";
+                            <tr>
+                                <td data-label="Thời gian" class="text-nowrap small"><span>@((r.NgayHoanTien ?? r.NgayTao).ToString("dd/MM/yyyy HH:mm"))</span></td>
+                                <td data-label="Mã hoàn / Đơn" class="text-break small">
+                                    <code>@r.MaHoanTien</code>
+                                    @if (r.ThanhToanDon?.DonDatSan != null)
+                                    {
                                         <div>
-                                            <span class="sb-pill @wPill">@OrderLabels.TransactionStatus(w.TrangThai)</span>
-                                            @if (!string.IsNullOrEmpty(w.LyDoTuChoi))
-                                            {
-                                                <span class="text-danger small d-block">(@w.LyDoTuChoi)</span>
-                                            }
+                                            <a asp-controller="Bookings" asp-action="Details" asp-route-id="@r.ThanhToanDon.DonDatSanId" class="fw-semibold text-decoration-none">
+                                                Đơn @r.ThanhToanDon.DonDatSan.MaDatSan →
+                                            </a>
                                         </div>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </div>
+                                    }
+                                </td>
+                                <td data-label="Phương thức" class="small"><span>@OrderLabels.PaymentMethod(r.PhuongThuc)</span></td>
+                                <td data-label="Số tiền" class="text-end fw-bold text-success text-nowrap"><span>+@r.SoTien.ToString("N0") đ</span></td>
+                                <td data-label="Trạng thái"><span class="sb-pill @rPill">@OrderLabels.TransactionStatus(r.TrangThai)</span></td>
+                                <td data-label="Lý do" class="text-break small text-muted"><span>@r.LyDo</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
 </div>
-
-<div class="card p-3">
-    <h2 class="h5">Lịch sử hoàn tiền</h2>
-    @if (Model.Refunds.Count == 0)
-    {
-        <p class="text-muted mb-0">Chưa có giao dịch hoàn tiền nào.</p>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0 table-mobile-cards">
-                <thead>
-                    <tr>
-                        <th>Thời gian</th>
-                        <th>Mã hoàn / Đơn</th>
-                        <th>Phương thức</th>
-                        <th class="text-end">Số tiền</th>
-                        <th>Trạng thái</th>
-                        <th>Lý do</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in Model.Refunds)
-                    {
-                        var rPill = r.TrangThai == "THANH_CONG" ? "sb-pill-success"
-                            : r.TrangThai is "THAT_BAI" or "DA_HUY" ? "sb-pill-danger" : "sb-pill-pending";
-                        <tr>
-                            <td data-label="Thời gian" class="text-nowrap"><span>@((r.NgayHoanTien ?? r.NgayTao).ToString("dd/MM/yyyy HH:mm"))</span></td>
-                            <td data-label="Mã hoàn / Đơn" class="text-break"><div><code>@r.MaHoanTien</code>@if(r.ThanhToanDon?.DonDatSan != null){<span class="small text-muted d-block">Đơn @r.ThanhToanDon.DonDatSan.MaDatSan</span>}</div></td>
-                            <td data-label="Phương thức"><span>@OrderLabels.PaymentMethod(r.PhuongThuc)</span></td>
-                            <td data-label="Số tiền" class="text-end fw-bold text-nowrap"><span>@r.SoTien.ToString("N0") đ</span></td>
-                            <td data-label="Trạng thái"><span class="sb-pill @rPill">@OrderLabels.TransactionStatus(r.TrangThai)</span></td>
-                            <td data-label="Lý do" class="text-break"><span>@r.LyDo</span></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
 </div>
+<div id="walletToastHost" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:1090"></div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const rootEl = document.getElementById('walletRoot');
+            let availBalance = parseFloat(rootEl?.dataset.avail || '0') || 0;
+            let maxWithdraw = parseFloat(rootEl?.dataset.maxWithdraw || '0') || 0;
+            const fmtMoney = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(n || 0)) + ' đ';
+
+            // 1. Privacy Eye Toggle (delegated)
+            const privKey = 'sb_wallet_hide_bal';
+            let isHidden = localStorage.getItem(privKey) === '1';
+            function applyPrivacy(hidden) {
+                document.querySelectorAll('.sb-sensitive-money').forEach(el => {
+                    el.textContent = hidden ? '•••••••• đ' : (el.dataset.raw || el.textContent);
+                });
+                const privLabel = document.getElementById('sbPrivacyLabel');
+                if (privLabel) privLabel.textContent = hidden ? 'Hiện số dư' : 'Ẩn số dư';
+            }
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('#sbBalancePrivacyBtn')) return;
+                isHidden = !isHidden;
+                localStorage.setItem(privKey, isHidden ? '1' : '0');
+                applyPrivacy(isHidden);
+            });
+            applyPrivacy(isHidden);
+
+            // 2. Action Tabs (Nạp / Rút)
+            const actionTabs = document.querySelectorAll('#walletActionTabs [data-action-tab]');
+            const panelDeposit = document.getElementById('walletPanelDeposit');
+            const panelWithdraw = document.getElementById('walletPanelWithdraw');
+            const actionKey = 'sb_wallet_action_tab';
+            function setActionTab(tab) {
+                if (tab === 'withdraw' && !panelWithdraw) tab = 'deposit';
+                actionTabs.forEach(b => b.classList.toggle('active', b.dataset.actionTab === tab));
+                panelDeposit?.classList.toggle('d-none', tab !== 'deposit');
+                panelWithdraw?.classList.toggle('d-none', tab !== 'withdraw');
+                localStorage.setItem(actionKey, tab);
+            }
+            actionTabs.forEach(btn => btn.addEventListener('click', () => setActionTab(btn.dataset.actionTab)));
+            const savedAction = location.hash === '#withdraw' ? 'withdraw' : localStorage.getItem(actionKey);
+            if (savedAction) setActionTab(savedAction);
+
+            // 3. Deposit Presets & Live Preview
+            const depInput = document.getElementById('walletDepositAmount');
+            const depPresets = document.querySelectorAll('#depositPresetGroup [data-preset]');
+            const depPreview = document.getElementById('depositAfterPreview');
+            const depForm = document.getElementById('walletDepositForm');
+            const depErr = document.getElementById('depositClientErr');
+
+            function syncDepositUi() {
+                const v = parseFloat(depInput?.value || '0') || 0;
+                if (depPreview) depPreview.textContent = fmtMoney(availBalance + Math.max(0, v));
+                depPresets.forEach(b => b.classList.toggle('active', Number(b.dataset.preset) === v));
+            }
+            depPresets.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (!depInput || depInput.disabled) return;
+                    depInput.value = btn.dataset.preset;
+                    syncDepositUi();
+                });
+            });
+            depInput?.addEventListener('input', syncDepositUi);
+            syncDepositUi();
+
+            depForm?.addEventListener('submit', (e) => {
+                if (!depErr || !depInput) return;
+                depErr.classList.add('d-none');
+                const v = parseFloat(depInput.value || '0');
+                if (isNaN(v) || v < 1000 || v > 100000000) {
+                    e.preventDefault();
+                    depErr.textContent = 'Số tiền nạp hợp lệ từ 1.000 đ đến 100.000.000 đ.';
+                    depErr.classList.remove('d-none');
+                    depInput.focus();
+                }
+            });
+
+            // 4. Withdraw Presets, Quick-fill & Validation (rebindable after AJAX swap)
+            function bindWithdrawControls() {
+                const wdInput = document.getElementById('walletWithdrawAmount');
+                const wdRemain = document.getElementById('withdrawRemainPreview');
+                const wdForm = document.getElementById('walletWithdrawForm');
+                const wdErr = document.getElementById('withdrawClientErr');
+                const wdBank = document.getElementById('wdBank');
+                const wdAccNum = document.getElementById('wdAccNum');
+                const wdAccHolder = document.getElementById('wdAccHolder');
+
+                function syncWithdrawUi() {
+                    const v = Math.max(0, parseFloat(wdInput?.value || '0') || 0);
+                    if (wdRemain) wdRemain.textContent = fmtMoney(Math.max(0, availBalance - v));
+                }
+                document.querySelectorAll('[data-wd-pct]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        if (!wdInput) return;
+                        const pct = parseFloat(btn.dataset.wdPct || '1');
+                        let amt = pct >= 1 ? maxWithdraw : Math.floor((maxWithdraw * pct) / 1000) * 1000;
+                        if (amt < 10000) amt = maxWithdraw;
+                        wdInput.value = String(amt);
+                        syncWithdrawUi();
+                    });
+                });
+                wdInput?.addEventListener('input', syncWithdrawUi);
+                syncWithdrawUi();
+
+                document.getElementById('useLastBankBtn')?.addEventListener('click', () => {
+                    @if (lastWithdrawal is not null)
+                    {
+                        <text>
+                        if (wdBank) wdBank.value = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(lastWithdrawal.TenNganHang));
+                        if (wdAccNum) wdAccNum.value = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(lastWithdrawal.SoTaiKhoan));
+                        if (wdAccHolder) wdAccHolder.value = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(lastWithdrawal.TenChuTaiKhoan));
+                        </text>
+                    }
+                });
+
+                wdForm?.addEventListener('submit', (e) => {
+                    if (!wdErr || !wdInput) return;
+                    wdErr.classList.add('d-none');
+                    const v = parseFloat(wdInput.value || '0');
+                    if (isNaN(v) || v < 10000 || v > maxWithdraw) {
+                        e.preventDefault();
+                        wdErr.textContent = `Số tiền rút phải từ 10.000 đ đến ${fmtMoney(maxWithdraw)}.`;
+                        wdErr.classList.remove('d-none');
+                        wdInput.focus();
+                        return;
+                    }
+                    if (wdAccNum && !/^[0-9]{6,20}$/.test(wdAccNum.value.trim())) {
+                        e.preventDefault();
+                        wdErr.textContent = 'Số tài khoản ngân hàng phải gồm 6–20 chữ số.';
+                        wdErr.classList.remove('d-none');
+                        wdAccNum.focus();
+                        return;
+                    }
+                    if (wdAccHolder) {
+                        wdAccHolder.value = wdAccHolder.value.trim().toUpperCase();
+                    }
+                });
+            }
+            bindWithdrawControls();
+
+            // 5. History Tabs & Ledger Filtering (rebindable after AJAX swap)
+            const histKey = 'sb_wallet_hist_tab';
+            let currentHistTab = sessionStorage.getItem(histKey) || 'ledger';
+            let currentLedgerType = '';
+            let currentLedgerSearch = '';
+
+            function bindHistoryControls() {
+                const histTabs = document.querySelectorAll('#walletHistoryTabs [data-hist-tab]');
+                const panes = {
+                    ledger: document.getElementById('histPaneLedger'),
+                    deposits: document.getElementById('histPaneDeposits'),
+                    withdrawals: document.getElementById('histPaneWithdrawals'),
+                    refunds: document.getElementById('histPaneRefunds')
+                };
+                const ledgerFilterWrap = document.getElementById('ledgerFiltersWrap');
+
+                function setHistTab(key) {
+                    if (!panes[key]) key = 'ledger';
+                    currentHistTab = key;
+                    histTabs.forEach(b => b.classList.toggle('active', b.dataset.histTab === key));
+                    Object.entries(panes).forEach(([k, el]) => el?.classList.toggle('d-none', k !== key));
+                    ledgerFilterWrap?.classList.toggle('d-none', key !== 'ledger');
+                    sessionStorage.setItem(histKey, key);
+                }
+
+                histTabs.forEach(btn => btn.addEventListener('click', () => setHistTab(btn.dataset.histTab)));
+                setHistTab(currentHistTab);
+
+                const typeFilter = document.getElementById('ledgerTypeFilter');
+                const searchInput = document.getElementById('ledgerSearchInput');
+                if (typeFilter) typeFilter.value = currentLedgerType;
+                if (searchInput) searchInput.value = currentLedgerSearch;
+
+                const ledgerRows = Array.from(document.querySelectorAll('#walletLedgerTable tbody tr'));
+                function filterLedger() {
+                    currentLedgerType = typeFilter?.value || '';
+                    currentLedgerSearch = (searchInput?.value || '').trim().toLowerCase();
+                    ledgerRows.forEach(tr => {
+                        const okGrp = !currentLedgerType || tr.dataset.txGroup === currentLedgerType;
+                        const okKw = !currentLedgerSearch || (tr.dataset.search || '').includes(currentLedgerSearch);
+                        tr.classList.toggle('d-none', !(okGrp && okKw));
+                    });
+                }
+                typeFilter?.addEventListener('change', filterLedger);
+                searchInput?.addEventListener('input', filterLedger);
+                filterLedger();
+            }
+            bindHistoryControls();
+
+            // 6. Floating Toast Helper
+            function showWalletToast(message, isError = false) {
+                const host = document.getElementById('walletToastHost');
+                if (!host || !message) return;
+                const el = document.createElement('div');
+                el.className = `toast align-items-center border-0 show ${isError ? 'text-bg-danger' : 'text-bg-success'}`;
+                el.setAttribute('role', 'status');
+                el.innerHTML = `<div class="d-flex"><div class="toast-body small fw-semibold"></div><button type="button" class="btn-close btn-close-white me-2 m-auto" aria-label="Đóng"></button></div>`;
+                el.querySelector('.toast-body').textContent = message;
+                el.querySelector('.btn-close')?.addEventListener('click', () => el.remove());
+                host.appendChild(el);
+                setTimeout(() => el.remove(), 4000);
+            }
+
+            // 7. In-place AJAX submit for CancelDeposit / CancelWithdrawal (keeps exact scrollY + active tab!)
+            document.addEventListener('submit', async (e) => {
+                if (e.defaultPrevented) return;
+                const form = e.target;
+                if (!form || !form.matches('form[data-wallet-ajax="1"]')) return;
+
+                e.preventDefault();
+                const savedScrollX = window.scrollX;
+                const savedScrollY = window.scrollY;
+                const submitBtns = Array.from(form.querySelectorAll('button[type="submit"], button:not([type])'));
+                submitBtns.forEach(b => { b.disabled = true; b.classList.add('is-loading'); });
+
+                try {
+                    window.__sbSkipNextRefreshUntil = Date.now() + 2500;
+                    const res = await fetch(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin'
+                    });
+                    const html = await res.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nextRoot = doc.getElementById('walletRoot');
+
+                    if (!res.ok || !nextRoot) {
+                        const errAlert = doc.querySelector('.alert-danger');
+                        showWalletToast(errAlert?.textContent?.trim() || 'Không thể thực hiện thao tác. Vui lòng thử lại.', true);
+                        return;
+                    }
+
+                    availBalance = parseFloat(nextRoot.dataset.avail || String(availBalance)) || 0;
+                    maxWithdraw = parseFloat(nextRoot.dataset.maxWithdraw || String(maxWithdraw)) || 0;
+
+                    for (const id of ['walletHeroSection', 'walletDepositActiveNotice', 'walletWithdrawSection', 'walletPendingSection', 'walletKpiSection', 'walletHistorySection']) {
+                        const cur = document.getElementById(id);
+                        const nxt = doc.getElementById(id);
+                        if (cur && nxt) cur.replaceWith(nxt);
+                    }
+
+                    applyPrivacy(isHidden);
+                    syncDepositUi();
+                    bindWithdrawControls();
+                    bindHistoryControls();
+
+                    const okMsg = doc.querySelector('.alert-success')?.textContent?.trim();
+                    showWalletToast(okMsg || 'Đã cập nhật ví thành công.');
+
+                    requestAnimationFrame(() => window.scrollTo({ left: savedScrollX, top: savedScrollY, behavior: 'instant' }));
+                } catch {
+                    showWalletToast('Lỗi kết nối mạng. Vui lòng thử lại.', true);
+                } finally {
+                    submitBtns.forEach(b => { b.disabled = false; b.classList.remove('is-loading'); });
+                }
+            });
+        })();
+    </script>
+}

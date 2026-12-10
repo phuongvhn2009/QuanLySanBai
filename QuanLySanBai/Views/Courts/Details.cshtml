@@ -105,20 +105,26 @@
                         }
                     </div>
                 </div>
-                <form method="get" class="d-flex align-items-end gap-2">
+                <form method="get" id="detailDateForm" class="d-flex align-items-end gap-2">
                     <input name="id" value="@Model.Court.Id" type="hidden" />
                     <div>
-                        <label class="small fw-semibold text-muted d-block mb-1" for="datePicker">Ngày khác</label>
-                        <input id="datePicker" name="date" type="date" class="form-control form-control-sm" value="@Model.Date.ToString("yyyy-MM-dd")" onchange="this.form.submit()" required />
+                        <label class="small fw-semibold text-muted d-block mb-1" for="detailDateBtn">Ngày khác</label>
+                        <div class="sb-dp-wrap">
+                            <input id="datePicker" name="date" type="hidden" value="@Model.Date.ToString("yyyy-MM-dd")" />
+                            <button type="button" id="detailDateBtn" class="sb-dp-trigger" style="min-height:38px;padding:.35rem .7rem;font-size:.88rem;border-radius:8px;min-width:145px;" aria-expanded="false">
+                                <span>@Model.Date.ToString("dd/MM/yyyy")</span>
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                            </button>
+                            <div id="detailDatePop" class="sb-dp-popover sb-dp-popover-end d-none" role="dialog" aria-label="Chọn ngày xem lịch"></div>
+                        </div>
                     </div>
-                    <noscript><button class="btn btn-secondary btn-sm">Xem lịch</button></noscript>
                 </form>
             </div>
             <div class="d-flex flex-wrap gap-3 mt-3 pt-2 border-top small text-muted">
                 <span><span class="status-dot is-open"></span>Còn trống (@openCount)</span>
                 <span><span class="status-dot is-held"></span>Đang giữ chỗ</span>
                 <span><span class="status-dot is-closed"></span>Đã đặt / Chưa mở</span>
-                <span class="ms-md-auto">Giờ Việt Nam (UTC+7) · 00:00 là 24:00</span>
+                <span class="ms-md-auto">Giờ Việt Nam (UTC+7)</span>
             </div>
         </div>
     </div>
@@ -916,6 +922,64 @@
                     }
                 });
             });
+
+            // Custom Vietnamese Calendar Picker for #detailDateForm
+            const dForm = document.getElementById('detailDateForm');
+            const dInp = document.getElementById('datePicker');
+            const dBtn = document.getElementById('detailDateBtn');
+            const dPop = document.getElementById('detailDatePop');
+            if (dForm && dInp && dBtn && dPop) {
+                const todayIso = '@today.ToString("yyyy-MM-dd")';
+                const monthNames = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'];
+                const parseIso = s => { const [y, m, d] = (s || '').split('-').map(Number); return y && m && d ? new Date(y, m - 1, d) : null; };
+                const toIso = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+                const renderCal = viewDate => {
+                    const year = viewDate.getFullYear(), month = viewDate.getMonth();
+                    const minDt = parseIso(todayIso);
+                    const selIso = dInp.value || '';
+                    const firstDay = new Date(year, month, 1);
+                    const startOffset = (firstDay.getDay() + 6) % 7;
+                    const daysInMonth = new Date(year, month + 1, 0).getDate();
+                    const canPrev = new Date(year, month, 0) >= minDt;
+                    let html = `<div class="sb-dp-head">
+                        <button type="button" class="sb-dp-nav-btn" data-nav="-1" ${canPrev ? '' : 'disabled'}>&#8249;</button>
+                        <div class="fw-bold small">${monthNames[month]} ${year}</div>
+                        <button type="button" class="sb-dp-nav-btn" data-nav="1">&#8250;</button>
+                    </div><div class="sb-dp-weekdays"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div><div class="sb-dp-grid">`;
+                    for (let b = 0; b < startOffset; b++) html += '<span></span>';
+                    for (let d = 1; d <= daysInMonth; d++) {
+                        const dt = new Date(year, month, d);
+                        const iso = toIso(dt);
+                        const dis = dt < minDt;
+                        html += `<button type="button" class="sb-dp-day ${dis ? 'is-disabled' : ''} ${iso === selIso ? 'is-selected' : ''}" data-iso="${iso}" ${dis ? 'disabled' : ''}>${d}</button>`;
+                    }
+                    html += '</div>';
+                    dPop.innerHTML = html;
+                    dPop.querySelectorAll('.sb-dp-nav-btn').forEach(nb => nb.addEventListener('click', e => {
+                        e.stopPropagation();
+                        renderCal(new Date(year, month + Number(nb.dataset.nav), 1));
+                    }));
+                    dPop.querySelectorAll('.sb-dp-day[data-iso]').forEach(db => db.addEventListener('click', e => {
+                        e.stopPropagation();
+                        dInp.value = db.dataset.iso;
+                        dForm.submit();
+                    }));
+                };
+                dBtn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const open = !dPop.classList.contains('d-none');
+                    if (open) { dPop.classList.add('d-none'); dBtn.setAttribute('aria-expanded', 'false'); }
+                    else {
+                        const base = parseIso(dInp.value) || parseIso(todayIso);
+                        renderCal(new Date(base.getFullYear(), base.getMonth(), 1));
+                        dPop.classList.remove('d-none');
+                        dBtn.setAttribute('aria-expanded', 'true');
+                    }
+                });
+                document.addEventListener('click', e => {
+                    if (!e.target.closest('.sb-dp-wrap')) { dPop.classList.add('d-none'); dBtn.setAttribute('aria-expanded', 'false'); }
+                });
+            }
         })();
     </script>
 }

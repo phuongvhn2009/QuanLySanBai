@@ -4,22 +4,87 @@
 @{
     ViewData["Title"] = "Tìm sân";
     var currentPage = (int)ViewBag.Page;
+    var totalPages = (int)(ViewBag.TotalPages ?? 1);
     var sports = (List<QuanLySanBai.Models.Entities.MonTheThao>)ViewBag.Sports;
+    var facilities = ViewBag.Facilities as List<QuanLySanBai.Models.Entities.CoSo> ?? new();
     var sportId = ViewBag.SportId as int?;
+    var facilityId = ViewBag.FacilityId as long?;
+    var viewMode = string.Equals(ViewBag.ViewMode as string, "courts", StringComparison.OrdinalIgnoreCase) ? "courts" : "facilities";
+    var pagedFacilityOrder = ViewBag.PagedFacilityOrder as List<long> ?? new();
     var minPrices = ViewBag.MinPrices as Dictionary<long, decimal> ?? new();
+    var openCounts = ViewBag.OpenCounts as Dictionary<long, int> ?? new();
+    var nextOpenTimes = ViewBag.NextOpenTimes as Dictionary<long, string> ?? new();
+    var hasGlobalVoucher = (bool)(ViewBag.HasGlobalVoucher ?? false);
+    var voucherFacilityIds = ViewBag.VoucherFacilityIds as HashSet<long> ?? new();
+    var totalMatches = (int)(ViewBag.TotalMatches ?? Model.Count);
+    var totalFacilities = (int)(ViewBag.TotalFacilities ?? 0);
     var preview = ViewBag.PreviewCalendar as CourtCalendar;
     var selectedCourtId = ViewBag.SelectedCourtId as long?;
     var walletBalance = ViewBag.WalletBalance as decimal?;
     var selectedDate = ViewBag.Date as DateOnly?;
+    var refDate = ViewBag.RefDate is DateOnly rd ? rd : VietnamTime.Today;
+    var panelDate = ViewBag.PreviewDate is DateOnly pd ? pd : refDate;
+    var sort = ViewBag.Sort as string ?? "";
+    var onlyAvailable = (bool)(ViewBag.OnlyAvailable ?? false);
+    var areaVal = ViewBag.Area as string;
+    var today = VietnamTime.Today;
+    var hasAnyFilter = sportId.HasValue || facilityId.HasValue || !string.IsNullOrWhiteSpace(areaVal) || selectedDate.HasValue || onlyAvailable || !string.IsNullOrEmpty(sort);
+
+    var satDiff = DayOfWeek.Saturday - today.DayOfWeek;
+    if (satDiff < 0) satDiff += 7;
+    var weekendDate = today.AddDays(satDiff);
+
+    string DayShort(DateOnly d)
+    {
+        if (d == today) return "Hôm nay";
+        if (d == today.AddDays(1)) return "Ngày mai";
+        return d.DayOfWeek switch
+        {
+            DayOfWeek.Monday => "Thứ 2",
+            DayOfWeek.Tuesday => "Thứ 3",
+            DayOfWeek.Wednesday => "Thứ 4",
+            DayOfWeek.Thursday => "Thứ 5",
+            DayOfWeek.Friday => "Thứ 6",
+            DayOfWeek.Saturday => "Thứ 7",
+            _ => "Chủ nhật"
+        };
+    }
+
+    string PageUrl(int targetPage, string? targetView = null, long? targetFacilityId = null, bool clearFacility = false) => Url.Action("Index", new
+    {
+        sportId,
+        facilityId = clearFacility ? null : (targetFacilityId ?? facilityId),
+        area = areaVal,
+        date = selectedDate?.ToString("yyyy-MM-dd"),
+        sort,
+        view = targetView ?? viewMode,
+        onlyAvailable,
+        page = targetPage
+    }) ?? "/Courts";
 }
 
 <section class="sb-search-hero" aria-labelledby="searchTitle">
-    <h1 id="searchTitle" class="mb-1">Chọn sân. Hẹn giờ ra sân.</h1>
-    <p class="mb-0">Tìm sân theo môn thể thao, khu vực và ngày bạn muốn chơi.</p>
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <h1 id="searchTitle" class="mb-1">Chọn sân. Hẹn giờ ra sân.</h1>
+            <p class="mb-0">Tìm nhanh sân trống theo môn thể thao, cơ sở, khu vực và ngày muốn chơi.</p>
+        </div>
+        @if (hasGlobalVoucher || voucherFacilityIds.Count > 0)
+        {
+            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-semibold">Đang có mã giảm giá khi đặt sân</span>
+        }
+    </div>
 
-    <form method="get" class="mt-3">
-        <div class="row g-3 align-items-end">
-            <div class="col-md-3">
+    <form method="get" id="courtSearchForm" class="mt-3">
+        <input type="hidden" name="sort" id="searchSortHidden" value="@sort" />
+        <input type="hidden" name="onlyAvailable" id="searchAvailHidden" value="@(onlyAvailable ? "true" : "false")" />
+        <input type="hidden" name="view" id="searchViewHidden" value="@viewMode" />
+        <div class="row g-2 g-md-3 align-items-end">
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold mb-1" for="filterArea">Tên sân, cơ sở hoặc khu vực</label>
+                <input id="filterArea" name="area" value="@areaVal" class="form-control" placeholder="VD: FPT, Quận 7, Cầu lông..." />
+            </div>
+            <div class="col-6 col-md-2">
                 <label class="form-label small fw-semibold mb-1" for="filterSport">Môn thể thao</label>
                 <select id="filterSport" name="sportId" class="form-select">
                     <option value="">Tất cả môn</option>
@@ -29,214 +94,578 @@
                     }
                 </select>
             </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold mb-1" for="filterArea">Khu vực / địa chỉ</label>
-                <input id="filterArea" name="area" value="@ViewBag.Area" class="form-control" placeholder="Quận, huyện hoặc tên đường..." />
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold mb-1" for="filterFacility">Cơ sở</label>
+                <select id="filterFacility" name="facilityId" class="form-select">
+                    <option value="">Tất cả (@facilities.Count)</option>
+                    @foreach (var f in facilities)
+                    {
+                        <option value="@f.Id" selected="@(facilityId == f.Id)">@f.TenCoSo</option>
+                    }
+                </select>
             </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold mb-1" for="filterDate">Ngày còn chỗ</label>
-                <input id="filterDate" name="date" type="date" value="@(selectedDate?.ToString("yyyy-MM-dd"))" class="form-control" />
+            <div class="col-6 col-md-2">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="form-label small fw-semibold m-0" for="filterDateBtn">Ngày chơi</label>
+                    <button type="button" id="filterDateClearBtn" class="btn btn-link btn-sm p-0 text-white-50 text-decoration-none small @(selectedDate.HasValue ? "" : "d-none")" style="min-height:auto;font-size:.76rem;">Tất cả</button>
+                </div>
+                <div class="sb-dp-wrap">
+                    <input id="filterDate" name="date" type="hidden" value="@(selectedDate?.ToString("yyyy-MM-dd"))" />
+                    <button type="button" id="filterDateBtn" class="sb-dp-trigger" aria-expanded="false">
+                        <span id="filterDateDisplay" class="@(selectedDate.HasValue ? "" : "text-muted fw-normal")">@(selectedDate.HasValue ? selectedDate.Value.ToString("dd/MM/yyyy") : "Tất cả ngày")</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                    </button>
+                    <div id="filterDatePop" class="sb-dp-popover sb-dp-popover-end d-none" role="dialog" aria-label="Chọn ngày chơi"></div>
+                </div>
             </div>
-            <div class="col-md-2">
+            <div class="col-6 col-md-2">
                 <button type="submit" class="btn btn-primary w-100">Tìm sân</button>
             </div>
+        </div>
+
+        <div class="d-flex align-items-center flex-wrap gap-2 mt-3 pt-2 border-top border-white border-opacity-10">
+            <span class="small text-white-50 me-1">Ngày nhanh:</span>
+            <a asp-action="Index" asp-route-sportId="@sportId" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
+               class="btn btn-sm @(selectedDate is null ? "btn-light text-dark fw-semibold" : "btn-outline-light") py-1 px-2" style="min-height:30px;font-size:.78rem;">Tất cả</a>
+            <a asp-action="Index" asp-route-sportId="@sportId" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-date="@today.ToString("yyyy-MM-dd")" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
+               class="btn btn-sm @(selectedDate == today ? "btn-light text-dark fw-semibold" : "btn-outline-light") py-1 px-2" style="min-height:30px;font-size:.78rem;">Hôm nay (@today.ToString("dd/MM"))</a>
+            <a asp-action="Index" asp-route-sportId="@sportId" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-date="@today.AddDays(1).ToString("yyyy-MM-dd")" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
+               class="btn btn-sm @(selectedDate == today.AddDays(1) ? "btn-light text-dark fw-semibold" : "btn-outline-light") py-1 px-2" style="min-height:30px;font-size:.78rem;">Ngày mai (@today.AddDays(1).ToString("dd/MM"))</a>
+            <a asp-action="Index" asp-route-sportId="@sportId" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-date="@weekendDate.ToString("yyyy-MM-dd")" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
+               class="btn btn-sm @(selectedDate == weekendDate ? "btn-light text-dark fw-semibold" : "btn-outline-light") py-1 px-2" style="min-height:30px;font-size:.78rem;">Cuối tuần (@weekendDate.ToString("dd/MM"))</a>
         </div>
     </form>
 </section>
 
-<div class="sb-sport-chips mb-4" aria-label="Lọc nhanh theo môn thể thao">
-    <a asp-action="Index" asp-route-area="@ViewBag.Area" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))"
-       class="sb-sport-chip @(sportId is null ? "is-active" : "")">Tất cả môn</a>
-    @foreach (var m in sports)
-    {
-        <a asp-action="Index" asp-route-sportId="@m.Id" asp-route-area="@ViewBag.Area" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))"
-           class="sb-sport-chip @(sportId == m.Id ? "is-active" : "")">@m.TenMon</a>
-    }
+<!-- Lọc nhanh theo môn + Chế độ xem + Sắp xếp -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div class="sb-sport-chips" aria-label="Lọc nhanh theo môn thể thao">
+        <a asp-action="Index" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
+           class="sb-sport-chip @(sportId is null ? "is-active" : "")">Tất cả môn</a>
+        @foreach (var m in sports)
+        {
+            <a asp-action="Index" asp-route-sportId="@m.Id" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
+               class="sb-sport-chip @(sportId == m.Id ? "is-active" : "")">@m.TenMon</a>
+        }
+    </div>
+
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="sb-view-toggle" role="group" aria-label="Chế độ hiển thị">
+            <a href="@PageUrl(1, "facilities")"
+               class="sb-view-toggle-btn @(viewMode == "facilities" ? "is-active" : "")">
+                Theo cơ sở (@totalFacilities)
+            </a>
+            <a href="@PageUrl(1, "courts")"
+               class="sb-view-toggle-btn @(viewMode == "courts" ? "is-active" : "")">
+                Từng sân (@totalMatches)
+            </a>
+        </div>
+
+        <a asp-action="Index"
+           asp-route-sportId="@sportId"
+           asp-route-facilityId="@facilityId"
+           asp-route-area="@areaVal"
+           asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))"
+           asp-route-sort="@sort"
+           asp-route-view="@viewMode"
+           asp-route-onlyAvailable="@(!onlyAvailable)"
+           class="sb-sport-chip @(onlyAvailable || selectedDate.HasValue ? "is-active" : "")">
+            <span class="sb-live-dot me-1" aria-hidden="true"></span>
+            Còn chỗ @(selectedDate.HasValue ? $"({selectedDate.Value:dd/MM})" : "hôm nay")
+        </a>
+
+        <select id="courtSortSelect" class="form-select form-select-sm" style="width:auto;min-height:36px;" aria-label="Sắp xếp sân">
+            <option value="" selected="@(string.IsNullOrEmpty(sort))">Gợi ý tốt nhất</option>
+            <option value="rating_desc" selected="@(sort == "rating_desc")">Đánh giá cao nhất</option>
+            <option value="price_asc" selected="@(sort == "price_asc")">Giá thấp → cao</option>
+            <option value="price_desc" selected="@(sort == "price_desc")">Giá cao → thấp</option>
+        </select>
+
+        @if (hasAnyFilter)
+        {
+            <a asp-action="Index" asp-route-view="@viewMode" class="btn btn-outline-secondary btn-sm" style="min-height:36px;">Xóa lọc</a>
+        }
+    </div>
 </div>
 
 @if (Model.Count == 0)
 {
-    <div class="empty-state">
-        <h2 class="h5 mb-2">Không có sân phù hợp</h2>
-        <p class="text-muted mb-3">Thử đổi ngày chơi, bỏ lọc khu vực hoặc chọn môn thể thao khác.</p>
-        <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Xem tất cả sân</a>
+    <div class="empty-state py-5">
+        <h2 class="h5 mb-2">Không tìm thấy sân phù hợp</h2>
+        <p class="text-muted mb-3">
+            @if (selectedDate == today)
+            {
+                <span>Ngày hôm nay có thể đã hết khung giờ trống. Thử chuyển sang <strong>Ngày mai</strong> hoặc xem tất cả sân.</span>
+            }
+            else
+            {
+                <span>Thử đổi ngày chơi, bỏ lọc cơ sở/khu vực hoặc chọn môn thể thao khác.</span>
+            }
+        </p>
+        <div class="d-flex justify-content-center gap-2 flex-wrap">
+            @if (selectedDate == today)
+            {
+                <a asp-action="Index" asp-route-sportId="@sportId" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-view="@viewMode" asp-route-date="@today.AddDays(1).ToString("yyyy-MM-dd")" class="btn btn-primary btn-sm">Xem sân trống ngày mai →</a>
+            }
+            <a asp-action="Index" asp-route-view="@viewMode" class="btn btn-outline-secondary btn-sm">Xem tất cả sân</a>
+        </div>
     </div>
 }
 else
 {
     <div class="row g-4 align-items-start">
-        <!-- Left: Danh sách sân phù hợp -->
+        <!-- Left: Danh sách cơ sở / sân -->
         <div class="col-lg-7">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h2 class="h5 m-0">Sân phù hợp</h2>
-                <span class="small text-muted">@Model.Count sân trên trang @currentPage</span>
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                @if (viewMode == "facilities")
+                {
+                    <h2 class="h5 m-0">@totalFacilities cơ sở &bull; @totalMatches sân</h2>
+                }
+                else
+                {
+                    <h2 class="h5 m-0">Tìm thấy @totalMatches sân</h2>
+                }
+                <span class="small text-muted">Lịch trống ngày <strong>@refDate.ToString("dd/MM/yyyy")</strong> · Trang @currentPage/@totalPages</span>
             </div>
 
-            <div class="d-flex flex-column gap-3">
-                @foreach (var s in Model)
-                {
-                    var img = CourtImageResolver.PrimaryForCourt(s);
-                    var hasMinPrice = minPrices.TryGetValue(s.Id, out var minPrice);
-                    var isSelected = selectedCourtId == s.Id;
-                    var selectUrl = isSelected ? null : Url.Action("Index", new
+            @if (viewMode == "facilities")
+            {
+                var groupedMap = Model.GroupBy(s => s.CoSoId).ToDictionary(g => g.Key, g => g.ToList());
+                var orderedFacIds = pagedFacilityOrder.Count > 0 ? pagedFacilityOrder.Where(id => groupedMap.ContainsKey(id)).ToList() : groupedMap.Keys.ToList();
+
+                <div class="d-flex flex-column gap-3" id="courtListHost">
+                    @foreach (var fid in orderedFacIds)
                     {
-                        sportId = ViewBag.SportId,
-                        area = ViewBag.Area,
-                        date = selectedDate?.ToString("yyyy-MM-dd"),
-                        selectedCourtId = s.Id,
-                        page = currentPage
-                    });
-                    <article class="sb-court-list-card sb-card-interactive @(isSelected ? "is-selected" : "")" data-court-select-url="@selectUrl">
-                        <div class="d-flex flex-column flex-sm-row gap-3">
-                            <div class="sb-court-thumb-wrap">
-                                <img src="@img.Url" alt="@s.TenSan — @s.LoaiSan.TenLoai" loading="lazy" />
-                                <span class="sb-photo-source-tag @(img.IsRealPhoto ? "is-real" : "is-default")">
-                                    @(img.IsRealPhoto ? (img.PhotoCount > 1 ? $"Ảnh thực tế ({img.PhotoCount})" : "Ảnh thực tế") : "Minh họa loại sân")
-                                </span>
-                            </div>
-                            <div class="flex-grow-1 d-flex flex-column justify-content-between">
-                                <div>
+                        var facCourts = groupedMap[fid];
+                        var fac = facCourts[0].CoSo;
+                        var selectedInFac = facCourts.FirstOrDefault(c => c.Id == selectedCourtId);
+                        var thumbCourt = selectedInFac
+                            ?? facCourts.OrderByDescending(c => CourtImageResolver.PrimaryForCourt(c).IsRealPhoto).First();
+                        var thumbImg = CourtImageResolver.PrimaryForCourt(thumbCourt);
+                        var facTotalOpen = facCourts.Sum(c => openCounts.GetValueOrDefault(c.Id, 0));
+                        var facMinPrice = facCourts
+                            .Select(c => minPrices.TryGetValue(c.Id, out var p) ? (decimal?)p : null)
+                            .Where(p => p.HasValue)
+                            .Min();
+                        var facHasVoucher = hasGlobalVoucher || voucherFacilityIds.Contains(fac.Id);
+                        var facSports = string.Join(", ", facCourts.Select(c => c.LoaiSan.MonTheThao.TenMon).Distinct());
+                        var facIsSelected = selectedInFac is not null;
+                        var extraHiddenCount = 0;
+
+                        <article class="sb-fac-card @(facIsSelected ? "is-selected" : "")" data-facility-id="@fac.Id">
+                            <div class="sb-fac-head">
+                                <div class="sb-fac-thumb-wrap">
+                                    <img id="facThumb-@fac.Id" src="@thumbImg.Url" alt="@fac.TenCoSo" loading="lazy" />
+                                    <span id="facThumbTag-@fac.Id" class="sb-photo-source-tag @(thumbImg.IsRealPhoto ? "is-real" : "is-default")">
+                                        @(thumbImg.IsRealPhoto ? (thumbImg.PhotoCount > 1 ? $"Ảnh thực tế ({thumbImg.PhotoCount})" : "Ảnh thực tế") : "Minh họa loại sân")
+                                    </span>
+                                </div>
+                                <div class="min-w-0">
                                     <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
-                                        <h3 class="h6 fw-bold mb-1">
-                                            @s.TenSan &bull; @s.LoaiSan.TenLoai
-                                        </h3>
-                                        @if (hasMinPrice)
+                                        <h3 class="h6 fw-bold mb-1">@fac.TenCoSo</h3>
+                                        @if (facMinPrice.HasValue)
                                         {
-                                            <span class="sb-price fs-5 text-nowrap">Từ @minPrice.ToString("N0") đ/giờ</span>
+                                            <span class="sb-price fs-5 text-nowrap">Từ @facMinPrice.Value.ToString("N0") đ/giờ</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="small text-muted">Chưa có bảng giá</span>
                                         }
                                     </div>
+
                                     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                        <span class="small fw-semibold">@s.CoSo.TenCoSo</span>
-                                        @if (s.CoSo.SoLuotDanhGia > 0)
+                                        @if (fac.SoLuotDanhGia > 0)
                                         {
                                             <span class="sb-rating-badge">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                                     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                                                 </svg>
-                                                <span>@s.CoSo.DiemDanhGiaTrungBinh.ToString("0.00") (@s.CoSo.SoLuotDanhGia)</span>
+                                                <span>@fac.DiemDanhGiaTrungBinh.ToString("0.00") (@fac.SoLuotDanhGia)</span>
                                             </span>
                                         }
                                         else
                                         {
-                                            <span class="small text-muted">· Chưa có đánh giá</span>
+                                            <span class="small text-muted">Mới hoạt động</span>
                                         }
-                                    </div>
-                                    <div class="small text-muted mb-2">
-                                        @s.CoSo.DiaChi &bull; @s.LoaiSan.MonTheThao.TenMon
-                                        @if (s.DangBaoTri)
+                                        @if (facHasVoucher)
                                         {
-                                            <span class="sb-pill sb-pill-pending ms-1">Đang bảo trì</span>
+                                            <span class="sb-pill sb-pill-info" style="font-size:.7rem;">Có ưu đãi</span>
+                                        }
+                                        <span class="small text-muted">&bull; @facSports</span>
+                                    </div>
+
+                                    <div class="small text-muted mb-2">
+                                        @fac.DiaChi · Mở @fac.GioMoCua.ToString("HH:mm")–@(fac.GioDongCua == TimeOnly.MinValue ? "24:00" : fac.GioDongCua.ToString("HH:mm"))
+                                    </div>
+
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <span class="sb-pill sb-pill-neutral">@facCourts.Count sân</span>
+                                        @if (facTotalOpen > 0)
+                                        {
+                                            <span class="sb-pill sb-pill-success">
+                                                <span class="sb-live-dot me-1" aria-hidden="true"></span>
+                                                Tổng @facTotalOpen khung trống @(refDate == today ? "hôm nay" : $"ngày {refDate:dd/MM}")
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="sb-pill sb-pill-neutral">Hết khung trống @(refDate == today ? "hôm nay" : $"ngày {refDate:dd/MM}")</span>
                                         }
                                     </div>
-                                </div>
-                                <div class="d-flex flex-wrap gap-2 mt-1">
-                                    <a asp-action="Details" asp-route-id="@s.Id" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" class="btn btn-outline-secondary btn-sm">Xem lịch và đặt sân</a>
-                                    @if (!isSelected)
-                                    {
-                                        <a asp-action="Index"
-                                           asp-route-sportId="@ViewBag.SportId"
-                                           asp-route-area="@ViewBag.Area"
-                                           asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))"
-                                           asp-route-selectedCourtId="@s.Id"
-                                           asp-route-page="@currentPage"
-                                           class="btn btn-sm btn-outline-primary">Xem khung giờ</a>
-                                    }
-                                    else
-                                    {
-                                        <span class="sb-pill sb-pill-info">Đang xem lịch bên cạnh</span>
-                                    }
                                 </div>
                             </div>
-                        </div>
-                    </article>
-                }
-            </div>
 
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3">
-                <div class="d-flex gap-2">
-                    @if (currentPage > 1)
-                    {
-                        <a asp-route-page="@(currentPage - 1)" asp-route-area="@ViewBag.Area" asp-route-sportId="@ViewBag.SportId" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" class="btn btn-outline-secondary btn-sm">Trang trước</a>
-                    }
-                    @if (Model.Count == 24)
-                    {
-                        <a asp-route-page="@(currentPage + 1)" asp-route-area="@ViewBag.Area" asp-route-sportId="@ViewBag.SportId" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" class="btn btn-outline-secondary btn-sm">Trang sau</a>
+                            <div class="sb-fac-courts-box" id="facBox-@fac.Id">
+                                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-1">
+                                    <span class="small fw-semibold text-muted">Chọn sân để xem lịch &amp; đặt nhanh:</span>
+                                    <a href="@PageUrl(1, "courts", fac.Id)" class="small fw-semibold text-decoration-none">Xem dạng thẻ (@facCourts.Count sân) →</a>
+                                </div>
+                                <div class="sb-fac-courts-grid">
+                                    @for (var i = 0; i < facCourts.Count; i++)
+                                    {
+                                        var c = facCourts[i];
+                                        var cImg = CourtImageResolver.PrimaryForCourt(c);
+                                        var cHasPrice = minPrices.TryGetValue(c.Id, out var cMinPrice);
+                                        var cOpen = openCounts.GetValueOrDefault(c.Id, 0);
+                                        var cNext = nextOpenTimes.GetValueOrDefault(c.Id, "");
+                                        var cIsSelected = c.Id == selectedCourtId;
+                                        var cIsExtra = i >= 6 && !cIsSelected;
+                                        if (cIsExtra) extraHiddenCount++;
+
+                                        var cSelectUrl = Url.Action("Index", new
+                                        {
+                                            sportId = ViewBag.SportId,
+                                            facilityId,
+                                            area = areaVal,
+                                            date = selectedDate?.ToString("yyyy-MM-dd"),
+                                            selectedCourtId = c.Id,
+                                            previewDate = panelDate.ToString("yyyy-MM-dd"),
+                                            sort,
+                                            view = viewMode,
+                                            onlyAvailable,
+                                            page = currentPage
+                                        });
+                                        <button type="button"
+                                                class="sb-fac-court-pill @(cIsSelected ? "is-selected" : "") @(c.DangBaoTri ? "is-maint" : "") @(cIsExtra ? "is-hidden-extra" : "")"
+                                                data-court-ajax-url="@cSelectUrl"
+                                                data-court-id="@c.Id"
+                                                data-facility-id="@fac.Id"
+                                                data-court-img="@cImg.Url"
+                                                data-court-real="@(cImg.IsRealPhoto ? "1" : "0")"
+                                                data-court-photocount="@cImg.PhotoCount">
+                                            <span class="sb-pill-title">
+                                                <span class="text-truncate">@c.TenSan</span>
+                                                <span class="small fw-semibold @(cOpen > 0 && !cIsSelected ? "text-success" : "")">
+                                                    @(c.DangBaoTri ? "Bảo trì" : (cOpen > 0 ? $"{cOpen} khung" : "Kín"))
+                                                </span>
+                                            </span>
+                                            <span class="sb-pill-sub">
+                                                <span class="text-truncate">@c.LoaiSan.TenLoai</span>
+                                                <span class="fw-semibold text-nowrap">@(cHasPrice ? $"{cMinPrice:N0}đ" : "—")</span>
+                                            </span>
+                                            @if (cOpen > 0 && !string.IsNullOrEmpty(cNext))
+                                            {
+                                                <span class="sb-pill-sub">
+                                                    <span>Sớm nhất: @cNext</span>
+                                                </span>
+                                            }
+                                        </button>
+                                    }
+                                </div>
+                                @if (extraHiddenCount > 0)
+                                {
+                                    <button type="button" class="sb-fac-expand-btn" data-fac-expand data-fac-id="@fac.Id" data-extra-count="@extraHiddenCount">
+                                        + Xem thêm @extraHiddenCount sân khác
+                                    </button>
+                                }
+                            </div>
+                        </article>
                     }
                 </div>
-                <span class="small text-muted">Chọn "Xem lịch và đặt sân" để xem đầy đủ thư viện ảnh và lịch theo ngày.</span>
-            </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3" id="courtListHost">
+                    @foreach (var s in Model)
+                    {
+                        var img = CourtImageResolver.PrimaryForCourt(s);
+                        var hasMinPrice = minPrices.TryGetValue(s.Id, out var minPrice);
+                        var openCount = openCounts.GetValueOrDefault(s.Id, 0);
+                        var nextOpen = nextOpenTimes.GetValueOrDefault(s.Id, "");
+                        var hasVoucher = hasGlobalVoucher || voucherFacilityIds.Contains(s.CoSoId);
+                        var isSelected = selectedCourtId == s.Id;
+                        var selectUrl = Url.Action("Index", new
+                        {
+                            sportId = ViewBag.SportId,
+                            facilityId,
+                            area = areaVal,
+                            date = selectedDate?.ToString("yyyy-MM-dd"),
+                            selectedCourtId = s.Id,
+                            previewDate = panelDate.ToString("yyyy-MM-dd"),
+                            sort,
+                            view = viewMode,
+                            onlyAvailable,
+                            page = currentPage
+                        });
+                        <article class="sb-court-list-card sb-card-interactive @(isSelected ? "is-selected" : "")"
+                                 data-court-id="@s.Id"
+                                 data-court-select-url="@selectUrl">
+                            <div class="d-flex flex-column flex-sm-row gap-3">
+                                <div class="sb-court-thumb-wrap">
+                                    <img src="@img.Url" alt="@s.TenSan — @s.LoaiSan.TenLoai" loading="lazy" />
+                                    <span class="sb-photo-source-tag @(img.IsRealPhoto ? "is-real" : "is-default")">
+                                        @(img.IsRealPhoto ? (img.PhotoCount > 1 ? $"Ảnh thực tế ({img.PhotoCount})" : "Ảnh thực tế") : "Minh họa loại sân")
+                                    </span>
+                                </div>
+                                <div class="flex-grow-1 d-flex flex-column justify-content-between min-w-0">
+                                    <div>
+                                        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                                            <h3 class="h6 fw-bold mb-1">
+                                                @s.TenSan &bull; @s.LoaiSan.TenLoai
+                                            </h3>
+                                            @if (hasMinPrice)
+                                            {
+                                                <span class="sb-price fs-5 text-nowrap">Từ @minPrice.ToString("N0") đ/giờ</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="small text-muted">Chưa có bảng giá</span>
+                                            }
+                                        </div>
+
+                                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                            <span class="small fw-semibold">@s.CoSo.TenCoSo</span>
+                                            @if (s.CoSo.SoLuotDanhGia > 0)
+                                            {
+                                                <span class="sb-rating-badge">
+                                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                                    </svg>
+                                                    <span>@s.CoSo.DiemDanhGiaTrungBinh.ToString("0.00") (@s.CoSo.SoLuotDanhGia)</span>
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="small text-muted">· Mới</span>
+                                            }
+                                            @if (hasVoucher)
+                                            {
+                                                <span class="sb-pill sb-pill-info" style="font-size:.7rem;">Có ưu đãi</span>
+                                            }
+                                        </div>
+
+                                        <div class="small text-muted mb-2">
+                                            @s.CoSo.DiaChi · @s.LoaiSan.MonTheThao.TenMon (@s.LoaiSan.SucChuaNguoi người) · Mở @s.CoSo.GioMoCua.ToString("HH:mm")–@(s.CoSo.GioDongCua == TimeOnly.MinValue ? "24:00" : s.CoSo.GioDongCua.ToString("HH:mm"))
+                                        </div>
+
+                                        <div class="mb-2">
+                                            @if (s.DangBaoTri)
+                                            {
+                                                <span class="sb-pill sb-pill-pending">Đang bảo trì</span>
+                                            }
+                                            else if (openCount > 0)
+                                            {
+                                                <span class="sb-pill sb-pill-success">
+                                                    <span class="sb-live-dot me-1" aria-hidden="true"></span>
+                                                    Còn @openCount khung trống · Sớm nhất @nextOpen
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="sb-pill sb-pill-neutral">Hết khung trống @(refDate == today ? "hôm nay" : $"ngày {refDate:dd/MM}")</span>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex flex-wrap gap-2 mt-1 align-items-center">
+                                        <a asp-action="Details" asp-route-id="@s.Id" asp-route-date="@panelDate.ToString("yyyy-MM-dd")" class="btn btn-outline-secondary btn-sm">Chi tiết &amp; đặt sân</a>
+                                        <a href="@selectUrl"
+                                           class="btn btn-sm @(isSelected ? "btn-dark" : "btn-outline-primary") sb-court-quick-btn"
+                                           data-court-ajax-url="@selectUrl"
+                                           data-court-id="@s.Id">@(isSelected ? "Đang xem lịch bên cạnh" : "Xem lịch nhanh")</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+
+            @if (totalPages > 1)
+            {
+                var startP = Math.Max(1, currentPage - 2);
+                var endP = Math.Min(totalPages, currentPage + 2);
+                <nav class="sb-pagination" aria-label="Phân trang kết quả tìm kiếm">
+                    <a href="@(currentPage > 1 ? PageUrl(currentPage - 1) : "#")"
+                       class="sb-page-btn @(currentPage <= 1 ? "is-disabled" : "")">← Trước</a>
+
+                    @if (startP > 1)
+                    {
+                        <a href="@PageUrl(1)" class="sb-page-btn">1</a>
+                        if (startP > 2)
+                        {
+                            <span class="px-1 text-muted">…</span>
+                        }
+                    }
+
+                    @for (var p = startP; p <= endP; p++)
+                    {
+                        <a href="@PageUrl(p)" class="sb-page-btn @(p == currentPage ? "is-active" : "")">@p</a>
+                    }
+
+                    @if (endP < totalPages)
+                    {
+                        if (endP < totalPages - 1)
+                        {
+                            <span class="px-1 text-muted">…</span>
+                        }
+                        <a href="@PageUrl(totalPages)" class="sb-page-btn">@totalPages</a>
+                    }
+
+                    <a href="@(currentPage < totalPages ? PageUrl(currentPage + 1) : "#")"
+                       class="sb-page-btn @(currentPage >= totalPages ? "is-disabled" : "")">Sau →</a>
+                </nav>
+            }
+            <p class="small text-muted text-center mt-2 mb-0">Bấm vào sân bất kỳ để xem khung giờ trống &amp; đặt giữ chỗ ngay bên phải.</p>
         </div>
 
-        <!-- Right: Bảng chọn nhanh khung giờ (Master-Detail theo Figma 43:784 & 43:868) -->
-        @if (preview is not null)
-        {
-            var firstOpen = preview.Slots.FirstOrDefault(x => x.CanBook);
-            <div class="col-lg-5">
+        <!-- Right: Bảng chọn nhanh khung giờ -->
+        <div class="col-lg-5" id="quickSlotPanelHost">
+            @if (preview is not null)
+            {
+                var openSlots = preview.Slots.Where(x => x.CanBook).ToList();
+                var closedSlots = preview.Slots.Where(x => !x.CanBook).ToList();
+                var firstOpen = openSlots.FirstOrDefault();
+                var panelQuickDates = Enumerable.Range(0, 3).Select(i => today.AddDays(i)).ToList();
+
                 <div class="card p-4 sb-sticky-panel" id="quickSlotPanel"
                      data-wallet-balance="@((walletBalance ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                        <h2 class="h5 m-0">@preview.Court.TenSan &bull; @preview.Court.LoaiSan.TenLoai</h2>
-                        <a asp-action="Details" asp-route-id="@preview.Court.Id" asp-route-date="@preview.Date.ToString("yyyy-MM-dd")" class="small text-nowrap">Chi tiết →</a>
+                        <div>
+                            <h2 class="h5 m-0">@preview.Court.TenSan &bull; @preview.Court.LoaiSan.TenLoai</h2>
+                            <p class="small text-muted mb-0">@preview.Court.CoSo.TenCoSo · @preview.Court.CoSo.DiaChi</p>
+                        </div>
+                        <a asp-action="Details" asp-route-id="@preview.Court.Id" asp-route-date="@preview.Date.ToString("yyyy-MM-dd")" class="small text-nowrap fw-semibold">Chi tiết →</a>
                     </div>
-                    <p class="small text-muted mb-3">@preview.Court.CoSo.TenCoSo · Ngày <strong>@preview.Date.ToString("dd/MM/yyyy")</strong></p>
 
-                    <div class="small fw-bold mb-2">Chọn một khung giờ</div>
+                    <!-- Chuyển nhanh ngày xem lịch ngay trong panel -->
+                    <div class="d-flex gap-1 my-3 flex-wrap">
+                        @foreach (var d in panelQuickDates)
+                        {
+                            var dUrl = Url.Action("Index", new
+                            {
+                                sportId = ViewBag.SportId,
+                                facilityId,
+                                area = areaVal,
+                                date = selectedDate?.ToString("yyyy-MM-dd"),
+                                selectedCourtId = preview.Court.Id,
+                                previewDate = d.ToString("yyyy-MM-dd"),
+                                sort,
+                                view = viewMode,
+                                onlyAvailable,
+                                page = currentPage
+                            });
+                            <a href="@dUrl"
+                               data-panel-date-url="@dUrl"
+                               class="sb-wallet-tab py-1 px-2 text-decoration-none @(d == preview.Date ? "active" : "")">
+                                @DayShort(d) (@d.ToString("dd/MM"))
+                            </a>
+                        }
+                        @if (!panelQuickDates.Contains(preview.Date))
+                        {
+                            <span class="sb-wallet-tab py-1 px-2 active">@preview.Date.ToString("dd/MM/yyyy")</span>
+                        }
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold">Khung giờ ngày @preview.Date.ToString("dd/MM/yyyy")</span>
+                        <span class="sb-pill @(openSlots.Count > 0 ? "sb-pill-success" : "sb-pill-neutral")">@openSlots.Count khung còn trống</span>
+                    </div>
+
                     @if (preview.Slots.Count == 0)
                     {
                         <p class="small text-muted">Cơ sở chưa cấu hình khung giờ cho sân này.</p>
                     }
                     else
                     {
-                        <div class="d-flex flex-column gap-2 mb-3">
-                            @foreach (var k in preview.Slots)
-                            {
-                                var timeStr = $"{k.Start:HH\\:mm} – {(k.End == TimeOnly.MinValue ? "24:00" : k.End.ToString("HH:mm"))}";
-                                var isInitSelected = firstOpen is not null && firstOpen.SlotId == k.SlotId;
-                                var rowClass = isInitSelected ? "is-open is-selected" : k.CanBook ? "is-open" : "is-disabled";
-                                <div class="sb-slot-row @rowClass"
-                                     @if (k.CanBook)
-                                     {
-                                         <text>role="button" tabindex="0" data-quick-slot data-slot-id="@k.SlotId" data-time="@timeStr" data-price="@((k.Price ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))" data-deposit="@((k.Deposit ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))"</text>
-                                     }>
-                                    <span>@timeStr</span>
-                                    @if (k.CanBook)
+                        @if (openSlots.Count > 0)
+                        {
+                            <div class="d-flex flex-column gap-2 mb-3">
+                                @foreach (var k in openSlots)
+                                {
+                                    var timeStr = $"{k.Start:HH\\:mm} – {(k.End == TimeOnly.MinValue ? "24:00" : k.End.ToString("HH:mm"))}";
+                                    var isInitSelected = firstOpen is not null && firstOpen.SlotId == k.SlotId;
+                                    var mins = (int)(k.End == TimeOnly.MinValue ? TimeSpan.FromHours(24) - k.Start.ToTimeSpan() : k.End.ToTimeSpan() - k.Start.ToTimeSpan()).TotalMinutes;
+                                    <div class="sb-slot-row is-open @(isInitSelected ? "is-selected" : "")"
+                                         role="button" tabindex="0"
+                                         data-quick-slot
+                                         data-slot-id="@k.SlotId"
+                                         data-time="@timeStr"
+                                         data-price="@((k.Price ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                                         data-deposit="@((k.Deposit ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))">
+                                        <div>
+                                            <span class="fw-bold">@timeStr</span>
+                                            <span class="small text-muted ms-1">(@mins p)</span>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <strong class="small text-dark">@((k.Price ?? 0m).ToString("N0")) đ</strong>
+                                            <span class="sb-pill @(isInitSelected ? "sb-pill-info" : "sb-pill-success")" data-slot-badge>
+                                                @if (!isInitSelected) { <span class="sb-live-dot" aria-hidden="true"></span> }
+                                                @(isInitSelected ? "Đang chọn" : "Trống")
+                                            </span>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        @if (closedSlots.Count > 0)
+                        {
+                            <details class="mb-3" @(openSlots.Count == 0 ? "open" : "")>
+                                <summary class="small text-muted fw-semibold mb-2" style="cursor:pointer;">
+                                    Khung đã qua giờ / đã kín (@closedSlots.Count khung)
+                                </summary>
+                                <div class="d-flex flex-column gap-1">
+                                    @foreach (var k in closedSlots)
                                     {
-                                        <span class="sb-pill @(isInitSelected ? "sb-pill-info" : "sb-pill-success")" data-slot-badge>
-                                            @if (!isInitSelected) { <span class="sb-live-dot" aria-hidden="true"></span> }
-                                            @(isInitSelected ? "Đang chọn" : "Còn trống")
-                                        </span>
-                                    }
-                                    else if (k.Status == "Đang giữ chỗ")
-                                    {
-                                        <span class="sb-pill sb-pill-pending">Đang giữ chỗ</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="small text-muted">@k.Status</span>
+                                        var timeStr = $"{k.Start:HH\\:mm} – {(k.End == TimeOnly.MinValue ? "24:00" : k.End.ToString("HH:mm"))}";
+                                        <div class="sb-slot-row is-disabled py-1 px-2 small">
+                                            <span>@timeStr</span>
+                                            @if (k.Status == "Đang giữ chỗ")
+                                            {
+                                                <span class="sb-pill sb-pill-pending">Đang giữ chỗ</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="small text-muted">@k.Status</span>
+                                            }
+                                        </div>
                                     }
                                 </div>
-                            }
-                        </div>
+                            </details>
+                        }
                     }
 
-                    <p class="small text-muted mb-3">Giờ Việt Nam (UTC+7). Chỗ trống được kiểm tra lại khi đặt.</p>
+                    <p class="small text-muted mb-2">Giờ Việt Nam (UTC+7). Chỗ trống được khóa an toàn khi xác nhận đặt.</p>
                     <hr class="my-2" />
 
                     @if (firstOpen is not null)
                     {
                         var initPrice = firstOpen.Price ?? 0m;
                         var initDep = firstOpen.Deposit ?? 0m;
-                        <div class="d-flex justify-content-between small mb-1">
-                            <span class="text-muted">Khung đã chọn</span>
-                            <strong id="qsTime">@($"{firstOpen.Start:HH\\:mm} – {(firstOpen.End == TimeOnly.MinValue ? "24:00" : firstOpen.End.ToString("HH:mm"))}")</strong>
-                        </div>
-                        <div class="d-flex justify-content-between small mb-1">
-                            <span class="text-muted">Giá thuê</span>
-                            <strong id="qsPrice">@initPrice.ToString("N0") đ</strong>
-                        </div>
-                        <div class="d-flex justify-content-between small mb-3">
-                            <span class="text-muted">Cọc yêu cầu</span>
-                            <strong id="qsDeposit">@initDep.ToString("N0") đ</strong>
+                        <div class="p-2 px-3 rounded-3 bg-light border mb-3">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-muted">Khung đã chọn</span>
+                                <strong id="qsTime">@($"{firstOpen.Start:HH\\:mm} – {(firstOpen.End == TimeOnly.MinValue ? "24:00" : firstOpen.End.ToString("HH:mm"))}")</strong>
+                            </div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-muted">Giá thuê sân</span>
+                                <strong id="qsPrice">@initPrice.ToString("N0") đ</strong>
+                            </div>
+                            <div class="d-flex justify-content-between small">
+                                <span class="text-muted">Cọc tối thiểu</span>
+                                <strong id="qsDeposit" class="text-primary">@initDep.ToString("N0") đ</strong>
+                            </div>
                         </div>
 
                         @if (User.Identity?.IsAuthenticated == true)
@@ -246,7 +675,13 @@ else
                                 <input type="hidden" name="SlotId" id="qsSlotId" value="@firstOpen.SlotId" />
                                 <input type="hidden" name="Date" value="@preview.Date.ToString("yyyy-MM-dd")" />
                                 <div class="mb-2">
-                                    <label class="form-label small text-muted mb-1" for="qsPaymentChoice">Phương thức thanh toán</label>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label small text-muted m-0" for="qsPaymentChoice">Phương thức thanh toán</label>
+                                        @if (walletBalance.HasValue)
+                                        {
+                                            <span class="small text-success fw-semibold">Ví: @walletBalance.Value.ToString("N0") đ</span>
+                                        }
+                                    </div>
                                     <select id="qsPaymentChoice" name="PaymentChoice" class="form-select form-select-sm">
                                         <option value="QR_COC">Chuyển khoản đặt cọc VietQR</option>
                                         <option value="QR_FULL">Chuyển khoản toàn bộ VietQR</option>
@@ -255,11 +690,14 @@ else
                                         <option value="TAI_QUAY">Tạo đơn giữ chỗ — Trả tại quầy</option>
                                     </select>
                                 </div>
-                                <div class="mb-3">
+                                <div class="mb-2">
                                     <label class="form-label small text-muted mb-1" for="qsNote">Ghi chú (tùy chọn)</label>
                                     <input id="qsNote" name="Note" maxlength="1000" class="form-control form-control-sm" placeholder="Ví dụ: Liên hệ trước khi đến" />
                                 </div>
-                                <button type="submit" class="btn btn-primary w-100 mb-3">Tạo đơn giữ chỗ</button>
+                                <div class="small text-muted mb-3">
+                                    Cần thêm dịch vụ thuê đồ hoặc áp mã giảm giá? <a asp-action="Details" asp-route-id="@preview.Court.Id" asp-route-date="@preview.Date.ToString("yyyy-MM-dd")" class="fw-semibold text-decoration-none">Đặt ở trang Chi tiết →</a>
+                                </div>
+                                <button type="submit" class="btn btn-primary w-100 mb-3">Đặt giữ chỗ ngay</button>
                             </form>
                         }
                         else
@@ -269,16 +707,31 @@ else
                     }
                     else
                     {
-                        <div class="sb-info-banner mb-3">Ngày @preview.Date.ToString("dd/MM/yyyy") chưa còn khung trống trên sân này. Hãy chọn ngày khác trong trang chi tiết sân.</div>
-                        <a asp-action="Details" asp-route-id="@preview.Court.Id" asp-route-date="@preview.Date.AddDays(1).ToString("yyyy-MM-dd")" class="btn btn-outline-primary w-100 mb-3">Xem lịch ngày kế tiếp →</a>
+                        var nextDayUrl = Url.Action("Index", new
+                        {
+                            sportId = ViewBag.SportId,
+                            facilityId,
+                            area = areaVal,
+                            date = selectedDate?.ToString("yyyy-MM-dd"),
+                            selectedCourtId = preview.Court.Id,
+                            previewDate = preview.Date.AddDays(1).ToString("yyyy-MM-dd"),
+                            sort,
+                            view = viewMode,
+                            onlyAvailable,
+                            page = currentPage
+                        });
+                        <div class="sb-info-banner mb-3">
+                            Ngày <strong>@preview.Date.ToString("dd/MM/yyyy")</strong> chưa còn khung trống trên sân này.
+                        </div>
+                        <div class="d-grid gap-2 mb-3">
+                            <a href="@nextDayUrl" data-panel-date-url="@nextDayUrl" class="btn btn-primary">Xem lịch ngày kế tiếp (@preview.Date.AddDays(1).ToString("dd/MM")) →</a>
+                            <a asp-action="Details" asp-route-id="@preview.Court.Id" asp-route-date="@preview.Date.AddDays(1).ToString("yyyy-MM-dd")" class="btn btn-outline-secondary btn-sm">Mở trang chi tiết sân</a>
+                        </div>
                     }
 
-                    <div class="sb-info-banner mb-2">
-                        Giữ chỗ tối đa theo cấu hình cơ sở. Hết hạn chưa thanh toán, khung giờ sẽ tự mở lại cho người khác.
-                    </div>
                     @if (preview.Policy is not null)
                     {
-                        <div class="small text-muted">
+                        <div class="small text-muted pt-2 border-top">
                             <div class="fw-semibold">Chính sách hủy/đổi &bull; @preview.Policy.TenChinhSach</div>
                             @foreach (var f in preview.Policy.MucPhiHuyDois.OrderBy(x => x.SoGioTuTruocTran).Take(3))
                             {
@@ -287,53 +740,245 @@ else
                         </div>
                     }
                 </div>
-            </div>
-        }
+            }
+        </div>
     </div>
 }
 
 @section Scripts {
     <script>
         (() => {
-            document.querySelectorAll('[data-court-select-url]').forEach(card => {
-                card.addEventListener('click', e => {
-                    if (e.target.closest('a, button, input, select, textarea, label')) return;
-                    const url = card.dataset.courtSelectUrl;
-                    if (url) window.location.href = url;
-                });
-            });
+            // 1. Custom Vietnamese Calendar Picker for #filterDate
+            const todayIso = '@today.ToString("yyyy-MM-dd")';
+            const fDateInp = document.getElementById('filterDate');
+            const fDateBtn = document.getElementById('filterDateBtn');
+            const fDateDisp = document.getElementById('filterDateDisplay');
+            const fDatePop = document.getElementById('filterDatePop');
+            const fDateClr = document.getElementById('filterDateClearBtn');
+            const sortSel = document.getElementById('courtSortSelect');
+            const sortHidden = document.getElementById('searchSortHidden');
+            const searchForm = document.getElementById('courtSearchForm');
 
-            const panel = document.getElementById('quickSlotPanel');
-            if (!panel) return;
-            const rows = panel.querySelectorAll('[data-quick-slot]');
-            const slotInput = document.getElementById('qsSlotId');
-            const timeEl = document.getElementById('qsTime');
-            const priceEl = document.getElementById('qsPrice');
-            const depEl = document.getElementById('qsDeposit');
-            const fmt = n => Math.round(n).toLocaleString('vi-VN') + ' đ';
+            const monthNames = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'];
+            const parseIso = s => {
+                if (!s) return null;
+                const [y, m, d] = s.split('-').map(Number);
+                return y && m && d ? new Date(y, m - 1, d) : null;
+            };
+            const toIso = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            const toVn = dt => `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()}`;
 
-            function selectRow(row) {
-                rows.forEach(r => {
-                    const active = r === row;
-                    r.classList.toggle('is-selected', active);
-                    const badge = r.querySelector('[data-slot-badge]');
-                    if (badge) {
-                        badge.innerHTML = active ? 'Đang chọn' : '<span class="sb-live-dot" aria-hidden="true"></span> Còn trống';
-                        badge.className = 'sb-pill ' + (active ? 'sb-pill-info' : 'sb-pill-success');
+            function syncDateDisp() {
+                const dt = parseIso(fDateInp?.value);
+                if (fDateDisp) {
+                    if (dt) {
+                        fDateDisp.textContent = toVn(dt);
+                        fDateDisp.classList.remove('text-muted', 'fw-normal');
+                    } else {
+                        fDateDisp.textContent = 'Tất cả ngày';
+                        fDateDisp.classList.add('text-muted', 'fw-normal');
                     }
+                }
+                fDateClr?.classList.toggle('d-none', !dt);
+            }
+            function renderFilterCal(viewDate) {
+                if (!fDatePop) return;
+                const year = viewDate.getFullYear();
+                const month = viewDate.getMonth();
+                const minDt = parseIso(todayIso);
+                const selectedIso = fDateInp?.value || '';
+                const firstDay = new Date(year, month, 1);
+                const startOffset = (firstDay.getDay() + 6) % 7;
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const prevMonthLast = new Date(year, month, 0);
+                const canPrev = prevMonthLast >= minDt;
+
+                let html = `<div class="sb-dp-head">
+                    <button type="button" class="sb-dp-nav-btn" data-nav="-1" ${canPrev ? '' : 'disabled'} aria-label="Tháng trước">&#8249;</button>
+                    <div class="fw-bold small text-dark">${monthNames[month]} ${year}</div>
+                    <button type="button" class="sb-dp-nav-btn" data-nav="1" aria-label="Tháng sau">&#8250;</button>
+                </div>
+                <div class="sb-dp-weekdays"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div>
+                <div class="sb-dp-grid">`;
+                for (let b = 0; b < startOffset; b++) html += '<span></span>';
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const dt = new Date(year, month, d);
+                    const iso = toIso(dt);
+                    const disabled = dt < minDt;
+                    const cls = ['sb-dp-day', disabled ? 'is-disabled' : '', iso === selectedIso ? 'is-selected' : ''].filter(Boolean).join(' ');
+                    html += `<button type="button" class="${cls}" data-iso="${iso}" ${disabled ? 'disabled' : ''}>${d}</button>`;
+                }
+                html += '</div>';
+                fDatePop.innerHTML = html;
+
+                fDatePop.querySelectorAll('.sb-dp-nav-btn').forEach(nb => nb.addEventListener('click', e => {
+                    e.stopPropagation();
+                    renderFilterCal(new Date(year, month + Number(nb.dataset.nav), 1));
+                }));
+                fDatePop.querySelectorAll('.sb-dp-day[data-iso]').forEach(db => db.addEventListener('click', e => {
+                    e.stopPropagation();
+                    if (fDateInp) fDateInp.value = db.dataset.iso;
+                    syncDateDisp();
+                    fDatePop.classList.add('d-none');
+                    fDateBtn?.setAttribute('aria-expanded', 'false');
+                }));
+            }
+            fDateBtn?.addEventListener('click', e => {
+                e.stopPropagation();
+                const open = !fDatePop.classList.contains('d-none');
+                if (open) {
+                    fDatePop.classList.add('d-none');
+                    fDateBtn.setAttribute('aria-expanded', 'false');
+                } else {
+                    const base = parseIso(fDateInp?.value) || parseIso(todayIso);
+                    renderFilterCal(new Date(base.getFullYear(), base.getMonth(), 1));
+                    fDatePop.classList.remove('d-none');
+                    fDateBtn.setAttribute('aria-expanded', 'true');
+                }
+            });
+            fDateClr?.addEventListener('click', () => {
+                if (fDateInp) fDateInp.value = '';
+                syncDateDisp();
+                searchForm?.submit();
+            });
+            document.addEventListener('click', e => {
+                if (!e.target.closest('.sb-dp-wrap')) {
+                    fDatePop?.classList.add('d-none');
+                    fDateBtn?.setAttribute('aria-expanded', 'false');
+                }
+            });
+            sortSel?.addEventListener('change', () => {
+                if (sortHidden) sortHidden.value = sortSel.value;
+                searchForm?.submit();
+            });
+            document.getElementById('filterFacility')?.addEventListener('change', () => {
+                searchForm?.submit();
+            });
+            syncDateDisp();
+
+            // 2. Quick Slot Panel binding + In-Place AJAX Court / Date Switch
+            function bindQuickPanel() {
+                const panel = document.getElementById('quickSlotPanel');
+                if (!panel) return;
+                const rows = panel.querySelectorAll('[data-quick-slot]');
+                const slotInput = document.getElementById('qsSlotId');
+                const timeEl = document.getElementById('qsTime');
+                const priceEl = document.getElementById('qsPrice');
+                const depEl = document.getElementById('qsDeposit');
+                const fmt = n => Math.round(n).toLocaleString('vi-VN') + ' đ';
+
+                function selectRow(row) {
+                    rows.forEach(r => {
+                        const active = r === row;
+                        r.classList.toggle('is-selected', active);
+                        const badge = r.querySelector('[data-slot-badge]');
+                        if (badge) {
+                            badge.innerHTML = active ? 'Đang chọn' : '<span class="sb-live-dot" aria-hidden="true"></span> Trống';
+                            badge.className = 'sb-pill ' + (active ? 'sb-pill-info' : 'sb-pill-success');
+                        }
+                    });
+                    if (slotInput) slotInput.value = row.dataset.slotId || '';
+                    if (timeEl) timeEl.textContent = row.dataset.time || '';
+                    if (priceEl) priceEl.textContent = fmt(Number(row.dataset.price || 0));
+                    if (depEl) depEl.textContent = fmt(Number(row.dataset.deposit || 0));
+                }
+
+                rows.forEach(row => {
+                    row.addEventListener('click', () => selectRow(row));
+                    row.addEventListener('keydown', e => {
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRow(row); }
+                    });
                 });
-                if (slotInput) slotInput.value = row.dataset.slotId || '';
-                if (timeEl) timeEl.textContent = row.dataset.time || '';
-                if (priceEl) priceEl.textContent = fmt(Number(row.dataset.price || 0));
-                if (depEl) depEl.textContent = fmt(Number(row.dataset.deposit || 0));
+
+                panel.querySelectorAll('[data-panel-date-url]').forEach(a => a.addEventListener('click', e => {
+                    e.preventDefault();
+                    loadPreviewPanel(a.dataset.panelDateUrl, null);
+                }));
             }
 
-            rows.forEach(row => {
-                row.addEventListener('click', () => selectRow(row));
-                row.addEventListener('keydown', e => {
-                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRow(row); }
+            async function loadPreviewPanel(url, selectedCourtId, sourcePill) {
+                const host = document.getElementById('quickSlotPanelHost');
+                if (!host || !url) return;
+                host.classList.add('opacity-75');
+                try {
+                    const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
+                    if (!res.ok) { window.location.href = url; return; }
+                    const html = await res.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nextHost = doc.getElementById('quickSlotPanelHost');
+                    if (!nextHost) { window.location.href = url; return; }
+                    host.replaceWith(nextHost);
+                    if (selectedCourtId) {
+                        const sid = String(selectedCourtId);
+                        document.querySelectorAll('#courtListHost .sb-court-list-card[data-court-id]').forEach(card => {
+                            const active = card.dataset.courtId === sid;
+                            card.classList.toggle('is-selected', active);
+                            const btn = card.querySelector('.sb-court-quick-btn');
+                            if (btn) {
+                                btn.className = `btn btn-sm ${active ? 'btn-dark' : 'btn-outline-primary'} sb-court-quick-btn`;
+                                btn.textContent = active ? 'Đang xem lịch bên cạnh' : 'Xem lịch nhanh';
+                            }
+                        });
+                        let activeFacId = sourcePill?.dataset.facilityId || null;
+                        document.querySelectorAll('#courtListHost .sb-fac-court-pill[data-court-id]').forEach(pill => {
+                            const active = pill.dataset.courtId === sid;
+                            pill.classList.toggle('is-selected', active);
+                            if (active && !activeFacId) activeFacId = pill.dataset.facilityId;
+                        });
+                        document.querySelectorAll('#courtListHost .sb-fac-card[data-facility-id]').forEach(fc => {
+                            fc.classList.toggle('is-selected', fc.dataset.facilityId === activeFacId);
+                        });
+                        if (sourcePill && activeFacId && sourcePill.dataset.courtImg) {
+                            const thumb = document.getElementById('facThumb-' + activeFacId);
+                            const tag = document.getElementById('facThumbTag-' + activeFacId);
+                            if (thumb) thumb.src = sourcePill.dataset.courtImg;
+                            if (tag) {
+                                const isReal = sourcePill.dataset.courtReal === '1';
+                                const cnt = Number(sourcePill.dataset.courtPhotocount || 0);
+                                tag.className = 'sb-photo-source-tag ' + (isReal ? 'is-real' : 'is-default');
+                                tag.textContent = isReal ? (cnt > 1 ? `Ảnh thực tế (${cnt})` : 'Ảnh thực tế') : 'Minh họa loại sân';
+                            }
+                        }
+                    }
+                    try { history.replaceState(null, '', url); } catch { }
+                    bindQuickPanel();
+                    if (window.innerWidth < 992) {
+                        nextHost.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                } catch {
+                    window.location.href = url;
+                }
+            }
+
+            document.querySelectorAll('#courtListHost .sb-court-list-card[data-court-select-url]').forEach(card => {
+                card.addEventListener('click', e => {
+                    if (e.target.closest('a, button, input, select, textarea, label')) return;
+                    loadPreviewPanel(card.dataset.courtSelectUrl, card.dataset.courtId, null);
                 });
             });
+            document.querySelectorAll('.sb-court-quick-btn').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.preventDefault();
+                    loadPreviewPanel(btn.dataset.courtAjaxUrl, btn.dataset.courtId, null);
+                });
+            });
+            document.querySelectorAll('#courtListHost .sb-fac-court-pill').forEach(pill => {
+                pill.addEventListener('click', () => {
+                    loadPreviewPanel(pill.dataset.courtAjaxUrl, pill.dataset.courtId, pill);
+                });
+            });
+            document.querySelectorAll('[data-fac-expand]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const box = document.getElementById('facBox-' + btn.dataset.facId);
+                    if (!box) return;
+                    const expanded = box.classList.toggle('is-expanded');
+                    btn.textContent = expanded
+                        ? 'Thu gọn bớt sân'
+                        : `+ Xem thêm ${btn.dataset.extraCount || ''} sân khác`;
+                });
+            });
+
+            bindQuickPanel();
         })();
     </script>
 }

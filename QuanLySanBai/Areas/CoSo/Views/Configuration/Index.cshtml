@@ -5,7 +5,10 @@
     ViewData["Title"] = Model.IsOwner ? "Cấu hình cơ sở" : "Quản lý bảng giá";
     var today = VietnamTime.Today.ToString("yyyy-MM-dd");
     var todayDate = VietnamTime.Today;
-    var activeTab = !Model.IsOwner || Model.ReadinessWarnings.Any(w => w.Contains("bảng giá")) ? "prices" : "courts";
+    var reqTab = ViewBag.RequestedTab as string;
+    var activeTab = Model.IsOwner && reqTab is "hours" or "courts" or "prices"
+        ? reqTab
+        : (!Model.IsOwner || Model.ReadinessWarnings.Any(w => w.Contains("bảng giá")) ? "prices" : "courts");
     var activeCourtsCount = Model.Courts.Count(s => s.DangHoatDong && !s.DangBaoTri);
     var activePricesCountTop = Model.Prices.Count(p => p.DangApDung);
     var activePoliciesCount = Model.Policies.Count(p => p.NgayHieuLucTu <= todayDate && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= todayDate));
@@ -52,7 +55,7 @@
         }
     </div>
 
-    <div class="row g-2 pt-3 border-top">
+    <div class="row g-2 pt-3 border-top" id="configChecklistStrip">
         <div class="col-6 col-lg-3">
             <button type="button" class="w-100 text-start p-2 px-3 rounded-3 border bg-light" onclick="openConfigTab('tab-courts-btn')">
                 <div class="small text-muted">1. Sân sẵn sàng</div>
@@ -80,6 +83,7 @@
     </div>
 </div>
 
+<div id="configReadinessWrap">
 @if (Model.ReadinessWarnings.Count > 0)
 {
     <div class="alert alert-warning mb-4">
@@ -92,6 +96,7 @@
         </ul>
     </div>
 }
+</div>
 
 <ul class="nav nav-pills mb-4 gap-2 bg-white p-2 rounded-3 border shadow-sm" id="configTabs" role="tablist">
     @if (Model.IsOwner)
@@ -102,14 +107,14 @@
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link" id="tab-hours-btn" data-bs-toggle="pill" data-bs-target="#tab-hours" type="button" role="tab">
-                Giờ mở cửa &amp; Khung giờ (@Model.Slots.Count)
+            <button class="nav-link @(activeTab == "hours" ? "active" : "")" id="tab-hours-btn" data-bs-toggle="pill" data-bs-target="#tab-hours" type="button" role="tab">
+                Giờ mở cửa &amp; Khung giờ <span id="tabHoursCount">(@Model.Slots.Count)</span>
             </button>
         </li>
     }
     <li class="nav-item" role="presentation">
         <button class="nav-link @(activeTab == "prices" ? "active" : "")" id="tab-prices-btn" data-bs-toggle="pill" data-bs-target="#tab-prices" type="button" role="tab">
-            Bảng giá &amp; Tiền cọc (@activePricesCountTop)
+            Bảng giá &amp; Tiền cọc <span id="priceTabCount">(@activePricesCountTop)</span>
         </button>
     </li>
     @if (Model.IsOwner)
@@ -232,7 +237,7 @@
         </div>
 
         <!-- TAB 2: GIỜ MỞ CỬA & KHUNG GIỜ -->
-        <div class="tab-pane fade" id="tab-hours" role="tabpanel">
+        <div class="tab-pane fade @(activeTab == "hours" ? "show active" : "")" id="tab-hours" role="tabpanel">
             <div class="row g-4">
                 <div class="col-lg-6">
                     <div class="card p-3 p-sm-4 h-100">
@@ -305,8 +310,8 @@
                                     <input name="Open" type="time" value="@c.GioMoCua.ToString("HH:mm")" class="form-control form-control-sm" required />
                                 </div>
                                 <div class="col-6 col-sm-4">
-                                    <label class="form-label small mb-1">Đóng cửa (00:00 = 24:00)</label>
-                                    <input name="Close" type="time" value="@c.GioDongCua.ToString("HH:mm")" class="form-control form-control-sm" required />
+                                    <label class="form-label small mb-1">Đóng cửa (tới 24:00)</label>
+                                    <input name="Close" type="time" value="@c.GioDongCua.ToString("HH:mm")" data-allow-24="1" class="form-control form-control-sm" required />
                                 </div>
                                 <div class="col-12 mt-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
                                     <div class="form-check m-0">
@@ -324,47 +329,108 @@
                     <div class="card p-3 p-sm-4 h-100">
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                             <h2 class="h5 mb-0">Khung giờ cho thuê mặc định</h2>
-                            <span class="sb-pill sb-pill-info">@Model.Slots.Count khung giờ</span>
-                        </div>
-                        <p class="text-muted small mb-3">Các slot giờ chuẩn khách hàng sẽ nhìn thấy khi đặt lịch (hỗ trợ khung kết thúc lúc 24:00 bằng cách nhập <code>00:00</code>).</p>
-
-                        @if (Model.Slots.Count == 0)
-                        {
-                            <div class="empty-state py-4 mb-3">Chưa có khung giờ nào. Hãy thêm khung giờ ở bên dưới.</div>
-                        }
-                        else
-                        {
-                            <div class="row g-2 mb-4">
-                                @foreach (var k in Model.Slots)
+                            <div id="slotsBadgeAndClear" class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="sb-pill sb-pill-info">@Model.Slots.Count khung giờ</span>
+                                @if (Model.Slots.Count > 0)
                                 {
-                                    var endLabel = k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm");
-                                    var mins = (int)(k.GioKetThuc == TimeOnly.MinValue
-                                        ? TimeSpan.FromHours(24) - k.GioBatDau.ToTimeSpan()
-                                        : k.GioKetThuc.ToTimeSpan() - k.GioBatDau.ToTimeSpan()).TotalMinutes;
-                                    <div class="col-6 col-sm-4">
-                                        <div class="p-2 px-3 rounded-3 border bg-light text-center h-100">
-                                            <div class="fw-bold text-primary">@k.GioBatDau.ToString("HH:mm") – @endLabel</div>
-                                            <div class="small text-muted">@mins phút</div>
-                                        </div>
-                                    </div>
+                                    <form asp-action="DeleteUnusedSlots" method="post" class="m-0" data-slot-ajax="1" data-no-loading data-confirm="Xóa tất cả khung giờ chưa phát sinh đơn đặt (giữ lại các khung đã có đơn)?">
+                                        <input name="facilityId" value="@c.Id" type="hidden" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" style="min-height:28px;font-size:.76rem;">Xóa khung trống</button>
+                                    </form>
                                 }
                             </div>
-                        }
+                        </div>
+                        <p class="text-muted small mb-3">Các slot giờ chuẩn khách hàng sẽ nhìn thấy khi đặt lịch (hỗ trợ khung kết thúc tới <strong>24:00</strong>).</p>
 
-                        <form asp-action="Slot" method="post" class="border rounded-3 p-3 bg-light mt-auto">
+                        <div id="slotsGridHost">
+                            @if (Model.Slots.Count == 0)
+                            {
+                                <div class="empty-state py-4 mb-3">Chưa có khung giờ nào. Hãy thêm khung giờ hoặc dùng nút chia khung nhanh bên dưới.</div>
+                            }
+                            else
+                            {
+                                var priceCountsBySlot = Model.Prices.GroupBy(p => p.KhungGioId).ToDictionary(g => g.Key, g => g.Count());
+                                <div class="row g-2 mb-4">
+                                    @foreach (var k in Model.Slots)
+                                    {
+                                        var endLabel = k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm");
+                                        var mins = (int)(k.GioKetThuc == TimeOnly.MinValue
+                                            ? TimeSpan.FromHours(24) - k.GioBatDau.ToTimeSpan()
+                                            : k.GioKetThuc.ToTimeSpan() - k.GioBatDau.ToTimeSpan()).TotalMinutes;
+                                        var pCount = priceCountsBySlot.GetValueOrDefault(k.Id, 0);
+                                        var confirmAttr = pCount > 0
+                                            ? $"Xóa khung giờ {k.GioBatDau:HH:mm} – {endLabel}? Khung này đang gắn {pCount} dòng bảng giá (nếu chưa có đơn đặt sẽ xóa kèm)."
+                                            : "";
+                                        <div class="col-6 col-sm-4">
+                                            <div class="p-2 px-3 rounded-3 border bg-light text-center h-100 position-relative">
+                                                <form asp-action="DeleteSlot" method="post" class="position-absolute top-0 end-0 m-1" data-slot-ajax="1" data-no-loading data-confirm="@(string.IsNullOrEmpty(confirmAttr) ? null : confirmAttr)">
+                                                    <input name="facilityId" value="@c.Id" type="hidden" />
+                                                    <input name="id" value="@k.Id" type="hidden" />
+                                                    <button type="submit" class="btn-close" style="font-size:.58rem;" title="Xóa khung giờ" aria-label="Xóa khung giờ @(k.GioBatDau.ToString("HH:mm")) - @endLabel"></button>
+                                                </form>
+                                                <div class="fw-bold text-primary pe-3">@k.GioBatDau.ToString("HH:mm") – @endLabel</div>
+                                                <div class="small text-muted">@mins phút</div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <form asp-action="Slot" method="post" id="slotConfigForm" class="border rounded-3 p-3 bg-light mt-auto mb-3" data-slot-ajax="1" data-no-loading>
                             <input name="FacilityId" value="@c.Id" type="hidden" />
-                            <div class="fw-semibold small mb-2">Thêm khung giờ mới</div>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <span class="fw-semibold small">Thêm khung giờ mới</span>
+                                <span id="slotDurationPreview" class="small text-muted">Chọn giờ bắt đầu để gợi ý nhanh</span>
+                            </div>
                             <div class="row g-2 align-items-end">
                                 <div class="col-6 col-sm-5">
                                     <label class="form-label small mb-1">Giờ bắt đầu</label>
-                                    <input name="Start" type="time" class="form-control form-control-sm" required />
+                                    <input name="Start" id="slotStartInput" type="time" class="form-control form-control-sm" required />
                                 </div>
                                 <div class="col-6 col-sm-5">
-                                    <label class="form-label small mb-1">Giờ kết thúc (00:00 = 24:00)</label>
-                                    <input name="End" type="time" class="form-control form-control-sm" required />
+                                    <label class="form-label small mb-1">Giờ kết thúc (tới 24:00)</label>
+                                    <input name="End" id="slotEndInput" type="time" data-allow-24="1" class="form-control form-control-sm" required />
                                 </div>
                                 <div class="col-12 col-sm-2">
                                     <button class="btn btn-primary btn-sm w-100">+ Thêm</button>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center flex-wrap gap-1 mt-2">
+                                <span class="small text-muted me-1">Thời lượng nhanh:</span>
+                                <button type="button" class="sb-slot-dur-chip" data-slot-dur="30">+30 phút</button>
+                                <button type="button" class="sb-slot-dur-chip" data-slot-dur="60">+1 giờ</button>
+                                <button type="button" class="sb-slot-dur-chip" data-slot-dur="90">+1.5 giờ</button>
+                                <button type="button" class="sb-slot-dur-chip" data-slot-dur="120">+2 giờ</button>
+                            </div>
+                        </form>
+
+                        <form asp-action="GenerateSlots" method="post" class="border rounded-3 p-3 bg-white" data-slot-ajax="1" data-no-loading>
+                            <input name="facilityId" value="@c.Id" type="hidden" />
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <span class="fw-semibold small">Chia nhiều khung tự động (1 chạm)</span>
+                                <span class="small text-muted">Tạo đều các ca không chồng nhau</span>
+                            </div>
+                            <div class="row g-2 align-items-end">
+                                <div class="col-4">
+                                    <label class="form-label small mb-1">Từ</label>
+                                    <input name="start" type="time" value="@c.GioMoCua.ToString("HH:mm")" class="form-control form-control-sm" required />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small mb-1">Đến (tới 24:00)</label>
+                                    <input name="end" type="time" value="@c.GioDongCua.ToString("HH:mm")" data-allow-24="1" class="form-control form-control-sm" required />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small mb-1">Mỗi ca</label>
+                                    <select name="stepMinutes" class="form-select form-select-sm">
+                                        <option value="60" selected>60 phút (1 giờ)</option>
+                                        <option value="90">90 phút (1.5 giờ)</option>
+                                        <option value="120">120 phút (2 giờ)</option>
+                                        <option value="30">30 phút</option>
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <button type="submit" class="btn btn-outline-primary btn-sm w-100">+ Chia hàng loạt khung giờ</button>
                                 </div>
                             </div>
                         </form>
@@ -377,11 +443,16 @@
     <!-- TAB 3: BẢNG GIÁ & TIỀN CỌC -->
     <div class="tab-pane fade @(activeTab == "prices" ? "show active" : "")" id="tab-prices" role="tabpanel">
         <div class="card p-4 mb-4">
-            <h2 class="h5 mb-3">Thiết lập bảng giá mới</h2>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h2 class="h5 mb-0">Thiết lập bảng giá mới</h2>
+                    <p class="small text-muted mb-0">Chọn sân, khung giờ, giá/cọc và khoảng ngày áp dụng. Để mở lại giá đã tắt cũ, bấm trực tiếp nút <strong>Mở lại</strong> trong bảng bên dưới.</p>
+                </div>
+            </div>
             <div class="alert alert-danger d-none py-2 px-3 small mb-3" role="alert" id="priceFormErrorBanner">
                 <strong>Lỗi dữ liệu:</strong> <span id="priceFormErrorText"></span>
             </div>
-            <form asp-action="Price" method="post" id="priceConfigForm">
+            <form asp-action="Price" method="post" id="priceConfigForm" data-price-ajax="1">
                 <input name="FacilityId" value="@c.Id" type="hidden" />
                 <div class="row g-3 mb-3">
                     <div class="col-md-4">
@@ -395,28 +466,51 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">Khung giờ</label>
-                        <select name="SlotId" class="form-select">
+                        <select id="priceSlotSelect" name="SlotId" class="form-select">
                             @foreach (var k in Model.Slots)
                             {
                                 <option value="@k.Id">@k.GioBatDau.ToString("HH:mm") – @(k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm"))</option>
                             }
                         </select>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-6 col-md-2">
                         <label class="form-label fw-semibold" for="priceAmountInput">Giá thuê (đ)</label>
                         <input id="priceAmountInput" name="Price" type="number" min="0" step="1000" class="form-control" placeholder="100000" required />
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-6 col-md-2">
                         <label class="form-label fw-semibold" for="priceDepositInput">Cọc tối thiểu (đ)</label>
                         <input id="priceDepositInput" name="Deposit" type="number" min="0" step="1000" value="0" class="form-control" required />
+                        <div class="d-flex flex-wrap gap-1 mt-1">
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" style="min-height:24px;font-size:.7rem" data-dep-pct="0">0%</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" style="min-height:24px;font-size:.7rem" data-dep-pct="0.3">30%</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" style="min-height:24px;font-size:.7rem" data-dep-pct="0.5">50%</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" style="min-height:24px;font-size:.7rem" data-dep-pct="1">100%</button>
+                        </div>
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold" for="priceFromDate">Hiệu lực từ ngày</label>
-                        <input id="priceFromDate" name="From" type="date" value="@today" class="form-control" required />
+                    <div class="col-6 col-md-3">
+                        <label class="form-label fw-semibold" for="priceFromBtn">Hiệu lực từ ngày</label>
+                        <div class="sb-dp-wrap">
+                            <input id="priceFromDate" name="From" type="hidden" value="@today" />
+                            <button type="button" id="priceFromBtn" class="sb-dp-trigger" aria-expanded="false">
+                                <span id="priceFromDisplay">@todayDate.ToString("dd/MM/yyyy")</span>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                            </button>
+                            <div id="priceFromPop" class="sb-dp-popover d-none" role="dialog" aria-label="Chọn ngày bắt đầu hiệu lực"></div>
+                        </div>
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold" for="priceUntilDate">Đến ngày (trống = vô thời hạn)</label>
-                        <input id="priceUntilDate" name="Until" type="date" min="@today" class="form-control" />
+                    <div class="col-6 col-md-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label fw-semibold m-0" for="priceUntilBtn">Đến ngày</label>
+                            <button type="button" id="priceUntilClearBtn" class="btn btn-link btn-sm p-0 text-decoration-none small d-none">Đặt vô thời hạn</button>
+                        </div>
+                        <div class="sb-dp-wrap">
+                            <input id="priceUntilDate" name="Until" type="hidden" value="" />
+                            <button type="button" id="priceUntilBtn" class="sb-dp-trigger" aria-expanded="false">
+                                <span id="priceUntilDisplay" class="text-muted fw-normal">Vô thời hạn</span>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                            </button>
+                            <div id="priceUntilPop" class="sb-dp-popover sb-dp-popover-end d-none" role="dialog" aria-label="Chọn ngày kết thúc hiệu lực"></div>
+                        </div>
                     </div>
                     <div class="col-md-6 d-flex align-items-end">
                         <div class="form-check mb-2">
@@ -444,7 +538,10 @@
                     </div>
                 </div>
 
-                <button class="btn btn-primary">Lưu bảng giá</button>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary">Lưu bảng giá</button>
+                    <div class="small text-muted" id="priceCustomerPreview"></div>
+                </div>
             </form>
         </div>
 
@@ -580,6 +677,8 @@
                                                 @for (int wd = 1; wd <= 7; wd++)
                                                 {
                                                     var dayRows = slotPrices.Where(p => p.ThuTrongTuan == wd).OrderByDescending(p => p.DangApDung).ThenByDescending(p => p.Id).ToList();
+                                                    var activeDayRows = dayRows.Where(p => p.DangApDung).ToList();
+                                                    var latestInactive = dayRows.FirstOrDefault(p => !p.DangApDung);
                                                     <td data-day-col="@wd">
                                                         @if (dayRows.Count == 0)
                                                         {
@@ -590,22 +689,43 @@
                                                             <div class="d-flex flex-column gap-1">
                                                                 @foreach (var p in dayRows)
                                                                 {
+                                                                    var canResume = !p.DangApDung && !activeDayRows.Any(a => a.Id != p.Id && a.NgayHieuLucTu <= (p.NgayHieuLucDen ?? DateOnly.MaxValue) && (a.NgayHieuLucDen == null || a.NgayHieuLucDen >= p.NgayHieuLucTu));
                                                                     <div class="sb-rate-chip @(p.DangApDung ? "" : "is-inactive")" data-rate-status="@(p.DangApDung ? "active" : "inactive")">
                                                                         <span class="sb-rate-val">@p.GiaThue.ToString("N0") đ</span>
                                                                         <span class="sb-rate-dep">Cọc @p.TienCocToiThieu.ToString("N0") đ</span>
                                                                         <span class="sb-rate-date">@p.NgayHieuLucTu.ToString("dd/MM")@(p.NgayHieuLucDen.HasValue ? $"–{p.NgayHieuLucDen.Value:dd/MM}" : "")</span>
                                                                         @if (p.DangApDung)
                                                                         {
-                                                                            <form asp-action="StopPrice" method="post" class="m-0">
+                                                                            <form asp-action="StopPrice" method="post" class="m-0" data-price-ajax="1">
                                                                                 <input name="facilityId" value="@c.Id" type="hidden" />
                                                                                 <input name="id" value="@p.Id" type="hidden" />
                                                                                 <button class="sb-rate-stop-btn" title="Tắt mức giá này">Tắt giá</button>
                                                                             </form>
                                                                         }
+                                                                        else if (canResume)
+                                                                        {
+                                                                            <form asp-action="ResumePrice" method="post" class="m-0" data-price-ajax="1">
+                                                                                <input name="facilityId" value="@c.Id" type="hidden" />
+                                                                                <input name="id" value="@p.Id" type="hidden" />
+                                                                                <button class="sb-rate-resume-btn" title="Bật áp dụng lại mức giá này">Mở lại</button>
+                                                                            </form>
+                                                                        }
                                                                         else
                                                                         {
-                                                                            <span class="text-muted" style="font-size:.68rem">Đã tắt</span>
+                                                                            <span class="text-muted" style="font-size:.68rem">Đã thay thế</span>
                                                                         }
+                                                                    </div>
+                                                                }
+                                                                @if (activeDayRows.Count == 0 && latestInactive is not null)
+                                                                {
+                                                                    <div class="sb-rate-fallback-box d-none">
+                                                                        <span class="text-muted" style="font-size:.68rem">Đã tắt (@latestInactive.GiaThue.ToString("N0")đ)</span>
+                                                                        <form asp-action="ResumePrice" method="post" class="m-0" data-price-ajax="1">
+                                                                            <input name="facilityId" value="@c.Id" type="hidden" />
+                                                                            <input name="id" value="@latestInactive.Id" type="hidden" />
+                                                                            <button class="sb-rate-resume-btn" title="Mở lại mức giá @latestInactive.GiaThue.ToString("N0") đ">Mở lại</button>
+                                                                        </form>
+                                                                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:.7rem" onclick="prefillPriceForm(@g.Court.Id, @k.Id, '@latestInactive.GiaThue.ToString("0", System.Globalization.CultureInfo.InvariantCulture)', '@latestInactive.TienCocToiThieu.ToString("0", System.Globalization.CultureInfo.InvariantCulture)', [@wd])">+ Giá mới</button>
                                                                     </div>
                                                                 }
                                                             </div>
@@ -640,7 +760,8 @@
                             <tbody>
                                 @foreach (var p in Model.Prices.OrderByDescending(x => x.DangApDung).ThenBy(x => x.San.TenSan).ThenBy(x => x.KhungGio.GioBatDau).ThenBy(x => x.ThuTrongTuan))
                                 {
-                                    <tr class="sb-list-price-row @(p.DangApDung ? "" : "opacity-50")"
+                                    var listCanResume = !p.DangApDung && !Model.Prices.Any(a => a.DangApDung && a.Id != p.Id && a.SanId == p.SanId && a.KhungGioId == p.KhungGioId && a.ThuTrongTuan == p.ThuTrongTuan && a.NgayHieuLucTu <= (p.NgayHieuLucDen ?? DateOnly.MaxValue) && (a.NgayHieuLucDen == null || a.NgayHieuLucDen >= p.NgayHieuLucTu));
+                                    <tr class="sb-list-price-row @(p.DangApDung ? "" : "opacity-75")"
                                         data-court-id="@p.SanId"
                                         data-slot-id="@p.KhungGioId"
                                         data-day="@p.ThuTrongTuan"
@@ -652,7 +773,20 @@
                                         <td data-label="Giá thuê" class="text-end fw-bold text-primary"><span>@p.GiaThue.ToString("N0") đ</span></td>
                                         <td data-label="Cọc tối thiểu" class="text-end"><span>@p.TienCocToiThieu.ToString("N0") đ</span></td>
                                         <td data-label="Trạng thái"><span class="sb-pill @(p.DangApDung ? "sb-pill-success" : "sb-pill-neutral")">@(p.DangApDung ? "Áp dụng" : "Đã tắt")</span></td>
-                                        <td class="text-end sb-mobile-action-cell">@if (p.DangApDung){<form asp-action="StopPrice" method="post" class="m-0"><input name="facilityId" value="@c.Id" type="hidden" /><input name="id" value="@p.Id" type="hidden" /><button class="btn btn-sm btn-outline-danger">Tắt giá</button></form>}</td>
+                                        <td class="text-end sb-mobile-action-cell">
+                                            @if (p.DangApDung)
+                                            {
+                                                <form asp-action="StopPrice" method="post" class="m-0" data-price-ajax="1"><input name="facilityId" value="@c.Id" type="hidden" /><input name="id" value="@p.Id" type="hidden" /><button class="btn btn-sm btn-outline-danger">Tắt giá</button></form>
+                                            }
+                                            else if (listCanResume)
+                                            {
+                                                <form asp-action="ResumePrice" method="post" class="m-0" data-price-ajax="1"><input name="facilityId" value="@c.Id" type="hidden" /><input name="id" value="@p.Id" type="hidden" /><button class="btn btn-sm btn-outline-success">Mở lại</button></form>
+                                            }
+                                            else
+                                            {
+                                                <span class="small text-muted">Đã thay thế</span>
+                                            }
+                                        </td>
                                     </tr>
                                 }
                             </tbody>
@@ -813,6 +947,7 @@
         </div>
     }
 </div>
+<div id="priceToastHost" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:1090"></div>
 
 @section Scripts {
     <script>
@@ -888,41 +1023,335 @@
             cfSearch?.addEventListener('input', filterCourts);
             cfState?.addEventListener('change', filterCourts);
 
-            // Tab 2: Dim Open/Close visually when Closed checkbox checked
+            // Tab 2: Dim Open/Close visually when Closed checkbox checked + Smart Slot Duration
             const closedCb = document.getElementById('closedDayCb');
             const hoursForm = document.getElementById('hoursConfigForm');
             function syncClosedDim() {
                 if (!hoursForm || !closedCb) return;
-                hoursForm.querySelectorAll('input[type="time"]').forEach(inp => {
+                hoursForm.querySelectorAll('input[name="Open"], input[name="Close"]').forEach(inp => {
                     inp.classList.toggle('opacity-50', closedCb.checked);
                 });
             }
             closedCb?.addEventListener('change', syncClosedDim);
             syncClosedDim();
 
-            // Tab 3: Price form logic validation (Until >= From, Deposit <= Price, >= 1 weekday)
+            const slotForm = document.getElementById('slotConfigForm');
+            const slotStart = document.getElementById('slotStartInput');
+            const slotEnd = document.getElementById('slotEndInput');
+            const slotPrev = document.getElementById('slotDurationPreview');
+            const durChips = [...document.querySelectorAll('.sb-slot-dur-chip')];
+            const toMins = (hm, isEnd) => {
+                if (!hm || !/^\d{2}:\d{2}$/.test(hm)) return null;
+                const [h, m] = hm.split(':').map(Number);
+                if (isEnd && h === 0 && m === 0) return 1440;
+                return h * 60 + m;
+            };
+            const minsToEndHm = total => {
+                if (total <= 0 || total > 1440) return '';
+                if (total === 1440) return '00:00';
+                const h = Math.floor(total / 60);
+                const m = total % 60;
+                return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+            };
+            function updateSlotPreview() {
+                const sMin = toMins(slotStart?.value, false);
+                const eMin = toMins(slotEnd?.value, true);
+                durChips.forEach(ch => {
+                    const d = Number(ch.dataset.slotDur || 60);
+                    ch.disabled = sMin === null || (sMin + d > 1440);
+                });
+                if (!slotPrev) return;
+                if (sMin === null && eMin === null) {
+                    slotPrev.className = 'small text-muted';
+                    slotPrev.textContent = 'Chọn giờ bắt đầu để gợi ý nhanh';
+                } else if (sMin !== null && eMin === null) {
+                    slotPrev.className = 'small text-muted';
+                    slotPrev.textContent = 'Chọn giờ kết thúc hoặc bấm thời lượng nhanh bên dưới';
+                } else if (sMin !== null && eMin !== null) {
+                    const diff = eMin - sMin;
+                    const sLbl = slotStart.value;
+                    const eLbl = eMin === 1440 ? '24:00' : slotEnd.value;
+                    if (diff <= 0) {
+                        slotPrev.className = 'small text-danger fw-semibold';
+                        slotPrev.textContent = 'Giờ kết thúc phải sau giờ bắt đầu';
+                    } else {
+                        slotPrev.className = 'sb-pill sb-pill-success';
+                        slotPrev.textContent = `${sLbl} – ${eLbl} · ${diff} phút`;
+                    }
+                }
+            }
+            slotStart?.addEventListener('change', () => {
+                const sMin = toMins(slotStart.value, false);
+                if (sMin !== null && slotEnd && (!slotEnd.value || slotEnd.dataset.autoSuggested === '1')) {
+                    const nextEnd = Math.min(1440, sMin + 60);
+                    const nextHm = minsToEndHm(nextEnd);
+                    if (nextHm && nextEnd > sMin) {
+                        slotEnd.dataset.autoSuggested = '1';
+                        slotEnd.value = nextHm;
+                    }
+                }
+                updateSlotPreview();
+            });
+            slotEnd?.addEventListener('change', () => {
+                if (slotEnd) delete slotEnd.dataset.autoSuggested;
+                updateSlotPreview();
+            });
+            durChips.forEach(ch => ch.addEventListener('click', () => {
+                const sMin = toMins(slotStart?.value, false);
+                const d = Number(ch.dataset.slotDur || 60);
+                if (sMin === null || !slotEnd) return;
+                const nextHm = minsToEndHm(sMin + d);
+                if (nextHm) {
+                    slotEnd.dataset.autoSuggested = '1';
+                    slotEnd.value = nextHm;
+                    updateSlotPreview();
+                }
+            }));
+            updateSlotPreview();
+
+            // Tab 3: Price form logic validation, Vietnamese datepickers, Deposit chips & Live Customer Preview
             const priceForm = document.getElementById('priceConfigForm');
             const pFrom = document.getElementById('priceFromDate');
             const pUntil = document.getElementById('priceUntilDate');
+            const pFromDisp = document.getElementById('priceFromDisplay');
+            const pUntilDisp = document.getElementById('priceUntilDisplay');
+            const pUntilClearBtn = document.getElementById('priceUntilClearBtn');
             const pAmt = document.getElementById('priceAmountInput');
             const pDep = document.getElementById('priceDepositInput');
+            const pPreview = document.getElementById('priceCustomerPreview');
             const pErrBox = document.getElementById('priceFormErrorBanner');
             const pErrTxt = document.getElementById('priceFormErrorText');
+            const todayIso = '@today';
+            const fmtMoney = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(n || 0)) + ' đ';
+
+            function parseIsoDate(s) {
+                if (!s) return null;
+                const [y, m, d] = s.split('-').map(Number);
+                return new Date(y, m - 1, d);
+            }
+            function toIsoDate(dt) {
+                return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            }
+            function toVnDate(dt) {
+                return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()}`;
+            }
+
+            function syncPriceDatesDisplay() {
+                const st = parseIsoDate(pFrom?.value) || parseIsoDate(todayIso);
+                if (pFrom && st) pFrom.value = toIsoDate(st);
+                if (pFromDisp && st) pFromDisp.textContent = toVnDate(st);
+
+                let en = parseIsoDate(pUntil?.value);
+                if (en && st && en < st) {
+                    en = new Date(st);
+                    if (pUntil) pUntil.value = toIsoDate(en);
+                }
+                if (pUntilDisp) {
+                    if (en) {
+                        pUntilDisp.textContent = toVnDate(en);
+                        pUntilDisp.classList.remove('text-muted', 'fw-normal');
+                    } else {
+                        pUntilDisp.textContent = 'Vô thời hạn';
+                        pUntilDisp.classList.add('text-muted', 'fw-normal');
+                    }
+                }
+                pUntilClearBtn?.classList.toggle('d-none', !en);
+            }
+
+            function createPriceCalendar(btnId, popId, inputEl, getBounds, allowClear) {
+                const btn = document.getElementById(btnId);
+                const pop = document.getElementById(popId);
+                if (!btn || !pop || !inputEl) return null;
+                let viewYear = 0;
+                let viewMonth = 0;
+                function close() {
+                    pop.classList.add('d-none');
+                    btn.setAttribute('aria-expanded', 'false');
+                }
+                function buildMonths(minDt, maxDt) {
+                    const list = [];
+                    let y = minDt.getFullYear(), m = minDt.getMonth();
+                    const endY = maxDt.getFullYear(), endM = maxDt.getMonth();
+                    while (y < endY || (y === endY && m <= endM)) {
+                        list.push({ y, m, key: `${y}-${m}` });
+                        if (++m > 11) { m = 0; y++; }
+                    }
+                    return list;
+                }
+                function render() {
+                    const { minDt, maxDt } = getBounds();
+                    const curDt = parseIsoDate(inputEl.value) || minDt;
+                    if (viewYear === 0) {
+                        viewYear = curDt.getFullYear();
+                        viewMonth = curDt.getMonth();
+                    }
+                    const validMonths = buildMonths(minDt, maxDt);
+                    let idx = validMonths.findIndex(x => x.key === `${viewYear}-${viewMonth}`);
+                    if (idx === -1) {
+                        const t = curDt < minDt ? minDt : curDt > maxDt ? maxDt : curDt;
+                        viewYear = t.getFullYear();
+                        viewMonth = t.getMonth();
+                        idx = Math.max(0, validMonths.findIndex(x => x.key === `${viewYear}-${viewMonth}`));
+                    }
+
+                    const firstOfMonth = new Date(viewYear, viewMonth, 1);
+                    const firstIsoWd = firstOfMonth.getDay() === 0 ? 7 : firstOfMonth.getDay();
+                    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+                    pop.innerHTML = '';
+
+                    const head = document.createElement('div');
+                    head.className = 'sb-dp-head';
+                    const prevBtn = document.createElement('button');
+                    prevBtn.type = 'button';
+                    prevBtn.className = 'sb-dp-nav-btn';
+                    prevBtn.textContent = '‹';
+                    prevBtn.disabled = idx <= 0;
+                    prevBtn.addEventListener('click', ev => {
+                        ev.stopPropagation();
+                        if (idx > 0) { viewYear = validMonths[idx - 1].y; viewMonth = validMonths[idx - 1].m; render(); }
+                    });
+                    const mSel = document.createElement('select');
+                    mSel.className = 'form-select form-select-sm fw-semibold';
+                    mSel.style.width = 'auto';
+                    for (const vm of validMonths) {
+                        const opt = document.createElement('option');
+                        opt.value = vm.key;
+                        opt.textContent = `Tháng ${String(vm.m + 1).padStart(2, '0')}/${vm.y}`;
+                        opt.selected = vm.key === `${viewYear}-${viewMonth}`;
+                        mSel.appendChild(opt);
+                    }
+                    mSel.addEventListener('click', ev => ev.stopPropagation());
+                    mSel.addEventListener('change', ev => {
+                        ev.stopPropagation();
+                        const [ys, ms] = mSel.value.split('-');
+                        viewYear = Number(ys); viewMonth = Number(ms); render();
+                    });
+                    const nextBtn = document.createElement('button');
+                    nextBtn.type = 'button';
+                    nextBtn.className = 'sb-dp-nav-btn';
+                    nextBtn.textContent = '›';
+                    nextBtn.disabled = idx >= validMonths.length - 1;
+                    nextBtn.addEventListener('click', ev => {
+                        ev.stopPropagation();
+                        if (idx < validMonths.length - 1) { viewYear = validMonths[idx + 1].y; viewMonth = validMonths[idx + 1].m; render(); }
+                    });
+                    head.append(prevBtn, mSel, nextBtn);
+                    pop.appendChild(head);
+
+                    const wk = document.createElement('div');
+                    wk.className = 'sb-dp-weekdays';
+                    ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].forEach(l => { const s = document.createElement('span'); s.textContent = l; wk.appendChild(s); });
+                    pop.appendChild(wk);
+
+                    const grid = document.createElement('div');
+                    grid.className = 'sb-dp-grid';
+                    for (let i = 1; i < firstIsoWd; i++) grid.appendChild(document.createElement('span'));
+                    for (let d = 1; d <= daysInMonth; d++) {
+                        const dt = new Date(viewYear, viewMonth, d);
+                        const iso = toIsoDate(dt);
+                        const disabled = dt < minDt || dt > maxDt;
+                        const b = document.createElement('button');
+                        b.type = 'button';
+                        b.className = 'sb-dp-day';
+                        b.textContent = String(d);
+                        b.disabled = disabled;
+                        if (disabled) b.classList.add('is-disabled');
+                        if (iso === inputEl.value) b.classList.add('is-selected');
+                        b.addEventListener('click', ev => {
+                            ev.stopPropagation();
+                            if (disabled) return;
+                            inputEl.value = iso;
+                            close();
+                            validatePriceForm(false);
+                        });
+                        grid.appendChild(b);
+                    }
+                    pop.appendChild(grid);
+
+                    if (allowClear) {
+                        const ft = document.createElement('div');
+                        ft.className = 'pt-2 mt-2 border-top text-center';
+                        const clr = document.createElement('button');
+                        clr.type = 'button';
+                        clr.className = 'btn btn-outline-secondary btn-sm w-100';
+                        clr.textContent = 'Đặt vô thời hạn';
+                        clr.addEventListener('click', ev => {
+                            ev.stopPropagation();
+                            inputEl.value = '';
+                            close();
+                            validatePriceForm(false);
+                        });
+                        ft.appendChild(clr);
+                        pop.appendChild(ft);
+                    }
+                }
+                btn.addEventListener('click', ev => {
+                    ev.stopPropagation();
+                    const openNow = !pop.classList.contains('d-none');
+                    document.querySelectorAll('.sb-dp-popover').forEach(p => p.classList.add('d-none'));
+                    document.querySelectorAll('.sb-dp-trigger').forEach(t => t.setAttribute('aria-expanded', 'false'));
+                    if (!openNow) {
+                        viewYear = 0;
+                        render();
+                        pop.classList.remove('d-none');
+                        btn.setAttribute('aria-expanded', 'true');
+                    }
+                });
+                return { close };
+            }
+
+            const pFromCal = createPriceCalendar('priceFromBtn', 'priceFromPop', pFrom, () => {
+                const minDt = parseIsoDate(todayIso);
+                const maxDt = new Date(minDt);
+                maxDt.setFullYear(maxDt.getFullYear() + 2);
+                return { minDt, maxDt };
+            }, false);
+            const pUntilCal = createPriceCalendar('priceUntilBtn', 'priceUntilPop', pUntil, () => {
+                const minDt = parseIsoDate(pFrom?.value) || parseIsoDate(todayIso);
+                const maxDt = new Date(minDt);
+                maxDt.setFullYear(maxDt.getFullYear() + 2);
+                return { minDt, maxDt };
+            }, true);
+            pUntilClearBtn?.addEventListener('click', () => {
+                if (pUntil) pUntil.value = '';
+                validatePriceForm(false);
+            });
+            document.addEventListener('click', e => {
+                if (!e.target.closest('.sb-dp-wrap')) { pFromCal?.close(); pUntilCal?.close(); }
+            });
+
+            function syncPricePreview() {
+                if (!pPreview) return;
+                const price = parseFloat(pAmt?.value || '0') || 0;
+                const dep = Math.max(0, parseFloat(pDep?.value || '0') || 0);
+                if (price <= 0) {
+                    pPreview.textContent = '';
+                    return;
+                }
+                const remain = Math.max(0, price - dep);
+                pPreview.innerHTML = `Khách đặt 1 khung: Tổng <strong>${fmtMoney(price)}</strong> · Cọc <strong class="text-primary">${fmtMoney(Math.min(price, dep))}</strong> · Trả tại sân <strong>${fmtMoney(remain)}</strong>`;
+            }
+
+            document.querySelectorAll('[data-dep-pct]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const price = parseFloat(pAmt?.value || '0') || 0;
+                    const pct = parseFloat(btn.dataset.depPct || '0');
+                    const val = pct === 0 ? 0 : (pct >= 1 ? price : Math.round((price * pct) / 1000) * 1000);
+                    if (pDep) pDep.value = String(val);
+                    validatePriceForm(false);
+                });
+            });
 
             function validatePriceForm(checkWeekdays) {
                 if (!priceForm || !pFrom || !pUntil) return true;
-                if (pFrom.value) pUntil.min = pFrom.value;
-                else pUntil.removeAttribute('min');
-                if (pUntil.value) pFrom.max = pUntil.value;
-                else pFrom.removeAttribute('max');
+                syncPriceDatesDisplay();
+                syncPricePreview();
 
                 let msg = '';
-                pUntil.setCustomValidity('');
                 pDep?.setCustomValidity('');
 
                 if (pFrom.value && pUntil.value && pUntil.value < pFrom.value) {
                     msg = 'Đến ngày không được nhỏ hơn Hiệu lực từ ngày.';
-                    pUntil.setCustomValidity(msg);
                 } else if (pAmt && pDep && pAmt.value !== '' && pDep.value !== '' && Number(pDep.value) > Number(pAmt.value)) {
                     msg = 'Cọc tối thiểu không được lớn hơn Giá thuê.';
                     pDep.setCustomValidity(msg);
@@ -936,16 +1365,11 @@
                 }
                 return !msg;
             }
-            [pFrom, pUntil, pAmt, pDep].forEach(el => {
+            [pAmt, pDep].forEach(el => {
                 el?.addEventListener('change', () => validatePriceForm(false));
                 el?.addEventListener('input', () => validatePriceForm(false));
             });
             document.querySelectorAll('.weekday-cb').forEach(cb => cb.addEventListener('change', () => validatePriceForm(false)));
-            priceForm?.addEventListener('submit', e => {
-                if (!validatePriceForm(true)) {
-                    e.preventDefault();
-                }
-            });
             validatePriceForm(false);
 
             // Tab 5: Lock form logic validation (End > Start)
@@ -981,112 +1405,259 @@
                 if (!validateLockForm()) e.preventDefault();
             });
 
-            const pfCourt = document.getElementById('pfCourt');
-            const pfSlot = document.getElementById('pfSlot');
-            const pfDay = document.getElementById('pfDay');
-            const pfStatus = document.getElementById('pfStatus');
-            const pfReset = document.getElementById('pfResetBtn');
-            const pfSummary = document.getElementById('pfSummaryText');
-            const pfEmpty = document.getElementById('pfEmptyState');
-            const matrixEl = document.getElementById('priceMatrixView');
-            const listEl = document.getElementById('priceListView');
-            if (!pfCourt || !matrixEl || !listEl) return;
-
             const viewKey = 'qlsb_price_view_@c.Id';
             let currentView = localStorage.getItem(viewKey) || 'matrix';
+            let fCourtVal = '', fSlotVal = '', fDayVal = '', fStatusVal = 'active';
+            let openCourtIds = new Set();
 
-            function applyViewMode(mode) {
-                currentView = mode === 'list' ? 'list' : 'matrix';
-                localStorage.setItem(viewKey, currentView);
-                document.querySelectorAll('[data-price-view]').forEach(b => {
-                    b.classList.toggle('active', b.dataset.priceView === currentView);
-                });
-                matrixEl.classList.toggle('d-none', currentView !== 'matrix');
-                listEl.classList.toggle('d-none', currentView !== 'list');
-                applyPriceFilters();
+            function captureDirectoryUiState() {
+                const pfCourt = document.getElementById('pfCourt');
+                const pfSlot = document.getElementById('pfSlot');
+                const pfDay = document.getElementById('pfDay');
+                const pfStatus = document.getElementById('pfStatus');
+                if (pfCourt) fCourtVal = pfCourt.value;
+                if (pfSlot) fSlotVal = pfSlot.value;
+                if (pfDay) fDayVal = pfDay.value;
+                if (pfStatus) fStatusVal = pfStatus.value;
+                openCourtIds = new Set(
+                    Array.from(document.querySelectorAll('#priceMatrixView details.sb-price-court-card[open]'))
+                        .map(d => d.dataset.courtId)
+                        .filter(Boolean)
+                );
             }
 
-            function applyPriceFilters() {
-                const courtVal = pfCourt.value;
-                const slotVal = pfSlot.value;
-                const dayVal = pfDay.value;
-                const statusVal = pfStatus.value;
-                const isFiltered = Boolean(courtVal || slotVal || dayVal || statusVal !== 'active');
-                pfReset?.classList.toggle('d-none', !isFiltered);
+            function bindPriceDirectory(restoreOpen = false) {
+                const pfCourt = document.getElementById('pfCourt');
+                const pfSlot = document.getElementById('pfSlot');
+                const pfDay = document.getElementById('pfDay');
+                const pfStatus = document.getElementById('pfStatus');
+                const pfReset = document.getElementById('pfResetBtn');
+                const pfSummary = document.getElementById('pfSummaryText');
+                const pfEmpty = document.getElementById('pfEmptyState');
+                const matrixEl = document.getElementById('priceMatrixView');
+                const listEl = document.getElementById('priceListView');
+                if (!pfCourt || !matrixEl || !listEl) return;
 
-                let visibleCount = 0;
-
-                // Filter Matrix View
-                matrixEl.querySelectorAll('.sb-price-court-card').forEach(card => {
-                    const cardCourt = card.dataset.courtId;
-                    const courtMatches = !courtVal || cardCourt === courtVal;
-                    if (!courtMatches) {
-                        card.classList.add('d-none');
-                        return;
-                    }
-                    if (courtVal || slotVal || dayVal) card.open = true;
-
-                    card.querySelectorAll('[data-day-col]').forEach(col => {
-                        col.classList.toggle('d-none', Boolean(dayVal && col.dataset.dayCol !== dayVal));
+                if (restoreOpen) {
+                    pfCourt.value = fCourtVal;
+                    pfSlot.value = fSlotVal;
+                    pfDay.value = fDayVal;
+                    pfStatus.value = fStatusVal;
+                    matrixEl.querySelectorAll('details.sb-price-court-card').forEach(d => {
+                        if (d.dataset.courtId) d.open = openCourtIds.has(d.dataset.courtId);
                     });
+                }
 
-                    let visibleRowsInCard = 0;
-                    card.querySelectorAll('.sb-matrix-slot-row').forEach(row => {
-                        const slotMatch = !slotVal || row.dataset.slotId === slotVal;
-                        if (!slotMatch) {
-                            row.classList.add('d-none');
+                function applyViewMode(mode) {
+                    currentView = mode === 'list' ? 'list' : 'matrix';
+                    localStorage.setItem(viewKey, currentView);
+                    document.querySelectorAll('[data-price-view]').forEach(b => {
+                        b.classList.toggle('active', b.dataset.priceView === currentView);
+                    });
+                    matrixEl.classList.toggle('d-none', currentView !== 'matrix');
+                    listEl.classList.toggle('d-none', currentView !== 'list');
+                    applyPriceFilters();
+                }
+
+                function applyPriceFilters() {
+                    const courtVal = pfCourt.value;
+                    const slotVal = pfSlot.value;
+                    const dayVal = pfDay.value;
+                    const statusVal = pfStatus.value;
+                    fCourtVal = courtVal; fSlotVal = slotVal; fDayVal = dayVal; fStatusVal = statusVal;
+                    const isFiltered = Boolean(courtVal || slotVal || dayVal || statusVal !== 'active');
+                    pfReset?.classList.toggle('d-none', !isFiltered);
+
+                    let visibleCount = 0;
+
+                    matrixEl.querySelectorAll('.sb-price-court-card').forEach(card => {
+                        const cardCourt = card.dataset.courtId;
+                        const courtMatches = !courtVal || cardCourt === courtVal;
+                        if (!courtMatches) {
+                            card.classList.add('d-none');
                             return;
                         }
-                        let chipsShownInRow = 0;
-                        row.querySelectorAll('.sb-rate-chip').forEach(chip => {
-                            const st = chip.dataset.rateStatus;
-                            const show = statusVal === 'all' || st === statusVal;
-                            chip.classList.toggle('d-none', !show);
-                            const cellDay = chip.closest('td')?.dataset.dayCol;
-                            if (show && (!dayVal || cellDay === dayVal)) chipsShownInRow++;
+                        if (courtVal || slotVal || dayVal) card.open = true;
+
+                        card.querySelectorAll('[data-day-col]').forEach(col => {
+                            col.classList.toggle('d-none', Boolean(dayVal && col.dataset.dayCol !== dayVal));
                         });
 
-                        const keepRow = statusVal === 'inactive' ? chipsShownInRow > 0 : true;
-                        row.classList.toggle('d-none', !keepRow);
-                        if (keepRow) visibleRowsInCard++;
+                        let visibleRowsInCard = 0;
+                        card.querySelectorAll('.sb-matrix-slot-row').forEach(row => {
+                            const slotMatch = !slotVal || row.dataset.slotId === slotVal;
+                            if (!slotMatch) {
+                                row.classList.add('d-none');
+                                return;
+                            }
+                            let chipsShownInRow = 0;
+                            row.querySelectorAll('.sb-rate-chip').forEach(chip => {
+                                const st = chip.dataset.rateStatus;
+                                const show = statusVal === 'all' || st === statusVal;
+                                chip.classList.toggle('d-none', !show);
+                                const cellDay = chip.closest('td')?.dataset.dayCol;
+                                if (show && (!dayVal || cellDay === dayVal)) chipsShownInRow++;
+                            });
+                            row.querySelectorAll('.sb-rate-fallback-box').forEach(fb => {
+                                fb.classList.toggle('d-none', statusVal !== 'active');
+                            });
+
+                            const keepRow = statusVal === 'inactive' ? chipsShownInRow > 0 : true;
+                            row.classList.toggle('d-none', !keepRow);
+                            if (keepRow) visibleRowsInCard++;
+                        });
+
+                        const showCard = visibleRowsInCard > 0;
+                        card.classList.toggle('d-none', !showCard);
+                        if (showCard && currentView === 'matrix') {
+                            visibleCount += card.querySelectorAll('.sb-rate-chip:not(.d-none)').length;
+                        }
                     });
 
-                    const showCard = visibleRowsInCard > 0;
-                    card.classList.toggle('d-none', !showCard);
-                    if (showCard && currentView === 'matrix') {
-                        visibleCount += card.querySelectorAll('.sb-rate-chip:not(.d-none)').length;
-                    }
+                    let listVisible = 0;
+                    listEl.querySelectorAll('.sb-list-price-row').forEach(tr => {
+                        const match = (!courtVal || tr.dataset.courtId === courtVal)
+                            && (!slotVal || tr.dataset.slotId === slotVal)
+                            && (!dayVal || tr.dataset.day === dayVal)
+                            && (statusVal === 'all' || tr.dataset.status === statusVal);
+                        tr.classList.toggle('d-none', !match);
+                        if (match) listVisible++;
+                    });
+
+                    const countShown = currentView === 'list' ? listVisible : visibleCount;
+                    if (pfSummary) pfSummary.textContent = `${countShown} mức giá`;
+                    pfEmpty?.classList.toggle('d-none', currentView === 'list' ? listVisible > 0 : matrixEl.querySelectorAll('.sb-price-court-card:not(.d-none)').length > 0);
+                }
+
+                [pfCourt, pfSlot, pfDay, pfStatus].forEach(el => el?.addEventListener('change', applyPriceFilters));
+                pfReset?.addEventListener('click', () => {
+                    pfCourt.value = ''; pfSlot.value = ''; pfDay.value = ''; pfStatus.value = 'active';
+                    applyPriceFilters();
+                });
+                document.querySelectorAll('[data-price-view]').forEach(btn => {
+                    btn.addEventListener('click', () => applyViewMode(btn.dataset.priceView));
                 });
 
-                // Filter Detail List View
-                let listVisible = 0;
-                listEl.querySelectorAll('.sb-list-price-row').forEach(tr => {
-                    const match = (!courtVal || tr.dataset.courtId === courtVal)
-                        && (!slotVal || tr.dataset.slotId === slotVal)
-                        && (!dayVal || tr.dataset.day === dayVal)
-                        && (statusVal === 'all' || tr.dataset.status === statusVal);
-                    tr.classList.toggle('d-none', !match);
-                    if (match) listVisible++;
-                });
+                applyViewMode(currentView);
+            }
+            bindPriceDirectory(false);
 
-                const countShown = currentView === 'list' ? listVisible : visibleCount;
-                if (pfSummary) pfSummary.textContent = `${countShown} mức giá`;
-                pfEmpty?.classList.toggle('d-none', currentView === 'list' ? listVisible > 0 : matrixEl.querySelectorAll('.sb-price-court-card:not(.d-none)').length > 0);
+            function showPriceToast(message, isError = false) {
+                const host = document.getElementById('priceToastHost');
+                if (!host || !message) return;
+                const el = document.createElement('div');
+                el.className = `toast align-items-center border-0 show ${isError ? 'text-bg-danger' : 'text-bg-success'}`;
+                el.setAttribute('role', 'status');
+                el.innerHTML = `<div class="d-flex"><div class="toast-body small fw-semibold"></div><button type="button" class="btn-close btn-close-white me-2 m-auto" aria-label="Đóng"></button></div>`;
+                el.querySelector('.toast-body').textContent = message;
+                el.querySelector('.btn-close')?.addEventListener('click', () => el.remove());
+                host.appendChild(el);
+                setTimeout(() => el.remove(), 4000);
             }
 
-            [pfCourt, pfSlot, pfDay, pfStatus].forEach(el => el?.addEventListener('change', applyPriceFilters));
-            pfReset?.addEventListener('click', () => {
-                pfCourt.value = '';
-                pfSlot.value = '';
-                pfDay.value = '';
-                pfStatus.value = 'active';
-                applyPriceFilters();
-            });
-            document.querySelectorAll('[data-price-view]').forEach(btn => {
-                btn.addEventListener('click', () => applyViewMode(btn.dataset.priceView));
-            });
+            document.addEventListener('submit', async (e) => {
+                if (e.defaultPrevented) return;
+                const form = e.target;
+                if (!form) return;
 
-            applyViewMode(currentView);
+                if (form.matches('form[data-slot-ajax="1"]')) {
+                    e.preventDefault();
+                    const savedX = window.scrollX;
+                    const savedY = window.scrollY;
+                    const btns = Array.from(form.querySelectorAll('button[type="submit"], button:not([type])'));
+                    btns.forEach(b => { b.disabled = true; b.classList.add('is-loading'); });
+                    try {
+                        window.__sbSkipNextRefreshUntil = Date.now() + 2500;
+                        const res = await fetch(form.action, {
+                            method: 'POST',
+                            body: new FormData(form),
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                            credentials: 'same-origin'
+                        });
+                        const html = await res.text();
+                        const doc = new DOMParser().parseFromString(html, 'text/html');
+                        const nextGrid = doc.getElementById('slotsGridHost');
+                        if (!res.ok || !nextGrid) {
+                            const errTxt = doc.querySelector('.alert-danger, .alert-warning')?.textContent?.trim();
+                            showPriceToast(errTxt || 'Không thể cập nhật khung giờ. Vui lòng kiểm tra lại.', true);
+                            return;
+                        }
+                        const restoreScroll = () => window.scrollTo({ left: savedX, top: savedY, behavior: 'instant' });
+                        if (document.activeElement && form.contains(document.activeElement)) {
+                            document.activeElement.blur();
+                        }
+                        for (const id of ['configChecklistStrip', 'configReadinessWrap', 'tabHoursCount', 'slotsBadgeAndClear', 'slotsGridHost', 'priceSlotSelect', 'priceTabCount', 'priceDirectoryCard']) {
+                            const cur = document.getElementById(id);
+                            const nxt = doc.getElementById(id);
+                            if (cur && nxt) cur.replaceWith(nxt);
+                        }
+                        bindPriceDirectory(true);
+                        const okMsg = doc.querySelector('.alert-success')?.textContent?.trim();
+                        showPriceToast(okMsg || 'Đã cập nhật khung giờ.');
+                        restoreScroll();
+                        requestAnimationFrame(restoreScroll);
+                        setTimeout(restoreScroll, 120);
+                    } catch {
+                        showPriceToast('Lỗi kết nối khi cập nhật khung giờ.', true);
+                    } finally {
+                        btns.forEach(b => { b.disabled = false; b.classList.remove('is-loading'); });
+                    }
+                    return;
+                }
+
+                if (!form.matches('form[data-price-ajax="1"]')) return;
+                if (form.id === 'priceConfigForm' && !validatePriceForm(true)) {
+                    e.preventDefault();
+                    return;
+                }
+
+                e.preventDefault();
+                captureDirectoryUiState();
+                const savedX = window.scrollX;
+                const savedY = window.scrollY;
+                const btns = Array.from(form.querySelectorAll('button[type="submit"], button:not([type])'));
+                btns.forEach(b => { b.disabled = true; b.classList.add('is-loading'); });
+
+                try {
+                    window.__sbSkipNextRefreshUntil = Date.now() + 2500;
+                    const res = await fetch(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin'
+                    });
+                    const html = await res.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nextDir = doc.getElementById('priceDirectoryCard');
+
+                    if (!res.ok || !nextDir) {
+                        const errTxt = doc.querySelector('.alert-danger, .alert-warning')?.textContent?.trim();
+                        showPriceToast(errTxt || 'Không thể cập nhật bảng giá. Vui lòng kiểm tra lại.', true);
+                        return;
+                    }
+
+                    const restoreScroll = () => window.scrollTo({ left: savedX, top: savedY, behavior: 'instant' });
+                    if (document.activeElement && form.contains(document.activeElement)) {
+                        document.activeElement.blur();
+                    }
+                    for (const id of ['configChecklistStrip', 'configReadinessWrap', 'priceTabCount', 'priceDirectoryCard']) {
+                        const cur = document.getElementById(id);
+                        const nxt = doc.getElementById(id);
+                        if (cur && nxt) cur.replaceWith(nxt);
+                    }
+
+                    bindPriceDirectory(true);
+                    const okMsg = doc.querySelector('.alert-success')?.textContent?.trim();
+                    showPriceToast(okMsg || 'Đã cập nhật bảng giá thành công.');
+                    restoreScroll();
+                    requestAnimationFrame(restoreScroll);
+                    setTimeout(restoreScroll, 120);
+                } catch {
+                    showPriceToast('Lỗi kết nối khi cập nhật bảng giá.', true);
+                } finally {
+                    btns.forEach(b => { b.disabled = false; b.classList.remove('is-loading'); });
+                }
+            });
         })();
     </script>
 }

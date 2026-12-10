@@ -2,25 +2,100 @@
 @inject QuanLySanBai.Services.VietQrService VietQr
 @{
     ViewData["Title"] = "Rút tiền & Nhật ký Webhook";
+    var pendingCount = Model.Withdrawals.Count(w => w.TrangThai == "CHO_DUYET");
+    var pendingAmount = Model.Withdrawals.Where(w => w.TrangThai == "CHO_DUYET").Sum(w => w.SoTien);
+    var approvedCount = Model.Withdrawals.Count(w => w.TrangThai == "THANH_CONG");
+    var approvedAmount = Model.Withdrawals.Where(w => w.TrangThai == "THANH_CONG").Sum(w => w.SoTien);
+    var rejectedCount = Model.Withdrawals.Count(w => w.TrangThai == "TU_CHOI" || w.TrangThai == "THAT_BAI");
+    var webhookValid = Model.WebhookLogs.Count(l => l.TrangThaiXuLy == "HOP_LE_DA_XU_LY");
+    var webhookDup = Model.WebhookLogs.Count(l => l.TrangThaiXuLy == "TRUNG_LAP");
+    var webhookIssue = Model.WebhookLogs.Count(l => l.TrangThaiXuLy != "HOP_LE_DA_XU_LY" && l.TrangThaiXuLy != "TRUNG_LAP");
 }
 
-<div class="page-heading">
+<div class="page-heading mb-4">
     <div>
-        <p class="eyebrow">TÀI CHÍNH &amp; ĐỐI SOÁT</p>
-        <h1>Yêu cầu rút tiền &amp; Nhật ký Webhook SePay</h1>
+        <a href="/Admin" class="small text-decoration-none">← Tổng quan quản trị</a>
+        <h1 class="mt-1 mb-1">Tài chính &amp; Nhật ký Webhook SePay</h1>
+        <p class="text-muted mb-0">Duyệt yêu cầu rút tiền về tài khoản ngân hàng và giám sát giao dịch đối soát tự động.</p>
     </div>
 </div>
 
-<div class="card p-3 mb-4">
-    <h2 class="h5">Danh sách yêu cầu rút tiền</h2>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon @(pendingCount > 0 ? "is-red" : "is-navy")">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Chờ duyệt chi</div>
+                <div class="sb-kpi-value">@pendingCount đơn</div>
+                <div class="small text-muted">@pendingAmount.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đã giải ngân</div>
+                <div class="sb-kpi-value">@approvedCount đơn</div>
+                <div class="small text-muted">@approvedAmount.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-navy">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Webhook hợp lệ</div>
+                <div class="sb-kpi-value">@webhookValid <span class="fs-6 fw-normal text-muted">/ @Model.WebhookLogs.Count</span></div>
+                <div class="small text-muted">@webhookDup trùng lặp bỏ qua</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon @(webhookIssue > 0 ? "is-amber" : "is-green")">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Webhook bất thường</div>
+                <div class="sb-kpi-value">@webhookIssue</div>
+                <div class="small text-muted">Sai tiền / sai mã / 401</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card p-3 p-md-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h5 m-0">Danh sách yêu cầu rút tiền</h2>
+            <div class="small text-muted">100 yêu cầu gần nhất</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <div class="sb-status-strip mb-0" id="wdStatusFilter">
+                <button type="button" class="sb-status-chip active" data-wd-status="">Tất cả (@Model.Withdrawals.Count)</button>
+                <button type="button" class="sb-status-chip" data-wd-status="CHO_DUYET">Chờ duyệt (@pendingCount)</button>
+                <button type="button" class="sb-status-chip" data-wd-status="THANH_CONG">Thành công (@approvedCount)</button>
+                <button type="button" class="sb-status-chip" data-wd-status="OTHER">Từ chối (@rejectedCount)</button>
+            </div>
+            <input id="wdSearchInput" type="search" class="form-control form-control-sm" style="min-width:200px;width:auto" placeholder="Tìm tên, SĐT, STK..." />
+        </div>
+    </div>
+
     @if (Model.Withdrawals.Count == 0)
     {
-        <p class="text-muted mb-0">Chưa có yêu cầu rút tiền nào.</p>
+        <div class="empty-state py-4">Chưa có yêu cầu rút tiền nào.</div>
     }
     else
     {
         <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0 table-mobile-cards">
+            <table class="table table-sm align-middle mb-0 table-mobile-cards" id="wdTable">
                 <thead>
                     <tr>
                         <th>Mã</th>
@@ -28,52 +103,69 @@
                         <th>Ngân hàng / STK</th>
                         <th class="text-end">Số tiền</th>
                         <th>Trạng thái</th>
-                        <th>Xử lý</th>
+                        <th class="text-end">Xử lý</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var w in Model.Withdrawals)
                     {
-                        <tr>
-                            <td data-label="Mã"><span>Rút @w.Id</span></td>
-                            <td data-label="Người yêu cầu"><div>@w.Vi.NguoiDung.HoVaTen<br /><span class="small text-muted">@w.Vi.NguoiDung.SoDienThoai</span></div></td>
-                            <td data-label="Ngân hàng / STK"><div>@w.TenNganHang · @w.SoTaiKhoan<br /><span class="small text-muted">@w.TenChuTaiKhoan</span></div></td>
-                            <td data-label="Số tiền" class="text-end fw-bold"><span>@w.SoTien.ToString("#,##0.##") đ</span></td>
-                            <td data-label="Trạng thái"><span class="badge @(w.TrangThai == "THANH_CONG" ? "bg-success" : w.TrangThai == "CHO_DUYET" ? "bg-warning text-dark" : "bg-secondary")">@QuanLySanBai.Services.OrderLabels.TransactionStatus(w.TrangThai)</span></td>
-                            <td data-label="Xử lý">
+                        var wdGroup = w.TrangThai is "CHO_DUYET" or "THANH_CONG" ? w.TrangThai : "OTHER";
+                        var wdSearchText = $"{w.Id} {w.Vi.NguoiDung.HoVaTen} {w.Vi.NguoiDung.SoDienThoai} {w.TenNganHang} {w.SoTaiKhoan} {w.TenChuTaiKhoan}".ToLowerInvariant();
+                        <tr data-wd-group="@wdGroup" data-search="@wdSearchText">
+                            <td data-label="Mã"><span class="fw-semibold">#Rút @w.Id</span></td>
+                            <td data-label="Người yêu cầu">
+                                <div class="fw-semibold">@w.Vi.NguoiDung.HoVaTen</div>
+                                <div class="small text-muted">@w.Vi.NguoiDung.SoDienThoai</div>
+                            </td>
+                            <td data-label="Ngân hàng / STK">
+                                <div>@w.TenNganHang · <code>@w.SoTaiKhoan</code></div>
+                                <div class="small text-muted">@w.TenChuTaiKhoan</div>
+                            </td>
+                            <td data-label="Số tiền" class="text-end fw-bold text-nowrap"><span>@w.SoTien.ToString("#,##0.##") đ</span></td>
+                            <td data-label="Trạng thái">
+                                <span class="sb-pill @(w.TrangThai == "THANH_CONG" ? "sb-pill-success" : w.TrangThai == "CHO_DUYET" ? "sb-pill-pending" : "sb-pill-danger")">
+                                    @QuanLySanBai.Services.OrderLabels.TransactionStatus(w.TrangThai)
+                                </span>
+                            </td>
+                            <td data-label="Xử lý" class="text-end sb-mobile-action-cell">
                                 @if (w.TrangThai == "CHO_DUYET")
                                 {
-                                    <div>
+                                    <div class="d-flex flex-column align-items-end gap-1">
                                         <div class="d-flex gap-2 flex-wrap justify-content-end">
-                                            <form asp-action="Process" method="post" data-confirm="Xác nhận bạn đã chuyển khoản cho yêu cầu rút @w.Id?">
+                                            <form asp-action="Process" method="post" class="m-0" data-confirm="Xác nhận bạn đã chuyển khoản @w.SoTien.ToString("N0") đ cho yêu cầu rút #@w.Id?">
                                                 <input type="hidden" name="RequestId" value="@w.Id" />
                                                 <input type="hidden" name="Approve" value="true" />
                                                 <button class="btn btn-sm btn-success">Duyệt đã chuyển</button>
                                             </form>
-                                            <form asp-action="Process" method="post" class="d-flex gap-1 flex-wrap" data-confirm="Từ chối và hoàn số dư đóng băng về ví khả dụng?">
+                                            <form asp-action="Process" method="post" class="d-flex gap-1 flex-wrap m-0" data-confirm="Từ chối và hoàn @w.SoTien.ToString("N0") đ đóng băng về ví khả dụng?">
                                                 <input type="hidden" name="RequestId" value="@w.Id" />
                                                 <input type="hidden" name="Approve" value="false" />
                                                 <input type="text" name="RejectReason" placeholder="Lý do từ chối" required maxlength="500" class="form-control form-control-sm sb-inline-input" />
                                                 <button class="btn btn-sm btn-outline-danger">Từ chối</button>
                                             </form>
                                         </div>
-                                        <details class="mt-1">
-                                            <summary class="small text-primary" style="cursor:pointer">Hiện mã QR chuyển khoản (<code>QSBP@(w.Id)</code>)</summary>
-                                            <img src="@VietQr.BuildPayoutQrUrl(w.TenNganHang, w.SoTaiKhoan, w.SoTien, w.Id)" alt="QR rút tiền @w.Id" style="max-width:180px" class="border rounded p-1 bg-white mt-1" />
-                                            <div class="small text-muted">Nội dung CK: <code>QSBP@(w.Id)</code></div>
+                                        <details class="text-end">
+                                            <summary class="small text-primary" style="cursor:pointer">Quét VietQR chi hộ (<code>QSBP@(w.Id)</code>)</summary>
+                                            <div class="mt-1 p-2 border rounded bg-light d-inline-block text-center">
+                                                <img src="@VietQr.BuildPayoutQrUrl(w.TenNganHang, w.SoTaiKhoan, w.SoTien, w.Id)" alt="QR rút tiền @w.Id" style="max-width:170px" class="border rounded p-1 bg-white" />
+                                                <div class="small text-muted mt-1">Nội dung CK: <code>QSBP@(w.Id)</code></div>
+                                            </div>
                                         </details>
                                     </div>
                                 }
                                 else
                                 {
-                                    <span class="small text-muted">
+                                    <div class="small text-muted">
                                         @w.NgayXuLy?.ToString("dd/MM/yyyy HH:mm")
                                         @if (w.TrangThai == "THANH_CONG")
                                         {
-                                            <span class="badge @(w.GiaoDichCongId.HasValue ? "bg-info text-dark" : "bg-light text-dark border") ms-1">@(w.GiaoDichCongId.HasValue ? "SePay Tự động" : "Duyệt tay")</span>
+                                            <span class="sb-pill @(w.GiaoDichCongId.HasValue ? "sb-pill-info" : "sb-pill-neutral") ms-1">@(w.GiaoDichCongId.HasValue ? "SePay Tự động" : "Duyệt tay")</span>
                                         }
-                                        @w.LyDoTuChoi
-                                    </span>
+                                        @if (!string.IsNullOrWhiteSpace(w.LyDoTuChoi))
+                                        {
+                                            <div class="text-danger">@w.LyDoTuChoi</div>
+                                        }
+                                    </div>
                                 }
                             </td>
                         </tr>
@@ -84,16 +176,31 @@
     }
 </div>
 
-<div class="card p-3">
-    <h2 class="h5">Nhật ký Webhook SePay (100 sự kiện gần nhất)</h2>
+<div class="card p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h5 m-0">Nhật ký Webhook SePay</h2>
+            <div class="small text-muted">100 sự kiện gần nhất từ cổng thanh toán</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <div class="sb-status-strip mb-0" id="whStatusFilter">
+                <button type="button" class="sb-status-chip active" data-wh-status="">Tất cả (@Model.WebhookLogs.Count)</button>
+                <button type="button" class="sb-status-chip" data-wh-status="HOP_LE_DA_XU_LY">Hợp lệ (@webhookValid)</button>
+                <button type="button" class="sb-status-chip" data-wh-status="TRUNG_LAP">Trùng lặp (@webhookDup)</button>
+                <button type="button" class="sb-status-chip" data-wh-status="ISSUE">Bất thường (@webhookIssue)</button>
+            </div>
+            <input id="whSearchInput" type="search" class="form-control form-control-sm" style="min-width:200px;width:auto" placeholder="Tìm mã khớp, SePay ID..." />
+        </div>
+    </div>
+
     @if (Model.WebhookLogs.Count == 0)
     {
-        <p class="text-muted mb-0">Chưa có bản ghi webhook nào.</p>
+        <div class="empty-state py-4">Chưa có bản ghi webhook nào.</div>
     }
     else
     {
         <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0 table-mobile-cards">
+            <table class="table table-sm align-middle mb-0 table-mobile-cards" id="whTable">
                 <thead>
                     <tr>
                         <th>Thời gian</th>
@@ -108,14 +215,24 @@
                 <tbody>
                     @foreach (var l in Model.WebhookLogs)
                     {
-                        <tr>
-                            <td data-label="Thời gian" class="small"><span>@l.NgayTao.ToString("dd/MM/yyyy HH:mm:ss")</span></td>
+                        var whGroup = l.TrangThaiXuLy == "HOP_LE_DA_XU_LY"
+                            ? "HOP_LE_DA_XU_LY"
+                            : l.TrangThaiXuLy == "TRUNG_LAP"
+                                ? "TRUNG_LAP"
+                                : "ISSUE";
+                        var whSearchText = $"{l.SepayTransactionId} {l.MaThanhToan} {l.GhiChu} {l.TrangThaiXuLy}".ToLowerInvariant();
+                        <tr data-wh-group="@whGroup" data-search="@whSearchText">
+                            <td data-label="Thời gian" class="small text-nowrap"><span>@l.NgayTao.ToString("dd/MM/yyyy HH:mm:ss")</span></td>
                             <td data-label="SePay ID"><span>@l.SepayTransactionId</span></td>
-                            <td data-label="Mã khớp"><code>@l.MaThanhToan</code></td>
+                            <td data-label="Mã khớp"><code>@(string.IsNullOrWhiteSpace(l.MaThanhToan) ? "-" : l.MaThanhToan)</code></td>
                             <td data-label="Loại"><span>@QuanLySanBai.Services.OrderLabels.WebhookDirection(l.LoaiChuyenTien)</span></td>
-                            <td data-label="Số tiền" class="text-end"><span>@(l.SoTien?.ToString("#,##0.##") ?? "-") đ</span></td>
-                            <td data-label="Trạng thái"><span class="badge @(l.TrangThaiXuLy == "HOP_LE_DA_XU_LY" ? "bg-success" : l.TrangThaiXuLy == "TRUNG_LAP" ? "bg-info text-dark" : "bg-warning text-dark")">@QuanLySanBai.Services.OrderLabels.WebhookStatus(l.TrangThaiXuLy)</span></td>
-                            <td data-label="Ghi chú" class="small"><span>@l.GhiChu</span></td>
+                            <td data-label="Số tiền" class="text-end text-nowrap fw-semibold"><span>@(l.SoTien?.ToString("#,##0.##") ?? "-") đ</span></td>
+                            <td data-label="Trạng thái">
+                                <span class="sb-pill @(l.TrangThaiXuLy == "HOP_LE_DA_XU_LY" ? "sb-pill-success" : l.TrangThaiXuLy == "TRUNG_LAP" ? "sb-pill-info" : "sb-pill-pending")">
+                                    @QuanLySanBai.Services.OrderLabels.WebhookStatus(l.TrangThaiXuLy)
+                                </span>
+                            </td>
+                            <td data-label="Ghi chú" class="small text-muted"><span>@l.GhiChu</span></td>
                         </tr>
                     }
                 </tbody>
@@ -124,10 +241,41 @@
     }
 </div>
 
-@{
-    var pendingCount = Model.Withdrawals.Count(w => w.TrangThai == "CHO_DUYET");
-}
 @section Scripts {
+    <script>
+        (function () {
+            function wireFilter(chipWrapId, chipAttr, searchId, tableId, rowAttr) {
+                const wrap = document.getElementById(chipWrapId);
+                const searchInput = document.getElementById(searchId);
+                const table = document.getElementById(tableId);
+                if (!wrap || !table) return;
+
+                let activeStatus = '';
+                const rows = Array.from(table.querySelectorAll('tbody tr'));
+
+                function apply() {
+                    const kw = (searchInput?.value || '').trim().toLowerCase();
+                    rows.forEach(tr => {
+                        const matchStatus = !activeStatus || tr.getAttribute(rowAttr) === activeStatus;
+                        const matchKw = !kw || (tr.getAttribute('data-search') || '').includes(kw);
+                        tr.classList.toggle('d-none', !(matchStatus && matchKw));
+                    });
+                }
+
+                wrap.querySelectorAll('button').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        activeStatus = btn.getAttribute(chipAttr) || '';
+                        wrap.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+                        apply();
+                    });
+                });
+                searchInput?.addEventListener('input', apply);
+            }
+
+            wireFilter('wdStatusFilter', 'data-wd-status', 'wdSearchInput', 'wdTable', 'data-wd-group');
+            wireFilter('whStatusFilter', 'data-wh-status', 'whSearchInput', 'whTable', 'data-wh-group');
+        })();
+    </script>
     @if (pendingCount > 0)
     {
         <script>

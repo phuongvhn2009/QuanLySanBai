@@ -1,75 +1,246 @@
-@{ ViewData["Title"] = "Tổng quan quản trị"; }
-<div class="page-heading">
-    <div>
-        <p class="eyebrow mb-1">Quản trị hệ thống</p>
-        <h1>Tổng quan</h1>
-        <p class="text-muted mb-0">Chọn công việc quản trị bạn muốn thực hiện.</p>
+@model QuanLySanBai.ViewModels.AdminDashboardVM
+@{
+    ViewData["Title"] = "Tổng quan quản trị";
+    var totalAttention = Model.PendingFacilities + Model.PendingWithdrawals;
+}
+
+<section class="sb-owner-hero mb-4">
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-3">
+        <div>
+            <p class="eyebrow mb-1">TRUNG TÂM QUẢN TRỊ SÂN BÃI</p>
+            <h1 class="h2 mb-2">Điều hành hệ thống &amp; Kiểm duyệt</h1>
+            <p class="sb-hero-sub small mb-0">
+                Theo dõi hồ sơ cơ sở chờ duyệt, yêu cầu rút tiền ví, đối soát Webhook SePay và chính sách toàn sàn từ một bảng điều khiển thống nhất.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn @(Model.PendingFacilities > 0 ? "btn-warning text-dark fw-semibold" : "btn-light fw-semibold")" href="/Admin/Management/Facilities?status=CHO_DUYET">
+                Duyệt cơ sở @(Model.PendingFacilities > 0 ? $"({Model.PendingFacilities})" : "")
+            </a>
+            <a class="btn @(Model.PendingWithdrawals > 0 ? "btn-danger fw-semibold" : "btn-outline-light")" href="/Admin/Payouts">
+                Đối soát rút tiền @(Model.PendingWithdrawals > 0 ? $"({Model.PendingWithdrawals})" : "")
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon @(Model.PendingFacilities > 0 ? "is-amber" : "is-green")">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Cơ sở chờ duyệt</div>
+                <div class="sb-kpi-value">@Model.PendingFacilities</div>
+                <div class="small text-muted">@Model.ApprovedFacilities đã duyệt · @Model.TotalFacilities tổng</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon @(Model.PendingWithdrawals > 0 ? "is-red" : "is-navy")">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Rút tiền chờ xử lý</div>
+                <div class="sb-kpi-value">@Model.PendingWithdrawals</div>
+                <div class="small text-muted">@Model.PendingWithdrawalsAmount.ToString("N0") đ cần giải ngân</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-navy">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Tài khoản hệ thống</div>
+                <div class="sb-kpi-value">@Model.ActiveUsers <span class="fs-6 fw-normal text-muted">/ @Model.TotalUsers</span></div>
+                <div class="small text-muted">@(Model.LockedUsers > 0 ? $"{Model.LockedUsers} tài khoản đang khóa" : "Tất cả đang hoạt động")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Voucher đang chạy</div>
+                <div class="sb-kpi-value">@Model.ActiveVouchers <span class="fs-6 fw-normal text-muted">/ @Model.TotalVouchers</span></div>
+                <div class="small text-muted">@Model.ActiveSports môn · @Model.TotalCourtTypes loại sân</div>
+            </div>
+        </div>
     </div>
 </div>
-<div class="row g-3">
-    <div class="col-md-6 col-lg-3">
+
+@if (totalAttention > 0 || Model.PendingFacilityQueue.Count > 0 || Model.PendingWithdrawalQueue.Count > 0)
+{
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-lg-6">
+            <div class="sb-admin-queue-card">
+                <div class="sb-admin-queue-head">
+                    <div>
+                        <h2 class="h6 mb-0 fw-bold">Hồ sơ cơ sở chờ duyệt</h2>
+                        <div class="small text-muted">Ưu tiên xử lý để chủ sân mở lịch nhận khách</div>
+                    </div>
+                    <a class="btn btn-outline-primary btn-sm" href="/Admin/Management/Facilities?status=CHO_DUYET">Xem tất cả</a>
+                </div>
+                <div class="sb-admin-queue-list">
+                    @if (Model.PendingFacilityQueue.Count == 0)
+                    {
+                        <div class="text-muted small py-3 text-center">Không có hồ sơ cơ sở nào đang chờ duyệt.</div>
+                    }
+                    else
+                    {
+                        @foreach (var fac in Model.PendingFacilityQueue)
+                        {
+                            <div class="sb-admin-queue-item">
+                                <div class="min-w-0">
+                                    <div class="fw-semibold text-truncate">@fac.TenCoSo</div>
+                                    <div class="small text-muted text-truncate">@fac.OwnerName · @fac.OwnerPhone · @fac.CourtCount sân (@fac.PhotoCount ảnh)</div>
+                                </div>
+                                <a class="btn btn-primary btn-sm flex-shrink-0" href="/Admin/Management/Facilities?status=CHO_DUYET">Kiểm tra</a>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-6">
+            <div class="sb-admin-queue-card">
+                <div class="sb-admin-queue-head">
+                    <div>
+                        <h2 class="h6 mb-0 fw-bold">Yêu cầu rút tiền chờ chi</h2>
+                        <div class="small text-muted">Đối soát ngân hàng và xác nhận chuyển khoản</div>
+                    </div>
+                    <a class="btn btn-outline-primary btn-sm" href="/Admin/Payouts">Xử lý ngay</a>
+                </div>
+                <div class="sb-admin-queue-list">
+                    @if (Model.PendingWithdrawalQueue.Count == 0)
+                    {
+                        <div class="text-muted small py-3 text-center">Không có yêu cầu rút tiền nào đang chờ duyệt.</div>
+                    }
+                    else
+                    {
+                        @foreach (var w in Model.PendingWithdrawalQueue)
+                        {
+                            <div class="sb-admin-queue-item">
+                                <div class="min-w-0">
+                                    <div class="fw-semibold text-truncate">#Rút @w.Id · @w.UserName</div>
+                                    <div class="small text-muted text-truncate">@w.BankName · @w.AccountNumber</div>
+                                </div>
+                                <div class="text-end flex-shrink-0">
+                                    <div class="fw-bold text-danger">@w.Amount.ToString("N0") đ</div>
+                                    <a class="small text-decoration-none fw-semibold" href="/Admin/Payouts">Chi tiết →</a>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="sb-coso-section-label mb-2">Hệ thống &amp; Kiểm duyệt</div>
+<div class="row g-3 mb-4">
+    <div class="col-md-6 col-lg-4">
         <article class="card sb-card-interactive h-100 p-4 d-flex flex-column">
-            <div class="sb-pill sb-pill-info mb-3 w-fit">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
-                Kiểm duyệt
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="sb-pill sb-pill-info w-fit">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
+                    Kiểm duyệt
+                </div>
+                @if (Model.PendingFacilities > 0)
+                {
+                    <span class="sb-pill sb-pill-pending">@Model.PendingFacilities chờ duyệt</span>
+                }
             </div>
             <h2 class="h5 mt-0">Duyệt cơ sở</h2>
-            <p class="text-muted small">Kiểm tra thông tin và duyệt cơ sở trước khi nhận đặt sân.</p>
-            <a class="btn btn-primary mt-auto" href="/Admin/Management/Facilities">Xem cơ sở</a>
+            <p class="text-muted small">Kiểm tra hồ sơ pháp lý, ảnh sân thực tế trước khi cơ sở mở nhận đặt lịch.</p>
+            <a class="btn btn-primary mt-auto" href="/Admin/Management/Facilities">Mở danh sách cơ sở</a>
         </article>
     </div>
-    <div class="col-md-6 col-lg-3">
+    <div class="col-md-6 col-lg-4">
         <article class="card sb-card-interactive h-100 p-4 d-flex flex-column">
-            <div class="sb-pill sb-pill-neutral mb-3 w-fit">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-                Tài khoản
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="sb-pill sb-pill-neutral w-fit">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /></svg>
+                    Tài khoản
+                </div>
+                <span class="small text-muted fw-semibold">@Model.TotalUsers tài khoản</span>
             </div>
             <h2 class="h5 mt-0">Người dùng</h2>
-            <p class="text-muted small">Tìm tài khoản, kiểm tra trạng thái và khóa hoặc mở khóa.</p>
+            <p class="text-muted small">Tra cứu khách hàng, chủ sân, quản trị viên và thực hiện khóa / mở khóa tài khoản.</p>
             <a class="btn btn-outline-primary mt-auto" href="/Admin/Management/Users">Quản lý người dùng</a>
         </article>
     </div>
-    <div class="col-md-6 col-lg-3">
+    <div class="col-md-6 col-lg-4">
         <article class="card sb-card-interactive h-100 p-4 d-flex flex-column">
-            <div class="sb-pill sb-pill-success mb-3 w-fit">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>
-                Hệ thống
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="sb-pill sb-pill-success w-fit">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>
+                    Hệ thống
+                </div>
+                <span class="small text-muted fw-semibold">@Model.ActiveSports môn · @Model.TotalCourtTypes loại</span>
             </div>
             <h2 class="h5 mt-0">Danh mục thể thao</h2>
-            <p class="text-muted small">Quản lý các môn thể thao và loại sân của hệ thống.</p>
+            <p class="text-muted small">Quản lý các môn thể thao, sức chứa loại sân và ảnh minh họa chuẩn toàn hệ thống.</p>
             <a class="btn btn-outline-primary mt-auto" href="/Admin/Catalog">Quản lý danh mục</a>
         </article>
     </div>
-    <div class="col-md-6 col-lg-3">
+</div>
+
+<div class="sb-coso-section-label mb-2">Tài chính, Vận hành &amp; Khuyến mãi</div>
+<div class="row g-3">
+    <div class="col-md-6 col-lg-4">
         <article class="card sb-card-interactive h-100 p-4 d-flex flex-column">
-            <div class="sb-pill sb-pill-pending mb-3 w-fit">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
-                Đối soát
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="sb-pill sb-pill-pending w-fit">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
+                    Đối soát
+                </div>
+                @if (Model.PendingWithdrawals > 0)
+                {
+                    <span class="sb-pill sb-pill-danger">@Model.PendingWithdrawals chờ chi</span>
+                }
+                else
+                {
+                    <span class="small text-muted fw-semibold">@Model.TotalWebhookLogs webhook</span>
+                }
             </div>
             <h2 class="h5 mt-0">Rút tiền &amp; Webhook</h2>
-            <p class="text-muted small">Duyệt yêu cầu rút tiền từ ví và đối soát nhật ký Webhook SePay.</p>
+            <p class="text-muted small">Duyệt yêu cầu rút tiền từ ví, quét mã VietQR chi hộ và đối soát nhật ký Webhook SePay.</p>
             <a class="btn btn-outline-primary mt-auto" href="/Admin/Payouts">Xem tài chính</a>
         </article>
     </div>
-    <div class="col-md-6 col-lg-3">
+    <div class="col-md-6 col-lg-4">
         <article class="card sb-card-interactive h-100 p-4 d-flex flex-column">
-            <div class="sb-pill sb-pill-danger mb-3 w-fit">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
-                Đánh giá
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="sb-pill sb-pill-danger w-fit">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                    Đánh giá
+                </div>
+                <span class="small text-muted fw-semibold">@Model.VisibleReviews hiện · @Model.HiddenReviews đã ẩn</span>
             </div>
             <h2 class="h5 mt-0">Kiểm duyệt đánh giá</h2>
-            <p class="text-muted small">Kiểm tra đánh giá sau sử dụng và ẩn nội dung vi phạm quy chuẩn.</p>
+            <p class="text-muted small">Kiểm tra đánh giá sau trận đấu, rà soát đánh giá thấp sao (@Model.LowStarReviews) và ẩn nội dung vi phạm.</p>
             <a class="btn btn-outline-primary mt-auto" href="/Admin/Reviews">Quản lý đánh giá</a>
         </article>
     </div>
-    <div class="col-md-6 col-lg-3">
+    <div class="col-md-6 col-lg-4">
         <article class="card sb-card-interactive h-100 p-4 d-flex flex-column">
-            <div class="sb-pill sb-pill-info mb-3 w-fit">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>
-                Khuyến mãi
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="sb-pill sb-pill-info w-fit">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>
+                    Khuyến mãi
+                </div>
+                <span class="small text-muted fw-semibold">@Model.ActiveVouchers đang chạy</span>
             </div>
             <h2 class="h5 mt-0">Voucher &amp; Hạn mức</h2>
-            <p class="text-muted small">Phát hành voucher toàn sàn, cấu hình bên chịu giảm và kiểm soát quota.</p>
+            <p class="text-muted small">Phát hành chiến dịch toàn sàn, cấu hình bên chịu trợ giá và theo dõi lịch sử sử dụng.</p>
             <a class="btn btn-outline-primary mt-auto" href="/Admin/Vouchers">Quản lý voucher</a>
         </article>
     </div>

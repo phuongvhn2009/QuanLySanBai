@@ -61,7 +61,7 @@ public class WalletService(
         var transactions = await db.GiaoDichVis.AsNoTracking()
             .Where(t => t.ViId == wallet.Id)
             .OrderByDescending(t => t.Id)
-            .Take(50)
+            .Take(100)
             .ToListAsync();
         var deposits = await db.NapTienVis.AsNoTracking()
             .Include(d => d.GiaoDichCong)
@@ -81,6 +81,12 @@ public class WalletService(
             .Take(20)
             .ToListAsync();
 
+        var ledgerTotals = await db.GiaoDichVis.AsNoTracking()
+            .Where(t => t.ViId == wallet.Id)
+            .GroupBy(t => t.LoaiGiaoDich)
+            .Select(g => new { Type = g.Key, Sum = g.Sum(x => x.SoTien) })
+            .ToListAsync();
+
         return new WalletIndexVM
         {
             Wallet = wallet,
@@ -89,7 +95,11 @@ public class WalletService(
             Withdrawals = withdrawals,
             Refunds = refunds,
             SePayConfigured = vietQr.IsConfigured,
-            CanWithdraw = await CanUserWithdrawAsync(userId)
+            CanWithdraw = await CanUserWithdrawAsync(userId),
+            TotalDeposited = ledgerTotals.Where(x => x.Type == "NAP").Sum(x => x.Sum),
+            TotalSpent = ledgerTotals.Where(x => x.Type == "CHI_TRA").Sum(x => x.Sum),
+            TotalRefunded = ledgerTotals.Where(x => x.Type == "HOAN").Sum(x => x.Sum),
+            TotalWithdrawn = ledgerTotals.Where(x => x.Type == "RUT").Sum(x => x.Sum)
         };
     }
 
@@ -365,6 +375,85 @@ public class WalletService(
         await tx.CommitAsync();
 
         return request.Id;
+    }
+
+    public async Task CancelDeposit(long userId, long gatewayTxId)
+    {
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var gw = await db.GiaoDichCongThanhToans
+            .FromSqlInterpolated($"SELECT * FROM dbo.Giao_Dich_Cong_Thanh_Toan WITH (UPDLOCK, HOLDLOCK) WHERE id = {gatewayTxId}")
+            .SingleOrDefaultAsync()
+            ?? throw new BusinessException("Không tìm thấy yêu cầu nạp ví.");
+
+        var deposit = await db.NapTienVis
+            .FromSqlInterpolated($"SELECT * FROM dbo.Nap_Tien_Vi WITH (UPDLOCK, HOLDLOCK) WHERE giao_dich_cong_id = {gatewayTxId}")
+            .SingleOrDefaultAsync()
+            ?? throw new BusinessException("Giao dịch này không phải yêu cầu nạp ví.");
+
+        var wallet = await db.ViNguoiDungs.AsNoTracking().SingleAsync(w => w.Id == deposit.ViId);
+        if (wallet.NguoiDungId != userId)
+            throw new FacilityAccessException();
+
+        if (deposit.TrangThai == "THANH_CONG" || gw.TrangThai == "THANH_CONG")
+            throw new BusinessException("Giao dịch nạp tiền đã hoàn tất, không thể hủy.");
+
+        if (deposit.TrangThai != "KHOI_TAO" || gw.TrangThai != "KHOI_TAO")
+            throw new BusinessException("Yêu cầu nạp tiền này đã được xử lý hoặc đã hủy trước đó.");
+
+        var now = await ServerNowAsync();
+        deposit.TrangThai = "DA_HUY";
+        gw.TrangThai = "DA_HUY";
+        gw.NgayCapNhat = now;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task CancelWithdrawal(long userId, long requestId)
+    {
+        if (db.ChangeTracker.HasChanges())
+            throw new BusinessException("Có dữ liệu chưa lưu. Hãy tải lại trang.");
+        db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var request = await db.YeuCauRutTiens
+            .FromSqlInterpolated($"SELECT * FROM dbo.Yeu_Cau_Rut_Tien WITH (UPDLOCK, HOLDLOCK) WHERE id = {requestId}")
+            .SingleOrDefaultAsync()
+            ?? throw new BusinessException("Không tìm thấy yêu cầu rút tiền.");
+
+        var lockedWallet = await LockWalletByIdAsync(request.ViId);
+        if (lockedWallet.NguoiDungId != userId)
+            throw new FacilityAccessException();
+
+        if (request.TrangThai != "CHO_DUYET")
+            throw new BusinessException("Chỉ có thể hủy yêu cầu rút tiền đang chờ duyệt.");
+
+        if (lockedWallet.SoDuDongBang < request.SoTien)
+            throw new BusinessException("Số dư đóng băng của ví không đủ để giải tỏa.");
+
+        var now = await ServerNowAsync();
+        var releaseEntry = CreateLedgerEntry(
+            lockedWallet,
+            "GIAI_TOA",
+            request.SoTien,
+            $"WD:{request.Id}:USER_CANCEL",
+            $"Chủ ví hủy yêu cầu rút tiền #{request.Id}",
+            now);
+        db.GiaoDichVis.Add(releaseEntry);
+        await db.SaveChangesAsync();
+
+        request.TrangThai = "DA_HUY";
+        request.NgayXuLy = now;
+        request.GiaoDichKetThucId = releaseEntry.Id;
+        request.LyDoTuChoi = "Chủ ví tự hủy yêu cầu trước khi duyệt";
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        if (updates is not null)
+            await updates.PaymentChanged(null, lockedWallet.NguoiDungId);
     }
 
     public async Task ProcessWithdrawal(long adminId, ProcessWithdrawalForm form)

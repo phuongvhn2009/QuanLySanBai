@@ -207,6 +207,10 @@ public class WalletIndexVM
     public List<HoanTien> Refunds { get; set; } = [];
     public bool SePayConfigured { get; set; }
     public bool CanWithdraw { get; set; }
+    public decimal TotalDeposited { get; set; }
+    public decimal TotalSpent { get; set; }
+    public decimal TotalRefunded { get; set; }
+    public decimal TotalWithdrawn { get; set; }
 }
 
 public class DepositForm

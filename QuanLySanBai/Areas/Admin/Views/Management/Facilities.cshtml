@@ -4,56 +4,111 @@
     ViewData["Title"] = "Duyệt cơ sở";
     var pendingCount = (int)(ViewBag.PendingCount ?? Model.Count(c => c.TrangThaiDuyet == "CHO_DUYET"));
     var approvedCount = (int)(ViewBag.ApprovedCount ?? Model.Count(c => c.TrangThaiDuyet == "DA_DUYET"));
+    var rejectedCount = (int)(ViewBag.RejectedCount ?? Model.Count(c => c.TrangThaiDuyet == "TU_CHOI"));
     var totalCount = (int)(ViewBag.TotalCount ?? Model.Count);
     var statusFilter = ViewBag.StatusFilter as string;
+    var search = ViewBag.Search as string;
 }
 
-<div class="mb-4">
-    <h1 class="mb-1">Duyệt cơ sở</h1>
-    <p class="text-muted mb-0">Kiểm tra thông tin và hình ảnh thực tế trước khi cơ sở nhận đặt sân.</p>
+<div class="page-heading mb-4">
+    <div>
+        <a href="/Admin" class="small text-decoration-none">← Tổng quan quản trị</a>
+        <h1 class="mt-1 mb-1">Duyệt cơ sở</h1>
+        <p class="text-muted mb-0">Kiểm tra thông tin chủ sở hữu, danh sách sân và ảnh thực tế trước khi mở bán đặt lịch.</p>
+    </div>
 </div>
 
-<!-- 3 thẻ KPI theo Figma 43:1262 -->
 <div class="row g-3 mb-4">
-    <div class="col-md-4">
+    <div class="col-6 col-md-3">
         <div class="sb-kpi-card">
-            <div class="small text-muted">Chờ duyệt</div>
-            <div class="sb-kpi-value">@pendingCount.ToString("00")</div>
-            <div class="small text-muted">Cần kiểm tra thông tin</div>
+            <div class="sb-kpi-icon @(pendingCount > 0 ? "is-amber" : "is-navy")">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Chờ duyệt</div>
+                <div class="sb-kpi-value">@pendingCount.ToString("00")</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-6 col-md-3">
         <div class="sb-kpi-card">
-            <div class="small text-muted">Đã duyệt</div>
-            <div class="sb-kpi-value">@approvedCount.ToString("00")</div>
-            <div class="small text-muted">Có thể nhận đặt sân</div>
+            <div class="sb-kpi-icon is-green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đã duyệt</div>
+                <div class="sb-kpi-value">@approvedCount.ToString("00")</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-6 col-md-3">
         <div class="sb-kpi-card">
-            <div class="small text-muted">Tổng cơ sở</div>
-            <div class="sb-kpi-value">@totalCount.ToString("00")</div>
-            <div class="small text-muted">Trong danh sách hiện tại</div>
+            <div class="sb-kpi-icon is-red">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đã từ chối</div>
+                <div class="sb-kpi-value">@rejectedCount.ToString("00")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-navy">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Tổng cơ sở</div>
+                <div class="sb-kpi-value">@totalCount.ToString("00")</div>
+            </div>
         </div>
     </div>
 </div>
 
-<!-- Bộ lọc tab -->
-<div class="d-flex flex-wrap gap-2 mb-4">
-    <a asp-action="Facilities" class="btn btn-sm @(string.IsNullOrEmpty(statusFilter) ? "btn-primary" : "btn-outline-secondary")">Tất cả cơ sở (@totalCount)</a>
-    <a asp-action="Facilities" asp-route-status="CHO_DUYET" class="btn btn-sm @(statusFilter == "CHO_DUYET" ? "btn-primary" : "btn-outline-secondary")">Chờ duyệt (@pendingCount)</a>
-    <a asp-action="Facilities" asp-route-status="DA_DUYET" class="btn btn-sm @(statusFilter == "DA_DUYET" ? "btn-primary" : "btn-outline-secondary")">Đã duyệt (@approvedCount)</a>
+<div class="card p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div class="sb-status-strip mb-0">
+            <a asp-action="Facilities" asp-route-search="@search" class="sb-status-chip @(string.IsNullOrEmpty(statusFilter) ? "active" : "")">
+                <span>Tất cả</span>
+                <span class="sb-status-chip-count">@totalCount</span>
+            </a>
+            <a asp-action="Facilities" asp-route-status="CHO_DUYET" asp-route-search="@search" class="sb-status-chip @(statusFilter == "CHO_DUYET" ? "active" : "")">
+                <span>Chờ duyệt</span>
+                <span class="sb-status-chip-count">@pendingCount</span>
+            </a>
+            <a asp-action="Facilities" asp-route-status="DA_DUYET" asp-route-search="@search" class="sb-status-chip @(statusFilter == "DA_DUYET" ? "active" : "")">
+                <span>Đã duyệt</span>
+                <span class="sb-status-chip-count">@approvedCount</span>
+            </a>
+            <a asp-action="Facilities" asp-route-status="TU_CHOI" asp-route-search="@search" class="sb-status-chip @(statusFilter == "TU_CHOI" ? "active" : "")">
+                <span>Đã từ chối</span>
+                <span class="sb-status-chip-count">@rejectedCount</span>
+            </a>
+        </div>
+        <form method="get" class="d-flex gap-2 flex-wrap align-items-center">
+            @if (!string.IsNullOrEmpty(statusFilter))
+            {
+                <input type="hidden" name="status" value="@statusFilter" />
+            }
+            <input name="search" value="@search" class="form-control form-control-sm" style="min-width:240px" placeholder="Tìm tên cơ sở, địa chỉ, SĐT chủ..." />
+            <button type="submit" class="btn btn-primary btn-sm">Tìm</button>
+            @if (!string.IsNullOrWhiteSpace(search) || !string.IsNullOrEmpty(statusFilter))
+            {
+                <a asp-action="Facilities" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+            }
+        </form>
+    </div>
 </div>
 
-<div class="card p-4 mb-4">
+<div class="card p-3 p-md-4 mb-4">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <h2 class="h5 m-0">Hồ sơ cơ sở</h2>
-        <span class="small text-muted">@Model.Count cơ sở hiển thị</span>
+        <span class="small text-muted">Hiển thị <strong>@Model.Count</strong> cơ sở</span>
     </div>
 
     @if (Model.Count == 0)
     {
-        <div class="empty-state py-4">Chưa có cơ sở phù hợp bộ lọc hiện tại.</div>
+        <div class="empty-state py-4">Không có cơ sở nào phù hợp bộ lọc hiện tại.</div>
     }
     else
     {
@@ -61,24 +116,41 @@
             <table class="table align-middle mb-0 table-mobile-cards">
                 <thead>
                     <tr>
-                        <th>Cơ sở &amp; Ảnh sân</th>
+                        <th>Cơ sở &amp; Quy mô sân</th>
                         <th>Chủ sở hữu</th>
                         <th>Trạng thái</th>
                         <th class="text-end">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var c in Model.OrderBy(c => c.TrangThaiDuyet == "CHO_DUYET" ? 0 : 1).ThenByDescending(c => c.Id))
+                    @foreach (var c in Model.OrderBy(c => c.TrangThaiDuyet == "CHO_DUYET" ? 0 : c.TrangThaiDuyet == "TU_CHOI" ? 1 : 2).ThenByDescending(c => c.Id))
                     {
                         var uploadedPhotos = c.Sans
                             .SelectMany(s => s.HinhAnhSans.OrderByDescending(h => h.LaAnhDaiDien).ThenBy(h => h.ThuTuHienThi).Select(h => (s.TenSan, h.DuongDan)))
                             .Take(4)
                             .ToList();
+                        var sportNames = c.Sans
+                            .Select(s => s.LoaiSan?.MonTheThao?.TenMon)
+                            .Where(x => !string.IsNullOrWhiteSpace(x))
+                            .Distinct()
+                            .ToList();
+
                         <tr>
-                            <td data-label="Cơ sở &amp; Ảnh">
+                            <td data-label="Cơ sở &amp; Quy mô">
                                 <div>
-                                    <div class="fw-bold">@c.TenCoSo</div>
+                                    <div class="fw-bold">@c.TenCoSo <span class="text-muted fw-normal small">#@c.Id</span></div>
                                     <div class="small text-muted mb-1">@c.DiaChi</div>
+                                    <div class="d-flex flex-wrap gap-1 align-items-center mb-1">
+                                        <span class="badge text-bg-light border text-dark">@c.Sans.Count sân</span>
+                                        @foreach (var sp in sportNames)
+                                        {
+                                            <span class="badge text-bg-light border text-secondary">@sp</span>
+                                        }
+                                        @if (uploadedPhotos.Count == 0)
+                                        {
+                                            <span class="small text-muted">· chưa có ảnh thực tế</span>
+                                        }
+                                    </div>
                                     @if (uploadedPhotos.Count > 0)
                                     {
                                         <div class="d-flex gap-1 flex-wrap justify-content-md-start justify-content-end mt-1">
@@ -90,16 +162,16 @@
                                             }
                                         </div>
                                     }
-                                    else if (c.Sans.Count > 0)
-                                    {
-                                        <div class="small text-muted">@c.Sans.Count sân · chưa tải ảnh thực tế</div>
-                                    }
                                 </div>
                             </td>
                             <td data-label="Chủ sở hữu">
                                 <div>
                                     <div class="fw-semibold">@c.ChuSoHuu.HoVaTen</div>
                                     <div class="small text-muted">@c.ChuSoHuu.SoDienThoai</div>
+                                    @if (!string.IsNullOrWhiteSpace(c.ChuSoHuu.Email))
+                                    {
+                                        <div class="small text-muted">@c.ChuSoHuu.Email</div>
+                                    }
                                 </div>
                             </td>
                             <td data-label="Trạng thái">
@@ -114,14 +186,18 @@
                                         <form asp-action="Review" method="post" class="m-0">
                                             <input name="id" value="@c.Id" type="hidden" />
                                             <input name="decision" value="DA_DUYET" type="hidden" />
+                                            <input name="status" value="@statusFilter" type="hidden" />
+                                            <input name="search" value="@search" type="hidden" />
                                             <button class="btn btn-primary btn-sm">Duyệt cơ sở</button>
                                         </form>
                                     }
                                     @if (c.TrangThaiDuyet != "TU_CHOI")
                                     {
-                                        <form asp-action="Review" method="post" class="m-0" data-confirm="Từ chối cơ sở này? Cơ sở sẽ không được nhận đặt sân mới.">
+                                        <form asp-action="Review" method="post" class="m-0" data-confirm="Từ chối cơ sở '@c.TenCoSo'? Cơ sở sẽ tạm ẩn khỏi tìm kiếm và không nhận đơn đặt mới (đơn cũ vẫn giữ nguyên).">
                                             <input name="id" value="@c.Id" type="hidden" />
                                             <input name="decision" value="TU_CHOI" type="hidden" />
+                                            <input name="status" value="@statusFilter" type="hidden" />
+                                            <input name="search" value="@search" type="hidden" />
                                             <button class="btn btn-outline-danger btn-sm">Từ chối</button>
                                         </form>
                                     }
@@ -135,23 +211,6 @@
     }
 </div>
 
-<div class="row g-3 mb-4">
-    <div class="col-md-6">
-        <div class="card p-4 h-100">
-            <h2 class="h6 mt-0 mb-1">Người dùng</h2>
-            <p class="small text-muted mb-3">Tìm tài khoản, xem trạng thái, khóa hoặc mở khóa.</p>
-            <div><a asp-action="Users" class="btn btn-outline-secondary btn-sm">Quản lý tài khoản</a></div>
-        </div>
-    </div>
-    <div class="col-md-6">
-        <div class="card p-4 h-100">
-            <h2 class="h6 mt-0 mb-1">Danh mục thể thao</h2>
-            <p class="small text-muted mb-3">Quản lý môn thể thao và loại sân trên toàn hệ thống.</p>
-            <div><a asp-controller="Catalog" asp-action="Index" class="btn btn-outline-secondary btn-sm">Mở danh mục</a></div>
-        </div>
-    </div>
-</div>
-
 <div class="sb-info-banner">
-    Cơ sở bị từ chối không được nhận đơn mới. Xác nhận quyết định trước khi thay đổi trạng thái.
+    <strong>Lưu ý quy trình duyệt:</strong> Cơ sở bị <strong>Từ chối</strong> sẽ bị ẩn khỏi trang tìm kiếm và không nhận đơn mới (các đơn đã đặt trước đó không bị hủy tự động). Quản trị viên có thể duyệt lại bất cứ lúc nào khi hồ sơ đã bổ sung đủ.
 </div>

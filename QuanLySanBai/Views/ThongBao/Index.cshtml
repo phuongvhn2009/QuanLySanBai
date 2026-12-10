@@ -1,116 +1,285 @@
 @model QuanLySanBai.ViewModels.DanhSachThongBaoVM
+@using QuanLySanBai.Services
 @{
     ViewData["Title"] = "Thông báo của tôi";
-    var currentUrl = Model.Page > 1 ? $"/ThongBao?page={Model.Page}" : "/ThongBao";
-}
-
-<div class="page-heading">
-    <div>
-        <h1 class="mb-1">Thông báo của tôi</h1>
-        <p class="text-muted mb-0 small">
-            Theo dõi cập nhật đặt sân, thanh toán, đổi lịch, hoàn tiền và check-in.
-            @if (Model.UnreadCount > 0)
-            {
-                <span class="ms-1 badge text-bg-danger">@Model.UnreadCount chưa đọc</span>
-            }
-        </p>
-    </div>
-    @if (Model.UnreadCount > 0)
+    var today = VietnamTime.Today;
+    string BuildUrl(int p, string f, string? t)
     {
-        <form action="/ThongBao/DocTatCa" method="post">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="returnUrl" value="@currentUrl" />
-            <button type="submit" class="btn btn-outline-primary btn-sm">Đánh dấu tất cả đã đọc</button>
-        </form>
+        var qs = new List<string>();
+        if (f == "unread") qs.Add("filter=unread");
+        if (!string.IsNullOrWhiteSpace(t)) qs.Add($"type={Uri.EscapeDataString(t)}");
+        if (p > 1) qs.Add($"page={p}");
+        return qs.Count == 0 ? "/ThongBao" : "/ThongBao?" + string.Join("&", qs);
     }
-</div>
+    var currentUrl = BuildUrl(Model.Page, Model.Filter, Model.Loai);
 
-@if (Model.Items.Count == 0)
-{
-    <div class="empty-state">
-        <div class="fw-semibold mb-1">Bạn chưa có thông báo nào</div>
-        <p class="text-muted small mb-3">Khi có cập nhật mới về đơn đặt sân, thanh toán hoặc check-in, thông báo sẽ hiển thị ngay tại đây.</p>
-        <a class="btn btn-primary btn-sm" href="/Courts">Tìm sân đặt ngay</a>
-    </div>
+    static string NotifTone(string? code) => code switch
+    {
+        "XAC_NHAN" or "HOAN_TAT" => "is-success",
+        "HUY_DON" => "is-danger",
+        "DOI_LICH" or "CHECK_IN" => "is-warning",
+        "DAT_SAN" => "is-info",
+        "DANH_GIA" => "is-purple",
+        _ => "is-navy"
+    };
+    static string NotifSvgPath(string? code) => code switch
+    {
+        "XAC_NHAN" or "HOAN_TAT" => "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m9 12 2 2 4-4\"/>",
+        "HUY_DON" => "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m15 9-6 6M9 9l6 6\"/>",
+        "DOI_LICH" or "CHECK_IN" => "<circle cx=\"12\" cy=\"12\" r=\"9\"/><polyline points=\"12 7 12 12 15 14\"/>",
+        "DAT_SAN" => "<rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/><line x1=\"16\" y1=\"2\" x2=\"16\" y2=\"6\"/><line x1=\"8\" y1=\"2\" x2=\"8\" y2=\"6\"/><line x1=\"3\" y1=\"10\" x2=\"21\" y2=\"10\"/>",
+        "DANH_GIA" => "<polygon points=\"12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2\"/>",
+        _ => "<path d=\"M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9\"/><path d=\"M13.73 21a2 2 0 0 1-3.46 0\"/>"
+    };
+
+    var typeTabs = new (string? Code, string Label)[]
+    {
+        (null, "Tất cả loại"),
+        (NotificationTypes.DatSan, "Đặt sân"),
+        (NotificationTypes.XacNhan, "Xác nhận"),
+        (NotificationTypes.HoanTat, "Hoàn tất"),
+        (NotificationTypes.DoiLich, "Đổi lịch"),
+        (NotificationTypes.CheckIn, "Check-in"),
+        (NotificationTypes.HuyDon, "Hủy đơn"),
+        (NotificationTypes.DanhGia, "Đánh giá"),
+        (NotificationTypes.HeThong, "Hệ thống")
+    };
 }
-else
-{
-    <div class="sb-notif-list d-grid gap-3">
-        @foreach (var item in Model.Items)
+
+<div class="sb-notif-feed-wrap mx-auto">
+    <div class="page-heading mb-3">
+        <div>
+            <p class="eyebrow mb-1">Trung tâm cập nhật</p>
+            <h1 class="mt-0 mb-1">Thông báo của tôi</h1>
+            <p class="text-muted mb-0 small">
+                Theo dõi đặt sân, thanh toán, đổi lịch, hoàn tiền và check-in theo thời gian thực.
+                <span id="sbFeedUnreadPill" class="ms-1 sb-pill sb-pill-danger @(Model.UnreadCount == 0 ? "d-none" : "")">@Model.UnreadCount chưa đọc</span>
+            </p>
+        </div>
+        @if (Model.UnreadCount > 0)
         {
-            var badgeClass = item.LoaiThongBao switch
-            {
-                "XAC_NHAN" or "HOAN_TAT" => "text-bg-success",
-                "HUY_DON" => "text-bg-danger",
-                "DOI_LICH" or "CHECK_IN" => "text-bg-warning",
-                _ => "text-bg-secondary"
-            };
-            <article class="card sb-notif-card @(item.DaDoc ? "" : "is-unread")">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            @if (!item.DaDoc)
-                            {
-                                <span class="sb-notif-unread-dot" aria-label="Chưa đọc"></span>
-                            }
-                            <span class="badge @badgeClass">@item.NhanLoai</span>
-                            @if (!item.DaDoc)
-                            {
-                                <span class="small fw-semibold text-danger">Mới</span>
-                            }
-                        </div>
-                        <span class="small text-muted">@item.ThoiGianHienThi</span>
-                    </div>
-                    <h2 class="h6 fw-bold mt-0 mb-1 text-break">@item.TieuDe</h2>
-                    <p class="mb-3 text-muted small text-break">@item.NoiDung</p>
-                    <div class="d-flex flex-wrap gap-2">
-                        @if (!string.IsNullOrWhiteSpace(item.DuongDanDieuHuong))
-                        {
-                            @if (!item.DaDoc)
-                            {
-                                <form action="/ThongBao/Doc/@item.Id" method="post" class="d-inline">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="returnUrl" value="@item.DuongDanDieuHuong" />
-                                    <button type="submit" class="btn btn-primary btn-sm">Xem chi tiết</button>
-                                </form>
-                            }
-                            else
-                            {
-                                <a class="btn btn-outline-primary btn-sm" href="@item.DuongDanDieuHuong">Xem chi tiết</a>
-                            }
-                        }
-                        @if (!item.DaDoc)
-                        {
-                            <form action="/ThongBao/Doc/@item.Id" method="post" class="d-inline">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="returnUrl" value="@currentUrl" />
-                                <button type="submit" class="btn btn-outline-secondary btn-sm">Đánh dấu đã đọc</button>
-                            </form>
-                        }
-                    </div>
-                </div>
-            </article>
+            <form action="/ThongBao/DocTatCa" method="post" id="sbFeedMarkAllForm" data-no-loading>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@currentUrl" />
+                <button type="submit" class="btn btn-outline-primary btn-sm">✓ Đánh dấu tất cả đã đọc</button>
+            </form>
         }
     </div>
 
-    @if (Model.TotalPages > 1)
-    {
-        <nav aria-label="Phân trang thông báo" class="mt-4">
-            <ul class="pagination pagination-sm justify-content-center flex-wrap mb-0">
-                <li class="page-item @(Model.Page <= 1 ? "disabled" : "")">
-                    <a class="page-link" href="/ThongBao?page=@(Model.Page - 1)">Trước</a>
-                </li>
-                @for (int p = 1; p <= Model.TotalPages; p++)
-                {
-                    <li class="page-item @(p == Model.Page ? "active" : "")">
-                        <a class="page-link" href="/ThongBao?page=@p">@p</a>
-                    </li>
-                }
-                <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
-                    <a class="page-link" href="/ThongBao?page=@(Model.Page + 1)">Sau</a>
-                </li>
-            </ul>
-        </nav>
-    }
-}
+    <!-- Bộ lọc trạng thái & loại thông báo -->
+    <div class="card p-2 p-sm-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="sb-wallet-tabs">
+                <a href="@BuildUrl(1, "all", Model.Loai)" class="sb-wallet-tab text-decoration-none @(Model.Filter != "unread" ? "active" : "")">
+                    Tất cả <span class="sb-pill sb-pill-neutral">@Model.TotalAllCount</span>
+                </a>
+                <a href="@BuildUrl(1, "unread", Model.Loai)" class="sb-wallet-tab text-decoration-none @(Model.Filter == "unread" ? "active" : "")">
+                    Chưa đọc <span class="sb-pill @(Model.UnreadCount > 0 ? "sb-pill-danger" : "sb-pill-neutral")" id="sbFeedTabUnreadCount">@Model.UnreadCount</span>
+                </a>
+            </div>
 
+            <div class="d-flex flex-wrap gap-1">
+                @foreach (var t in typeTabs)
+                {
+                    var isActiveType = string.Equals(Model.Loai, t.Code, StringComparison.OrdinalIgnoreCase)
+                        || (string.IsNullOrEmpty(Model.Loai) && t.Code is null);
+                    <a href="@BuildUrl(1, Model.Filter, t.Code)"
+                       class="sb-slot-dur-chip text-decoration-none @(isActiveType ? "bg-dark text-white border-dark" : "")">@t.Label</a>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (Model.Items.Count == 0)
+    {
+        <div class="empty-state py-5">
+            <div class="fw-bold mb-1">
+                @(Model.Filter == "unread" ? "Tuyệt vời! Bạn đã đọc hết thông báo" : "Không có thông báo nào phù hợp")
+            </div>
+            <p class="text-muted small mb-3">Khi có cập nhật mới về đơn đặt sân, thanh toán hoặc check-in, thông báo sẽ xuất hiện ngay tại đây.</p>
+            @if (Model.Filter == "unread" || !string.IsNullOrEmpty(Model.Loai))
+            {
+                <a class="btn btn-outline-primary btn-sm" href="/ThongBao">Xem tất cả thông báo</a>
+            }
+            else
+            {
+                <a class="btn btn-primary btn-sm" href="/Courts">Tìm sân đặt ngay</a>
+            }
+        </div>
+    }
+    else
+    {
+        var grouped = Model.Items
+            .GroupBy(i => DateOnly.FromDateTime(i.NgayTao) == today ? "Hôm nay" : (DateOnly.FromDateTime(i.NgayTao) == today.AddDays(-1) ? "Hôm qua" : "Trước đó"))
+            .ToList();
+
+        <div class="sb-notif-list">
+            @foreach (var grp in grouped)
+            {
+                <div class="sb-notif-group-hdr">@grp.Key</div>
+                <div class="d-grid gap-2 mb-3">
+                    @foreach (var item in grp)
+                    {
+                        var tone = NotifTone(item.LoaiThongBao);
+                        <article class="sb-notif-row @(item.DaDoc ? "" : "is-unread")" data-feed-notif-id="@item.Id">
+                            <span class="sb-notif-ico is-lg @tone" aria-hidden="true">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">@Html.Raw(NotifSvgPath(item.LoaiThongBao))</svg>
+                            </span>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        @if (!item.DaDoc)
+                                        {
+                                            <span class="sb-notif-unread-dot" aria-label="Chưa đọc"></span>
+                                        }
+                                        <span class="sb-notif-type-pill @tone">@item.NhanLoai</span>
+                                        @if (!item.DaDoc)
+                                        {
+                                            <span class="small fw-bold text-danger sb-feed-new-lbl">Mới</span>
+                                        }
+                                    </div>
+                                    <span class="small text-muted" title="@item.ThoiGianHienThi">@item.ThoiGianTuongDoi · @item.NgayTao.ToString("dd/MM/yyyy HH:mm")</span>
+                                </div>
+                                <h2 class="h6 fw-bold mt-0 mb-1 text-break">@item.TieuDe</h2>
+                                <p class="mb-2 text-muted small text-break">@item.NoiDung</p>
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    @if (!string.IsNullOrWhiteSpace(item.DuongDanDieuHuong))
+                                    {
+                                        @if (!item.DaDoc)
+                                        {
+                                            <form action="/ThongBao/Doc/@item.Id" method="post" class="d-inline sb-feed-open-form" data-no-loading>
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="returnUrl" value="@item.DuongDanDieuHuong" />
+                                                <button type="submit" class="btn btn-primary btn-sm">Xem chi tiết →</button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <a class="btn btn-outline-primary btn-sm" href="@item.DuongDanDieuHuong">Xem chi tiết →</a>
+                                        }
+                                    }
+                                    @if (!item.DaDoc)
+                                    {
+                                        <form action="/ThongBao/Doc/@item.Id" method="post" class="d-inline sb-feed-read-form" data-notif-id="@item.Id" data-no-loading>
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                            <button type="submit" class="btn btn-outline-secondary btn-sm">✓ Đã đọc</button>
+                                        </form>
+                                    }
+                                </div>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <nav aria-label="Phân trang thông báo" class="mt-4">
+                <ul class="pagination pagination-sm justify-content-center flex-wrap mb-0">
+                    <li class="page-item @(Model.Page <= 1 ? "disabled" : "")">
+                        <a class="page-link" href="@BuildUrl(Model.Page - 1, Model.Filter, Model.Loai)">Trước</a>
+                    </li>
+                    @for (int p = 1; p <= Model.TotalPages; p++)
+                    {
+                        <li class="page-item @(p == Model.Page ? "active" : "")">
+                            <a class="page-link" href="@BuildUrl(p, Model.Filter, Model.Loai)">@p</a>
+                        </li>
+                    }
+                    <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
+                        <a class="page-link" href="@BuildUrl(Model.Page + 1, Model.Filter, Model.Loai)">Sau</a>
+                    </li>
+                </ul>
+            </nav>
+        }
+    }
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const csrf = document.querySelector('meta[name="request-verification-token"]')?.content || '';
+            const unreadPill = document.getElementById('sbFeedUnreadPill');
+            const tabUnreadCount = document.getElementById('sbFeedTabUnreadCount');
+            const bellBadge = document.getElementById('sbNotifBadge');
+            const markAllForm = document.getElementById('sbFeedMarkAllForm');
+
+            function syncUnreadCounts(cnt) {
+                const n = Math.max(0, Number(cnt) || 0);
+                if (unreadPill) {
+                    unreadPill.textContent = `${n} chưa đọc`;
+                    unreadPill.classList.toggle('d-none', n === 0);
+                }
+                if (tabUnreadCount) {
+                    tabUnreadCount.textContent = String(n);
+                    tabUnreadCount.className = 'sb-pill ' + (n > 0 ? 'sb-pill-danger' : 'sb-pill-neutral');
+                }
+                if (markAllForm && n === 0) markAllForm.classList.add('d-none');
+                if (bellBadge) {
+                    bellBadge.dataset.count = String(n);
+                    bellBadge.textContent = n > 99 ? '99+' : String(n);
+                    bellBadge.classList.toggle('d-none', n === 0);
+                }
+                const dropPill = document.getElementById('sbNotifDropUnreadPill');
+                if (dropPill) {
+                    dropPill.textContent = `${n} mới`;
+                    dropPill.classList.toggle('d-none', n === 0);
+                }
+            }
+
+            document.querySelectorAll('.sb-feed-read-form').forEach(f => {
+                f.addEventListener('submit', async e => {
+                    if (!csrf) return;
+                    e.preventDefault();
+                    const id = f.dataset.notifId;
+                    try {
+                        const res = await fetch(f.action, {
+                            method: 'POST',
+                            headers: {
+                                'RequestVerificationToken': csrf,
+                                'X-Requested-With': 'XMLHttpRequest'
+                            }
+                        });
+                        if (!res.ok) { f.submit(); return; }
+                        const data = await res.json();
+                        const row = document.querySelector(`[data-feed-notif-id="${id}"]`);
+                        if (row) {
+                            row.classList.remove('is-unread');
+                            row.querySelector('.sb-notif-unread-dot')?.remove();
+                            row.querySelector('.sb-feed-new-lbl')?.remove();
+                            f.remove();
+                        }
+                        syncUnreadCounts(data.unreadCount);
+                    } catch {
+                        f.submit();
+                    }
+                });
+            });
+
+            markAllForm?.addEventListener('submit', async e => {
+                if (!csrf) return;
+                e.preventDefault();
+                try {
+                    const res = await fetch(markAllForm.action, {
+                        method: 'POST',
+                        headers: {
+                            'RequestVerificationToken': csrf,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    });
+                    if (!res.ok) { markAllForm.submit(); return; }
+                    document.querySelectorAll('.sb-notif-row.is-unread').forEach(row => {
+                        row.classList.remove('is-unread');
+                        row.querySelector('.sb-notif-unread-dot')?.remove();
+                        row.querySelector('.sb-feed-new-lbl')?.remove();
+                    });
+                    document.querySelectorAll('.sb-feed-read-form').forEach(f => f.remove());
+                    syncUnreadCounts(0);
+                } catch {
+                    markAllForm.submit();
+                }
+            });
+        })();
+    </script>
+}

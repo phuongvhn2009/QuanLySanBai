@@ -43,8 +43,8 @@ public class PriceForm
     [Range(1,7)] public int Weekday { get; set; } = 1;
     public List<int>? Weekdays { get; set; }
     public bool ReplaceExisting { get; set; }
-    [Range(typeof(decimal),"0","999999999999.99")] public decimal Price { get; set; }
-    [Range(typeof(decimal),"0","999999999999.99")] public decimal Deposit { get; set; }
+    [Range(typeof(decimal), "0", "999999999999.99", ParseLimitsInInvariantCulture = true, ErrorMessage = "Giá thuê không hợp lệ.")] public decimal Price { get; set; }
+    [Range(typeof(decimal), "0", "999999999999.99", ParseLimitsInInvariantCulture = true, ErrorMessage = "Tiền cọc không hợp lệ.")] public decimal Deposit { get; set; }
     public DateOnly From { get; set; } = VietnamDate();
     public DateOnly? Until { get; set; }
     private static DateOnly VietnamDate() => Services.VietnamTime.Today;
@@ -94,4 +94,56 @@ public class CoSoSummaryStat
     public int TodayOrders { get; set; }
     public int PendingOrders { get; set; }
     public decimal MonthlyRevenue { get; set; }
+}
+
+public class AdminPendingFacilityItem
+{
+    public long Id { get; set; }
+    public string TenCoSo { get; set; } = "";
+    public string DiaChi { get; set; } = "";
+    public string OwnerName { get; set; } = "";
+    public string OwnerPhone { get; set; } = "";
+    public int CourtCount { get; set; }
+    public int PhotoCount { get; set; }
+}
+
+public class AdminPendingWithdrawalItem
+{
+    public long Id { get; set; }
+    public string UserName { get; set; } = "";
+    public string UserPhone { get; set; } = "";
+    public string BankName { get; set; } = "";
+    public string AccountNumber { get; set; } = "";
+    public decimal Amount { get; set; }
+}
+
+public class AdminDashboardVM
+{
+    public int PendingFacilities { get; set; }
+    public int ApprovedFacilities { get; set; }
+    public int RejectedFacilities { get; set; }
+    public int TotalFacilities { get; set; }
+
+    public int TotalUsers { get; set; }
+    public int ActiveUsers { get; set; }
+    public int LockedUsers { get; set; }
+
+    public int ActiveSports { get; set; }
+    public int TotalSports { get; set; }
+    public int TotalCourtTypes { get; set; }
+
+    public int PendingWithdrawals { get; set; }
+    public decimal PendingWithdrawalsAmount { get; set; }
+    public int WebhookIssueCount { get; set; }
+    public int TotalWebhookLogs { get; set; }
+
+    public int VisibleReviews { get; set; }
+    public int HiddenReviews { get; set; }
+    public int LowStarReviews { get; set; }
+
+    public int ActiveVouchers { get; set; }
+    public int TotalVouchers { get; set; }
+
+    public List<AdminPendingFacilityItem> PendingFacilityQueue { get; set; } = [];
+    public List<AdminPendingWithdrawalItem> PendingWithdrawalQueue { get; set; } = [];
 }

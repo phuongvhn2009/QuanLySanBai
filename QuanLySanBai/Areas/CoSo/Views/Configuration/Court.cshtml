@@ -37,14 +37,49 @@
                     <input asp-for="Name" class="form-control" placeholder="Ví dụ: Sân 1" />
                 </div>
 
+                @{
+                    var selectedType = types.FirstOrDefault(t => t.Id == Model.TypeId) ?? types.FirstOrDefault();
+                    var sportGroups = types
+                        .GroupBy(t => new { t.MonTheThaoId, t.MonTheThao.TenMon })
+                        .OrderBy(g => g.Key.TenMon)
+                        .ToList();
+                }
+
+                <div class="mb-2">
+                    <label class="form-label fw-semibold small d-block mb-1">Môn thể thao</label>
+                    <div class="d-flex flex-wrap gap-1" id="courtSportFilter">
+                        <button type="button" class="sb-slot-dur-chip @(selectedType is null ? "bg-dark text-white border-dark" : "")" data-sport-id="">Tất cả</button>
+                        @foreach (var g in sportGroups)
+                        {
+                            var isSelSport = selectedType?.MonTheThaoId == g.Key.MonTheThaoId;
+                            <button type="button" class="sb-slot-dur-chip @(isSelSport ? "bg-dark text-white border-dark" : "")" data-sport-id="@g.Key.MonTheThaoId">@g.Key.TenMon</button>
+                        }
+                    </div>
+                </div>
+
                 <div class="mb-3">
                     <label asp-for="TypeId" class="form-label fw-semibold small"></label>
                     <select asp-for="TypeId" id="courtTypeSelect" class="form-select">
-                        @foreach (var t in types)
+                        @foreach (var g in sportGroups)
                         {
-                            <option value="@t.Id" data-type-img="@CourtImageResolver.ForCourtType(t, t.MonTheThao)">@t.MonTheThao.TenMon — @t.TenLoai</option>
+                            <optgroup label="@g.Key.TenMon" data-sport-id="@g.Key.MonTheThaoId">
+                                @foreach (var t in g.OrderBy(x => x.SucChuaNguoi).ThenBy(x => x.TenLoai))
+                                {
+                                    <option value="@t.Id"
+                                            data-sport-id="@t.MonTheThaoId"
+                                            data-sport-name="@t.MonTheThao.TenMon"
+                                            data-capacity="@t.SucChuaNguoi"
+                                            data-type-img="@CourtImageResolver.ForCourtType(t, t.MonTheThao)">@t.TenLoai (@t.SucChuaNguoi người)</option>
+                                }
+                            </optgroup>
                         }
                     </select>
+                    <div class="small text-muted mt-1" id="courtTypeMeta">
+                        @if (selectedType is not null)
+                        {
+                            <span>Môn: <strong>@selectedType.MonTheThao.TenMon</strong> · Sức chứa chuẩn: <strong>@selectedType.SucChuaNguoi người</strong></span>
+                        }
+                    </div>
                 </div>
 
                 <div class="mb-3 p-2 rounded" style="background:var(--sb-surface-soft);border:1px solid var(--sb-border);">

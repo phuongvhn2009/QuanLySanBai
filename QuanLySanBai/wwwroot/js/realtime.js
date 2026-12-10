@@ -16,10 +16,61 @@
 
     const csrfToken = document.querySelector('meta[name="request-verification-token"]')?.content || '';
     const notifBadge = document.getElementById('sbNotifBadge');
+    const notifDropPill = document.getElementById('sbNotifDropUnreadPill');
     const notifList = document.getElementById('sbNotifDropdownList');
     const notifMarkAllBtn = document.getElementById('sbNotifMarkAllBtn');
+    const notifMiniTabs = [...document.querySelectorAll('[data-notif-tab]')];
     const toastContainer = document.getElementById('sbNotifToastContainer');
     const seenNotifIds = new Set();
+    let activeDropFilter = 'all';
+
+    function notifTone(code) {
+        switch (code) {
+            case 'XAC_NHAN':
+            case 'HOAN_TAT': return 'is-success';
+            case 'HUY_DON': return 'is-danger';
+            case 'DOI_LICH':
+            case 'CHECK_IN': return 'is-warning';
+            case 'DAT_SAN': return 'is-info';
+            case 'DANH_GIA': return 'is-purple';
+            default: return 'is-navy';
+        }
+    }
+
+    function notifSvgMarkup(code, size = 16) {
+        let inner = '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>';
+        if (code === 'XAC_NHAN' || code === 'HOAN_TAT') inner = '<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/>';
+        else if (code === 'HUY_DON') inner = '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>';
+        else if (code === 'DOI_LICH' || code === 'CHECK_IN') inner = '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>';
+        else if (code === 'DAT_SAN') inner = '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>';
+        else if (code === 'DANH_GIA') inner = '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>';
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+    }
+
+    function applyDropFilter() {
+        if (!notifList) return;
+        notifList.querySelector('.sb-notif-filter-empty')?.remove();
+        const items = [...notifList.querySelectorAll('.sb-notif-dropdown-item')];
+        if (items.length === 0) return;
+        let visibleCount = 0;
+        items.forEach(el => {
+            const hide = activeDropFilter === 'unread' && el.dataset.notifRead === 'true';
+            el.classList.toggle('d-none', hide);
+            if (!hide) visibleCount++;
+        });
+        if (visibleCount === 0 && activeDropFilter === 'unread') {
+            const empty = document.createElement('div');
+            empty.className = 'px-3 py-4 text-center text-muted small sb-notif-filter-empty';
+            empty.textContent = 'Không còn thông báo nào chưa đọc.';
+            notifList.append(empty);
+        }
+    }
+
+    notifMiniTabs.forEach(tab => tab.addEventListener('click', () => {
+        activeDropFilter = tab.dataset.notifTab || 'all';
+        notifMiniTabs.forEach(t => t.classList.toggle('active', t === tab));
+        applyDropFilter();
+    }));
 
     function updateNotifBadge(count) {
         if (!notifBadge) return;
@@ -27,36 +78,60 @@
         notifBadge.dataset.count = String(safeCount);
         notifBadge.textContent = safeCount > 99 ? '99+' : String(safeCount);
         notifBadge.classList.toggle('d-none', safeCount === 0);
+        if (notifDropPill) {
+            notifDropPill.textContent = `${safeCount} mới`;
+            notifDropPill.classList.toggle('d-none', safeCount === 0);
+        }
         if (notifMarkAllBtn) notifMarkAllBtn.classList.toggle('d-none', safeCount === 0);
     }
 
     function buildDropdownItem(item) {
+        const tone = notifTone(item.loaiThongBao);
         const a = document.createElement('a');
         a.href = item.duongDanDieuHuong || '/ThongBao';
         a.className = 'sb-notif-dropdown-item' + (item.daDoc ? '' : ' is-unread');
         a.dataset.notifId = String(item.id);
         a.dataset.notifRead = item.daDoc ? 'true' : 'false';
 
-        const top = document.createElement('div');
-        top.className = 'd-flex justify-content-between align-items-center gap-2 mb-1';
-        const badge = document.createElement('span');
-        badge.className = 'badge text-bg-light border text-dark';
-        badge.textContent = item.nhanLoai || 'Thông báo';
-        const time = document.createElement('span');
-        time.className = 'text-muted';
-        time.style.fontSize = '.72rem';
-        time.textContent = item.thoiGianHienThi || '';
-        top.append(badge, time);
+        const ico = document.createElement('span');
+        ico.className = `sb-notif-ico ${tone}`;
+        ico.setAttribute('aria-hidden', 'true');
+        ico.innerHTML = notifSvgMarkup(item.loaiThongBao, 16);
 
+        const content = document.createElement('div');
+        content.className = 'flex-grow-1 min-w-0';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'd-flex justify-content-between align-items-start gap-2 mb-1';
         const title = document.createElement('div');
-        title.className = 'fw-semibold small text-dark text-break';
+        title.className = 'fw-semibold small text-dark text-break lh-sm';
         title.textContent = item.tieuDe || '';
+        titleRow.append(title);
+        if (!item.daDoc) {
+            const dot = document.createElement('span');
+            dot.className = 'sb-notif-unread-dot mt-1';
+            dot.setAttribute('aria-label', 'Chưa đọc');
+            titleRow.append(dot);
+        }
 
         const body = document.createElement('div');
-        body.className = 'text-muted small sb-notif-snippet text-break';
+        body.className = 'text-muted small sb-notif-snippet text-break mb-1';
         body.textContent = item.noiDung || '';
 
-        a.append(top, title, body);
+        const metaRow = document.createElement('div');
+        metaRow.className = 'd-flex align-items-center justify-content-between gap-2';
+        const pill = document.createElement('span');
+        pill.className = `sb-notif-type-pill ${tone}`;
+        pill.textContent = item.nhanLoai || 'Thông báo';
+        const time = document.createElement('span');
+        time.className = 'text-muted';
+        time.style.fontSize = '.71rem';
+        time.title = item.thoiGianHienThi || '';
+        time.textContent = item.thoiGianTuongDoi || item.thoiGianHienThi || '';
+        metaRow.append(pill, time);
+
+        content.append(titleRow, body, metaRow);
+        a.append(ico, content);
         return a;
     }
 
@@ -70,60 +145,75 @@
             notifList.append(empty);
             return;
         }
-        for (const item of items.slice(0, 5)) notifList.append(buildDropdownItem(item));
+        for (const item of items.slice(0, 8)) notifList.append(buildDropdownItem(item));
+        applyDropFilter();
     }
 
     function prependNotification(item) {
         if (!notifList || !item) return;
         notifList.querySelector('.sb-notif-empty')?.remove();
+        notifList.querySelector('.sb-notif-filter-empty')?.remove();
         notifList.querySelector(`[data-notif-id="${item.id}"]`)?.remove();
         notifList.prepend(buildDropdownItem(item));
-        while (notifList.children.length > 5) notifList.lastElementChild?.remove();
+        while (notifList.children.length > 8) notifList.lastElementChild?.remove();
+        applyDropFilter();
     }
 
     function showNotifToast(item) {
         if (!toastContainer || !window.bootstrap?.Toast || !item) return;
+        const tone = notifTone(item.loaiThongBao);
         const toastEl = document.createElement('div');
-        toastEl.className = 'toast border-0 shadow sb-toast-alert';
+        toastEl.className = `toast border-0 sb-toast-card ${tone}`;
         toastEl.setAttribute('role', 'status');
         toastEl.setAttribute('aria-live', 'polite');
         toastEl.setAttribute('aria-atomic', 'true');
 
-        const header = document.createElement('div');
-        header.className = 'toast-header';
-        const dot = document.createElement('span');
-        dot.className = 'sb-notif-unread-dot me-2';
-        const titleEl = document.createElement('strong');
-        titleEl.className = 'me-auto text-truncate';
-        titleEl.textContent = item.tieuDe || 'Thông báo mới';
-        const timeEl = document.createElement('small');
-        timeEl.className = 'text-muted ms-2';
-        timeEl.textContent = item.nhanLoai || '';
+        const wrap = document.createElement('div');
+        wrap.className = 'p-3 d-flex align-items-start gap-2';
+
+        const ico = document.createElement('span');
+        ico.className = `sb-notif-ico ${tone}`;
+        ico.setAttribute('aria-hidden', 'true');
+        ico.innerHTML = notifSvgMarkup(item.loaiThongBao, 17);
+
+        const body = document.createElement('div');
+        body.className = 'flex-grow-1 min-w-0';
+
+        const head = document.createElement('div');
+        head.className = 'd-flex justify-content-between align-items-start gap-2 mb-1';
+        const pill = document.createElement('span');
+        pill.className = `sb-notif-type-pill ${tone}`;
+        pill.textContent = item.nhanLoai || 'Thông báo';
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'btn-close';
+        closeBtn.style.fontSize = '.65rem';
         closeBtn.setAttribute('data-bs-dismiss', 'toast');
         closeBtn.setAttribute('aria-label', 'Đóng');
-        header.append(dot, titleEl, timeEl, closeBtn);
+        head.append(pill, closeBtn);
 
-        const bodyEl = document.createElement('div');
-        bodyEl.className = 'toast-body small';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'fw-bold small text-dark text-break mb-1';
+        titleEl.textContent = item.tieuDe || 'Thông báo mới';
+
         const textEl = document.createElement('div');
-        textEl.className = 'text-break';
+        textEl.className = 'text-muted small text-break';
         textEl.textContent = item.noiDung || '';
-        bodyEl.append(textEl);
+
+        body.append(head, titleEl, textEl);
         if (item.duongDanDieuHuong) {
             const linkEl = document.createElement('a');
             linkEl.href = item.duongDanDieuHuong;
-            linkEl.className = 'd-inline-block mt-1 fw-semibold text-decoration-none';
+            linkEl.className = 'd-inline-block mt-2 small fw-semibold text-decoration-none';
             linkEl.textContent = 'Xem chi tiết →';
             linkEl.addEventListener('click', () => markNotifRead(item.id, true));
-            bodyEl.append(linkEl);
+            body.append(linkEl);
         }
 
-        toastEl.append(header, bodyEl);
+        wrap.append(ico, body);
+        toastEl.append(wrap);
         toastContainer.append(toastEl);
-        const toast = new bootstrap.Toast(toastEl, { delay: 5000, autohide: true });
+        const toast = new bootstrap.Toast(toastEl, { delay: 5500, autohide: true });
         toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
         toast.show();
     }
@@ -163,9 +253,11 @@
             if (!link || link.dataset.notifRead === 'true') return;
             link.dataset.notifRead = 'true';
             link.classList.remove('is-unread');
+            link.querySelector('.sb-notif-unread-dot')?.remove();
             const current = Number(notifBadge?.dataset.count || 0);
             if (current > 0) updateNotifBadge(current - 1);
             markNotifRead(Number(link.dataset.notifId), true);
+            applyDropFilter();
         });
     }
 
@@ -185,7 +277,9 @@
                 notifList?.querySelectorAll('.sb-notif-dropdown-item.is-unread').forEach(el => {
                     el.classList.remove('is-unread');
                     el.dataset.notifRead = 'true';
+                    el.querySelector('.sb-notif-unread-dot')?.remove();
                 });
+                applyDropFilter();
             } catch { }
         });
     }
@@ -196,6 +290,7 @@
     let connectedBefore = false;
     document.addEventListener('input', event => { if (event.target.closest('form[method="post"]')) dirty = true; });
     function refresh(force = false) {
+        if (!force && window.__sbSkipNextRefreshUntil && Date.now() < window.__sbSkipNextRefreshUntil) return;
         if (force || !dirty) {
             clearTimeout(timer);
             timer = setTimeout(() => location.reload(), 300);

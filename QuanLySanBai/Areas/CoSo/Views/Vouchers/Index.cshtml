@@ -5,6 +5,7 @@
     var form = ViewBag.FormModel as QuanLySanBai.ViewModels.VoucherForm ?? new();
     ViewData["Title"] = $"Voucher khuyến mãi — {facility?.TenCoSo}";
     var now = VietnamTime.Now;
+    var todayIso = VietnamTime.Today.ToString("yyyy-MM-dd");
     var editUsedCount = form.Id > 0 ? (Model.FirstOrDefault(x => x.Id == form.Id)?.SoLuongDaDung ?? 0) : 0;
     var minQty = Math.Max(1, editUsedCount);
 
@@ -74,6 +75,16 @@
 
 <div class="row g-4 align-items-start">
     <div class="col-12 col-lg-5">
+        <div class="sb-voucher-preview-ticket mb-3" id="cvPreviewBox">
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                <span class="badge bg-light text-dark fw-bold font-monospace" id="cvPrevCode">@(string.IsNullOrWhiteSpace(form.MaVoucher) ? "MÃ_VOUCHER" : form.MaVoucher.ToUpperInvariant())</span>
+                <span class="badge @(form.TrangThai ? "bg-success text-white" : "bg-secondary text-white")" id="cvPrevStatus">@(form.TrangThai ? "Đang kích hoạt" : "Đang tạm khóa")</span>
+            </div>
+            <div class="fw-bold fs-6 mb-1 text-break" id="cvPrevTitle">@(string.IsNullOrWhiteSpace(form.TieuDe) ? "Tiêu đề ưu đãi sẽ hiển thị tại đây" : form.TieuDe)</div>
+            <div class="small" style="color:rgba(255,255,255,.9)" id="cvPrevSummary"></div>
+            <div class="small mt-1" style="color:rgba(255,255,255,.7);font-size:.76rem" id="cvPrevMeta"></div>
+        </div>
+
         <form asp-action="Save" method="post" id="voucherConfigForm" class="card p-3 p-sm-4">
             @Html.AntiForgeryToken()
             <input type="hidden" name="Id" value="@form.Id" />
@@ -85,7 +96,7 @@
                 <h2 class="h5 mt-0 mb-0 fw-bold">@(form.Id > 0 ? "Cập nhật voucher" : "Tạo voucher mới")</h2>
                 @if (form.Id > 0)
                 {
-                    <span class="sb-pill sb-pill-info">Đang sửa #@form.MaVoucher</span>
+                    <a asp-action="Index" asp-route-facilityId="@form.FacilityId" class="btn btn-outline-secondary btn-sm">Hủy sửa</a>
                 }
             </div>
 
@@ -93,17 +104,40 @@
                 <strong>Kiểm tra dữ liệu:</strong> <span id="cvErrorText"></span>
             </div>
 
-            <!-- Live Ticket Preview -->
-            <div class="p-3 rounded-3 border bg-light mb-3" id="cvPreviewBox">
-                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-                    <span class="sb-voucher-code-badge" id="cvPrevCode">@(string.IsNullOrWhiteSpace(form.MaVoucher) ? "MÃ_VOUCHER" : form.MaVoucher)</span>
-                    <span class="sb-pill sb-pill-success small" id="cvPrevStatus">@(form.TrangThai ? "Sẵn sàng áp dụng" : "Đang tạm khóa")</span>
+            @if (form.Id == 0)
+            {
+                <div class="mb-3">
+                    <div class="small fw-bold text-uppercase text-muted mb-1">Mẫu gợi ý nhanh</div>
+                    <div class="row g-1">
+                        <div class="col-6">
+                            <button type="button" class="sb-vc-choice-btn w-100" data-vc-template="lowpeak20">
+                                <span class="fw-bold small d-block">Thấp điểm 20%</span>
+                                <span class="small text-muted">05:00–16:00 · Tối đa 50k</span>
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button type="button" class="sb-vc-choice-btn w-100" data-vc-template="flat50k">
+                                <span class="fw-bold small d-block">Giảm thẳng 50k</span>
+                                <span class="small text-muted">Đơn tối thiểu 200k</span>
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button type="button" class="sb-vc-choice-btn w-100" data-vc-template="newuser30k">
+                                <span class="fw-bold small d-block">Khách mới 30k</span>
+                                <span class="small text-muted">Đơn từ 80k · Mọi khung giờ</span>
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button type="button" class="sb-vc-choice-btn w-100" data-vc-template="weekend15">
+                                <span class="fw-bold small d-block">Flash Sale 15%</span>
+                                <span class="small text-muted">Tối đa 80k · Đơn từ 150k</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
-                <div class="fw-bold small text-dark" id="cvPrevTitle">@(string.IsNullOrWhiteSpace(form.TieuDe) ? "Tiêu đề ưu đãi sẽ hiển thị tại đây" : form.TieuDe)</div>
-                <div class="small text-muted mt-1" id="cvPrevSummary"></div>
-            </div>
+            }
 
-            <div class="row g-2 mb-2">
+            <div class="row g-2 mb-3">
                 <div class="col-12 col-sm-5">
                     <label class="form-label small fw-semibold mb-1" for="cvCode">Mã voucher</label>
                     <div class="input-group input-group-sm">
@@ -129,23 +163,30 @@
                     </select>
                 </div>
                 <div class="col-6">
-                    <label class="form-label small fw-semibold mb-1" for="cvVal" id="cvValLabel">Giá trị giảm</label>
-                    <input id="cvVal" name="GiaTriGiam" type="number" step="0.01" min="0.01" value="@(form.GiaTriGiam > 0 ? form.GiaTriGiam.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")" class="form-control form-control-sm" placeholder="VD: 50000" required />
+                    <label class="form-label small fw-semibold mb-1" for="cvVal" id="cvValLabel">Số tiền giảm (đ)</label>
+                    <input id="cvVal" name="GiaTriGiam" type="number" step="1000" min="1" value="@(form.GiaTriGiam > 0 ? form.GiaTriGiam.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "")" class="form-control form-control-sm" placeholder="VD: 50000" required />
                 </div>
+                <div class="col-12 d-flex flex-wrap gap-1" id="cvValChips"></div>
             </div>
 
-            <div class="row g-2 mb-2">
-                <div class="col-6" id="cvMaxCol">
+            <div class="row g-2 mb-3">
+                <div class="col-6 @(form.LoaiGiam == "PHAN_TRAM" ? "" : "d-none")" id="cvMaxCol">
                     <label class="form-label small fw-semibold mb-1" for="cvMax">Giảm tối đa (đ)</label>
-                    <input id="cvMax" name="GiamToiDa" type="number" step="0.01" min="0" value="@(form.GiamToiDa?.ToString(System.Globalization.CultureInfo.InvariantCulture))" class="form-control form-control-sm" placeholder="Không giới hạn" />
+                    <input id="cvMax" name="GiamToiDa" type="number" step="1000" min="0" value="@(form.GiamToiDa?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" class="form-control form-control-sm" placeholder="Không giới hạn" />
                 </div>
-                <div class="col-6">
+                <div class="col">
                     <label class="form-label small fw-semibold mb-1" for="cvMinOrder">Đơn tối thiểu (đ)</label>
-                    <input id="cvMinOrder" name="GiaTriDonToiThieu" type="number" step="0.01" min="0" value="@form.GiaTriDonToiThieu.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" required />
+                    <input id="cvMinOrder" name="GiaTriDonToiThieu" type="number" step="1000" min="0" value="@form.GiaTriDonToiThieu.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" required />
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                        <button type="button" class="sb-slot-dur-chip" data-set-min-order="0">0đ</button>
+                        <button type="button" class="sb-slot-dur-chip" data-set-min-order="100000">100k</button>
+                        <button type="button" class="sb-slot-dur-chip" data-set-min-order="200000">200k</button>
+                        <button type="button" class="sb-slot-dur-chip" data-set-min-order="500000">500k</button>
+                    </div>
                 </div>
             </div>
 
-            <div class="row g-2 mb-2">
+            <div class="row g-2 mb-3">
                 <div class="col-6">
                     <label class="form-label small fw-semibold mb-1" for="cvQty">Tổng số lượt @(editUsedCount > 0 ? $"(tối thiểu {editUsedCount})" : "")</label>
                     <input id="cvQty" name="SoLuongTong" type="number" min="@minQty" value="@form.SoLuongTong" class="form-control form-control-sm" required />
@@ -156,14 +197,44 @@
                 </div>
             </div>
 
-            <div class="row g-2 mb-3">
-                <div class="col-12 col-sm-6">
-                    <label class="form-label small fw-semibold mb-1" for="cvStart">Từ ngày giờ</label>
-                    <input id="cvStart" name="NgayBatDau" type="datetime-local" value="@form.NgayBatDau.ToString("yyyy-MM-ddTHH:mm")" class="form-control form-control-sm" required />
+            <div class="mb-3">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Bắt đầu hiệu lực</label>
+                    <input type="hidden" id="cvStart" name="NgayBatDau" value="@form.NgayBatDau.ToString("yyyy-MM-ddTHH:mm")" />
+                    <div class="sb-vc-dt-row">
+                        <div class="sb-dp-wrap">
+                            <button type="button" id="cvStartDateBtn" class="sb-dp-trigger" style="min-height:36px;padding:.34rem .65rem;font-size:.88rem;border-radius:8px;" aria-expanded="false">
+                                <span id="cvStartDateDisp">@form.NgayBatDau.ToString("dd/MM/yyyy")</span>
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                            </button>
+                            <div id="cvStartDatePop" class="sb-dp-popover d-none"></div>
+                        </div>
+                        <input id="cvStartTime" type="time" data-allow-24="0" data-presets="00:00,06:00,08:00,12:00,18:00,20:00" value="@form.NgayBatDau.ToString("HH:mm")" class="form-control form-control-sm" />
+                    </div>
                 </div>
-                <div class="col-12 col-sm-6">
-                    <label class="form-label small fw-semibold mb-1" for="cvEnd">Đến ngày giờ</label>
-                    <input id="cvEnd" name="NgayKetThuc" type="datetime-local" value="@form.NgayKetThuc.ToString("yyyy-MM-ddTHH:mm")" min="@form.NgayBatDau.ToString("yyyy-MM-ddTHH:mm")" class="form-control form-control-sm" required />
+
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Kết thúc hiệu lực</label>
+                    <input type="hidden" id="cvEnd" name="NgayKetThuc" value="@form.NgayKetThuc.ToString("yyyy-MM-ddTHH:mm")" />
+                    <div class="sb-vc-dt-row">
+                        <div class="sb-dp-wrap">
+                            <button type="button" id="cvEndDateBtn" class="sb-dp-trigger" style="min-height:36px;padding:.34rem .65rem;font-size:.88rem;border-radius:8px;" aria-expanded="false">
+                                <span id="cvEndDateDisp">@form.NgayKetThuc.ToString("dd/MM/yyyy")</span>
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                            </button>
+                            <div id="cvEndDatePop" class="sb-dp-popover sb-dp-popover-end d-none"></div>
+                        </div>
+                        <input id="cvEndTime" type="time" data-allow-24="0" data-presets="12:00,18:00,21:00,22:00,23:00,23:59" value="@form.NgayKetThuc.ToString("HH:mm")" class="form-control form-control-sm" />
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-1 align-items-center">
+                    <span class="small text-muted me-1">Nhanh:</span>
+                    <button type="button" class="sb-slot-dur-chip" data-vc-dur="7">+7 ngày</button>
+                    <button type="button" class="sb-slot-dur-chip" data-vc-dur="14">+14 ngày</button>
+                    <button type="button" class="sb-slot-dur-chip" data-vc-dur="30">+1 tháng</button>
+                    <button type="button" class="sb-slot-dur-chip" data-vc-dur="90">+3 tháng</button>
+                    <button type="button" class="sb-slot-dur-chip" data-vc-dur="weekend">Cuối tuần</button>
                 </div>
             </div>
 
@@ -175,11 +246,11 @@
                 <div class="row g-2 mt-2 @(form.ChiApDungGioThapDiem ? "" : "d-none")" id="cvLowPeakGroup">
                     <div class="col-6">
                         <label class="form-label small fw-semibold mb-1" for="cvLowFrom">Thấp điểm từ</label>
-                        <input id="cvLowFrom" name="GioThapDiemTu" type="time" value="@(form.GioThapDiemTu?.ToString("HH:mm"))" class="form-control form-control-sm" />
+                        <input id="cvLowFrom" name="GioThapDiemTu" type="time" data-presets="05:00,06:00,08:00,09:00,12:00" value="@(form.GioThapDiemTu?.ToString("HH:mm"))" class="form-control form-control-sm" />
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-semibold mb-1" for="cvLowTo">Thấp điểm đến</label>
-                        <input id="cvLowTo" name="GioThapDiemDen" type="time" value="@(form.GioThapDiemDen?.ToString("HH:mm"))" class="form-control form-control-sm" />
+                        <input id="cvLowTo" name="GioThapDiemDen" type="time" data-allow-24="1" data-presets="11:00,14:00,15:00,16:00,17:00,24:00" value="@(form.GioThapDiemDen?.ToString("HH:mm"))" class="form-control form-control-sm" />
                     </div>
                 </div>
             </div>
@@ -190,10 +261,10 @@
             </div>
 
             <div class="mb-3">
-                <label class="form-check d-flex align-items-center gap-2 small m-0">
-                    <input id="cvActiveCb" class="form-check-input m-0" type="checkbox" name="TrangThai" value="true" checked="@form.TrangThai" />
-                    <span class="fw-semibold">Kích hoạt ngay sau khi lưu</span>
-                </label>
+                <div class="form-check form-switch m-0">
+                    <input id="cvActiveCb" class="form-check-input" type="checkbox" role="switch" name="TrangThai" value="true" checked="@form.TrangThai" />
+                    <label class="form-check-label small fw-semibold" for="cvActiveCb">Kích hoạt ngay sau khi lưu</label>
+                </div>
             </div>
 
             <div class="d-flex gap-2">
@@ -209,24 +280,22 @@
     <div class="col-12 col-lg-7">
         @if (Model.Count == 0)
         {
-            <div class="empty-state">Cơ sở chưa phát hành mã voucher nào. Hãy tạo mã khuyến mãi đầu tiên ở khung bên trái.</div>
+            <div class="empty-state">Cơ sở chưa phát hành mã voucher nào. Hãy chọn mẫu gợi ý hoặc tạo mã khuyến mãi ở khung bên trái.</div>
         }
         else
         {
             <div class="card p-3 mb-3">
-                <div class="row g-2 align-items-center">
-                    <div class="col-12 col-sm-6">
+                <div class="row g-2 align-items-center mb-2">
+                    <div class="col-12 col-sm-8">
                         <input id="vcSearch" type="search" class="form-control form-control-sm" placeholder="Tìm nhanh theo mã hoặc tiêu đề voucher..." />
                     </div>
-                    <div class="col-8 col-sm-4">
-                        <select id="vcStateFilter" class="form-select form-select-sm">
-                            <option value="">Tất cả trạng thái (@Model.Count)</option>
-                            <option value="live">Đang hiệu lực (@activeLiveCount)</option>
-                            <option value="paused">Tạm khóa</option>
-                            <option value="expired">Hết hạn / Hết lượt</option>
-                        </select>
-                    </div>
-                    <div class="col-4 col-sm-2 text-end small text-muted" id="vcCountText">@Model.Count mã</div>
+                    <div class="col-12 col-sm-4 text-sm-end small text-muted fw-semibold" id="vcCountText">@Model.Count mã</div>
+                </div>
+                <div class="d-flex flex-wrap gap-1 pt-2 border-top">
+                    <button type="button" class="sb-wallet-tab py-1 px-2 active" data-vc-filter-state="">Tất cả (@Model.Count)</button>
+                    <button type="button" class="sb-wallet-tab py-1 px-2" data-vc-filter-state="live">Đang hiệu lực (@activeLiveCount)</button>
+                    <button type="button" class="sb-wallet-tab py-1 px-2" data-vc-filter-state="paused">Tạm khóa</button>
+                    <button type="button" class="sb-wallet-tab py-1 px-2" data-vc-filter-state="expired">Hết hạn / Hết lượt</button>
                 </div>
             </div>
 
@@ -238,9 +307,13 @@
                     var isExpired = v.NgayKetThuc < now;
                     var isNotStarted = v.NgayBatDau > now;
                     var isExhausted = remaining <= 0;
-                    var stateKey = !v.TrangThai ? "paused" : (isExpired || isExhausted) ? "expired" : "live";
-                    var statusPill = !v.TrangThai ? "sb-pill-neutral" : isExpired ? "sb-pill-danger" : isExhausted ? "sb-pill-pending" : isNotStarted ? "sb-pill-info" : "sb-pill-success";
-                    var statusText = !v.TrangThai ? "Tạm khóa" : isExpired ? "Đã hết hạn" : isExhausted ? "Hết lượt" : isNotStarted ? "Sắp diễn ra" : "Đang hiệu lực";
+                    var liveKey = (isExpired || isExhausted) ? "expired" : "live";
+                    var liveCls = isExpired ? "sb-pill-danger" : isExhausted ? "sb-pill-pending" : isNotStarted ? "sb-pill-info" : "sb-pill-success";
+                    var liveText = isExpired ? "Đã hết hạn" : isExhausted ? "Hết lượt" : isNotStarted ? "Sắp diễn ra" : "Đang hiệu lực";
+
+                    var stateKey = !v.TrangThai ? "paused" : liveKey;
+                    var statusPill = !v.TrangThai ? "sb-pill-neutral" : liveCls;
+                    var statusText = !v.TrangThai ? "Tạm khóa" : liveText;
 
                     var discountDesc = v.LoaiGiam == "PHAN_TRAM"
                         ? $"Giảm {v.GiaTriGiam:0.##}%" + (v.GiamToiDa.HasValue ? $" (tối đa {v.GiamToiDa.Value:N0} đ)" : "")
@@ -252,18 +325,21 @@
                             <div>
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
                                     <span class="sb-voucher-code-badge">@v.MaVoucher</span>
+                                    <button type="button" class="sb-vc-copy-btn" data-copy-code="@v.MaVoucher">Copy</button>
                                     <strong class="text-break">@v.TieuDe</strong>
                                 </div>
                                 <div class="small text-muted mt-1">@discountDesc · Đơn tối thiểu @v.GiaTriDonToiThieu.ToString("N0") đ · @v.GioiHanMoiUser lượt/khách</div>
                             </div>
-                            <span class="sb-pill @statusPill">@statusText</span>
+                            <span class="sb-pill @statusPill sb-vc-status-pill" data-live-text="@liveText" data-live-class="@liveCls" data-live-key="@liveKey">@statusText</span>
                         </div>
 
                         <div class="small text-muted mb-2">
                             Hiệu lực: <strong>@v.NgayBatDau.ToString("dd/MM/yyyy HH:mm") – @v.NgayKetThuc.ToString("dd/MM/yyyy HH:mm")</strong>
                             @if (v.ChiApDungGioThapDiem)
                             {
-                                <span class="sb-pill sb-pill-info ms-1">Giờ thấp điểm @((v.GioThapDiemTu ?? new TimeOnly(5, 0)).ToString("HH:mm"))–@((v.GioThapDiemDen ?? new TimeOnly(16, 0)).ToString("HH:mm"))</span>
+                                var ltFrom = (v.GioThapDiemTu ?? new TimeOnly(5, 0)).ToString("HH:mm");
+                                var ltTo = v.GioThapDiemDen == TimeOnly.MinValue ? "24:00" : (v.GioThapDiemDen ?? new TimeOnly(16, 0)).ToString("HH:mm");
+                                <span class="sb-pill sb-pill-info ms-1">Giờ thấp điểm @ltFrom–@ltTo</span>
                             }
                         </div>
 
@@ -280,7 +356,7 @@
                         <div class="d-flex flex-wrap gap-2 pt-2 border-top">
                             <a asp-action="Index" asp-route-facilityId="@form.FacilityId" asp-route-editId="@v.Id" class="btn btn-outline-primary btn-sm">Sửa</a>
                             <a asp-action="Usage" asp-route-facilityId="@form.FacilityId" asp-route-voucherId="@v.Id" class="btn btn-outline-secondary btn-sm">Lịch sử dùng</a>
-                            <form asp-action="ToggleActive" method="post" class="m-0 ms-auto">
+                            <form asp-action="ToggleActive" method="post" class="m-0 ms-auto sb-vc-toggle-form" data-no-loading>
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="facilityId" value="@form.FacilityId" />
                                 <input type="hidden" name="voucherId" value="@v.Id" />
@@ -297,175 +373,52 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/voucher-ui.js" asp-append-version="true"></script>
     <script>
-        (() => {
-            const form = document.getElementById('voucherConfigForm');
-            const codeInp = document.getElementById('cvCode');
-            const titleInp = document.getElementById('cvTitle');
-            const typeSel = document.getElementById('cvType');
-            const valInp = document.getElementById('cvVal');
-            const valLabel = document.getElementById('cvValLabel');
-            const maxCol = document.getElementById('cvMaxCol');
-            const maxInp = document.getElementById('cvMax');
-            const minOrdInp = document.getElementById('cvMinOrder');
-            const qtyInp = document.getElementById('cvQty');
-            const perUserInp = document.getElementById('cvPerUser');
-            const startInp = document.getElementById('cvStart');
-            const endInp = document.getElementById('cvEnd');
-            const lowCb = document.getElementById('cvLowPeakCb');
-            const lowGroup = document.getElementById('cvLowPeakGroup');
-            const lowFrom = document.getElementById('cvLowFrom');
-            const lowTo = document.getElementById('cvLowTo');
-            const activeCb = document.getElementById('cvActiveCb');
-            const genBtn = document.getElementById('cvGenCodeBtn');
-            const errBox = document.getElementById('cvErrorBanner');
-            const errTxt = document.getElementById('cvErrorText');
-
-            const prevCode = document.getElementById('cvPrevCode');
-            const prevTitle = document.getElementById('cvPrevTitle');
-            const prevSummary = document.getElementById('cvPrevSummary');
-            const prevStatus = document.getElementById('cvPrevStatus');
-
-            function fmtMoney(n) {
-                return Number(n || 0).toLocaleString('vi-VN') + ' đ';
-            }
-
-            function syncTypeUi() {
-                if (!typeSel || !valInp || !maxInp) return;
-                const isPct = typeSel.value === 'PHAN_TRAM';
-                if (valLabel) valLabel.textContent = isPct ? 'Phần trăm giảm (%)' : 'Số tiền giảm (đ)';
-                if (isPct) {
-                    valInp.max = '100';
-                    valInp.placeholder = 'VD: 20';
-                    maxInp.disabled = false;
-                    maxCol?.classList.remove('opacity-50');
-                } else {
-                    valInp.removeAttribute('max');
-                    valInp.placeholder = 'VD: 50000';
-                    maxInp.value = '';
-                    maxInp.disabled = true;
-                    maxCol?.classList.add('opacity-50');
-                }
-            }
-
-            function syncLowPeakUi() {
-                if (!lowCb || !lowGroup) return;
-                const on = lowCb.checked;
-                lowGroup.classList.toggle('d-none', !on);
-                if (!on) {
-                    if (lowFrom) lowFrom.setCustomValidity('');
-                    if (lowTo) lowTo.setCustomValidity('');
-                }
-            }
-
-            function updatePreview() {
-                if (prevCode) prevCode.textContent = (codeInp?.value || '').trim().toUpperCase() || 'MÃ_VOUCHER';
-                if (prevTitle) prevTitle.textContent = (titleInp?.value || '').trim() || 'Tiêu đề ưu đãi sẽ hiển thị tại đây';
-                if (prevStatus) {
-                    const active = activeCb?.checked ?? true;
-                    prevStatus.textContent = active ? 'Sẵn sàng áp dụng' : 'Đang tạm khóa';
-                    prevStatus.className = `sb-pill small ${active ? 'sb-pill-success' : 'sb-pill-neutral'}`;
-                }
-                if (prevSummary) {
-                    const isPct = typeSel?.value === 'PHAN_TRAM';
-                    const v = Number(valInp?.value || 0);
-                    const maxV = Number(maxInp?.value || 0);
-                    const minO = Number(minOrdInp?.value || 0);
-                    const qty = Number(qtyInp?.value || 0);
-                    const perU = Number(perUserInp?.value || 1);
-                    let discText = v > 0 ? (isPct ? `Giảm ${v}%${maxV > 0 ? ` (tối đa ${fmtMoney(maxV)})` : ''}` : `Giảm ${fmtMoney(v)}`) : 'Chưa nhập mức giảm';
-                    let lowText = lowCb?.checked ? ` · Giờ thấp điểm (${lowFrom?.value || '05:00'}–${lowTo?.value || '16:00'})` : '';
-                    prevSummary.textContent = `${discText} · Đơn tối thiểu ${fmtMoney(minO)} · ${qty} lượt (${perU}/khách)${lowText}`;
-                }
-            }
-
-            function validateVoucherForm() {
-                if (!form) return true;
-                syncTypeUi();
-                syncLowPeakUi();
-                updatePreview();
-
-                if (startInp?.value && endInp) endInp.min = startInp.value;
-                if (endInp?.value && startInp) startInp.max = endInp.value;
-
-                let msg = '';
-                [codeInp, valInp, endInp, perUserInp, lowFrom, lowTo].forEach(x => x?.setCustomValidity(''));
-
-                const code = (codeInp?.value || '').trim().toUpperCase();
-                if (code && !/^[A-Z0-9_-]{3,30}$/.test(code)) {
-                    msg = 'Mã voucher chỉ được gồm 3–30 ký tự chữ không dấu, số, dấu "-" hoặc "_".';
-                    codeInp?.setCustomValidity(msg);
-                } else if (typeSel?.value === 'PHAN_TRAM' && valInp?.value && Number(valInp.value) > 100) {
-                    msg = 'Phần trăm giảm không được vượt quá 100%.';
-                    valInp?.setCustomValidity(msg);
-                } else if (qtyInp?.value && perUserInp?.value && Number(perUserInp.value) > Number(qtyInp.value)) {
-                    msg = 'Giới hạn mỗi khách không được lớn hơn Tổng số lượt phát hành.';
-                    perUserInp?.setCustomValidity(msg);
-                } else if (startInp?.value && endInp?.value && endInp.value < startInp.value) {
-                    msg = 'Thời gian kết thúc (Đến ngày giờ) không được nhỏ hơn Từ ngày giờ.';
-                    endInp?.setCustomValidity(msg);
-                } else if (lowCb?.checked) {
-                    const hasFrom = Boolean(lowFrom?.value);
-                    const hasTo = Boolean(lowTo?.value);
-                    if (hasFrom !== hasTo) {
-                        msg = 'Vui lòng nhập đầy đủ cả Giờ bắt đầu và Giờ kết thúc thấp điểm (hoặc để trống cả hai để dùng mặc định 05:00–16:00).';
-                        (hasFrom ? lowTo : lowFrom)?.setCustomValidity(msg);
-                    } else if (hasFrom && hasTo && lowFrom.value >= lowTo.value) {
-                        msg = 'Khung giờ thấp điểm: Giờ bắt đầu phải nhỏ hơn Giờ kết thúc.';
-                        lowTo?.setCustomValidity(msg);
-                    }
-                }
-
-                if (errBox && errTxt) {
-                    errTxt.textContent = msg;
-                    errBox.classList.toggle('d-none', !msg);
-                }
-                return !msg;
-            }
-
-            genBtn?.addEventListener('click', () => {
-                if (!codeInp) return;
-                const rnd = Math.random().toString(36).substring(2, 6).toUpperCase();
-                codeInp.value = `SAN${rnd}`;
-                validateVoucherForm();
-            });
-
-            codeInp?.addEventListener('input', () => {
-                codeInp.value = codeInp.value.toUpperCase();
-                validateVoucherForm();
-            });
-
-            [titleInp, typeSel, valInp, maxInp, minOrdInp, qtyInp, perUserInp, startInp, endInp, lowCb, lowFrom, lowTo, activeCb]
-                .forEach(el => {
-                    el?.addEventListener('input', validateVoucherForm);
-                    el?.addEventListener('change', validateVoucherForm);
-                });
-
-            form?.addEventListener('submit', e => {
-                if (!validateVoucherForm()) e.preventDefault();
-            });
-
-            validateVoucherForm();
-
-            // Right side: instant search & filter
-            const vcSearch = document.getElementById('vcSearch');
-            const vcFilter = document.getElementById('vcStateFilter');
-            const vcCount = document.getElementById('vcCountText');
-            const vcEmpty = document.getElementById('vcEmptyFilter');
-            function filterVouchers() {
-                const q = (vcSearch?.value || '').trim().toLowerCase();
-                const st = vcFilter?.value || '';
-                let shown = 0;
-                document.querySelectorAll('.sb-vc-item').forEach(el => {
-                    const ok = (!q || (el.dataset.vcText || '').includes(q)) && (!st || el.dataset.vcState === st);
-                    el.classList.toggle('d-none', !ok);
-                    if (ok) shown++;
-                });
-                if (vcCount) vcCount.textContent = `${shown} mã`;
-                vcEmpty?.classList.toggle('d-none', shown > 0);
-            }
-            vcSearch?.addEventListener('input', filterVouchers);
-            vcFilter?.addEventListener('change', filterVouchers);
-        })();
+        window.initVoucherPage({
+            isEdit: @(form.Id > 0 ? "true" : "false"),
+            todayIso: '@todayIso',
+            formId: 'voucherConfigForm',
+            codeId: 'cvCode',
+            titleId: 'cvTitle',
+            descId: 'cvDesc',
+            typeId: 'cvType',
+            valId: 'cvVal',
+            valLabelId: 'cvValLabel',
+            valChipsId: 'cvValChips',
+            maxColId: 'cvMaxCol',
+            maxId: 'cvMax',
+            minOrderId: 'cvMinOrder',
+            qtyId: 'cvQty',
+            perUserId: 'cvPerUser',
+            activeId: 'cvActiveCb',
+            genCodeId: 'cvGenCodeBtn',
+            errBoxId: 'cvErrorBanner',
+            errTxtId: 'cvErrorText',
+            startHiddenId: 'cvStart',
+            startDateDispId: 'cvStartDateDisp',
+            startDateBtnId: 'cvStartDateBtn',
+            startDatePopId: 'cvStartDatePop',
+            startTimeId: 'cvStartTime',
+            endHiddenId: 'cvEnd',
+            endDateDispId: 'cvEndDateDisp',
+            endDateBtnId: 'cvEndDateBtn',
+            endDatePopId: 'cvEndDatePop',
+            endTimeId: 'cvEndTime',
+            lowCbId: 'cvLowPeakCb',
+            lowGroupId: 'cvLowPeakGroup',
+            lowFromId: 'cvLowFrom',
+            lowToId: 'cvLowTo',
+            prevCodeId: 'cvPrevCode',
+            prevBadgeId: 'cvPrevStatus',
+            prevTitleId: 'cvPrevTitle',
+            prevSummaryId: 'cvPrevSummary',
+            prevMetaId: 'cvPrevMeta',
+            listSearchId: 'vcSearch',
+            listCountId: 'vcCountText',
+            listEmptyId: 'vcEmptyFilter',
+            lockLabel: 'Tạm khóa',
+            unlockLabel: 'Mở lại'
+        });
     </script>
 }

@@ -4,20 +4,70 @@
     var visibilityFilter = ViewBag.VisibilityFilter as string;
     var star = ViewBag.Star as int?;
     var keyword = ViewBag.Keyword as string;
+    var visibleCount = Model.Count(r => !r.DaAn);
+    var hiddenCount = Model.Count(r => r.DaAn);
+    var lowStarCount = Model.Count(r => r.SoSao <= 2);
 }
 
-<div class="page-heading mb-3">
+<div class="page-heading mb-4">
     <div>
-        <p class="eyebrow mb-1">Quản trị hệ thống</p>
-        <h1 class="mt-0 mb-1">Kiểm duyệt đánh giá</h1>
-        <p class="text-muted small mb-0">Ẩn các đánh giá vi phạm quy chuẩn; điểm trung bình cơ sở/sân được cập nhật tự động tức thì.</p>
+        <a href="/Admin" class="small text-decoration-none">← Tổng quan quản trị</a>
+        <h1 class="mt-1 mb-1">Kiểm duyệt đánh giá</h1>
+        <p class="text-muted mb-0">Rà soát đánh giá sau sử dụng; điểm trung bình cơ sở/sân sẽ tự động tính lại khi ẩn hoặc khôi phục.</p>
     </div>
 </div>
 
-<form method="get" class="card p-3 mb-3">
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-navy">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Kết quả lọc</div>
+                <div class="sb-kpi-value">@Model.Count</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đang hiển thị</div>
+                <div class="sb-kpi-value">@visibleCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon @(hiddenCount > 0 ? "is-red" : "is-navy")">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đã ẩn vi phạm</div>
+                <div class="sb-kpi-value">@hiddenCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-amber">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Đánh giá ≤ 2 sao</div>
+                <div class="sb-kpi-value">@lowStarCount</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<form method="get" class="card p-3 mb-4">
     <div class="row g-2 align-items-end">
-        <div class="col-12 col-md-4">
-            <label class="form-label small fw-semibold" for="adVis">Trạng thái hiển thị</label>
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="adVis">Trạng thái hiển thị</label>
             <select id="adVis" name="visibilityFilter" class="form-select form-select-sm">
                 <option value="" selected="@(string.IsNullOrEmpty(visibilityFilter))">Tất cả</option>
                 <option value="VISIBLE" selected="@(visibilityFilter == "VISIBLE")">Đang hiển thị</option>
@@ -25,7 +75,7 @@
             </select>
         </div>
         <div class="col-6 col-md-2">
-            <label class="form-label small fw-semibold" for="adStar">Số sao</label>
+            <label class="form-label small fw-semibold mb-1" for="adStar">Số sao</label>
             <select id="adStar" name="star" class="form-select form-select-sm">
                 <option value="">Tất cả</option>
                 @for (var s = 5; s >= 1; s--)
@@ -34,19 +84,23 @@
                 }
             </select>
         </div>
-        <div class="col-6 col-md-4">
-            <label class="form-label small fw-semibold" for="adKw">Từ khóa / Mã đơn / Cơ sở</label>
-            <input id="adKw" name="keyword" value="@keyword" class="form-control form-control-sm" placeholder="Tìm nhanh..." />
+        <div class="col-6 col-md-5">
+            <label class="form-label small fw-semibold mb-1" for="adKw">Từ khóa / Mã đơn / Cơ sở</label>
+            <input id="adKw" name="keyword" value="@keyword" class="form-control form-control-sm" placeholder="Nhập nội dung đánh giá, mã đơn hoặc tên cơ sở..." />
         </div>
-        <div class="col-12 col-md-2">
-            <button type="submit" class="btn btn-primary btn-sm w-100">Lọc</button>
+        <div class="col-12 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Lọc</button>
+            @if (!string.IsNullOrEmpty(visibilityFilter) || star.HasValue || !string.IsNullOrWhiteSpace(keyword))
+            {
+                <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+            }
         </div>
     </div>
 </form>
 
 @if (Model.Count == 0)
 {
-    <div class="empty-state">Không tìm thấy đánh giá nào phù hợp.</div>
+    <div class="empty-state py-4">Không tìm thấy đánh giá nào phù hợp bộ lọc hiện tại.</div>
 }
 else
 {
@@ -56,11 +110,19 @@ else
             <article class="sb-review-card">
                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                     <div>
-                        <div class="fw-bold">@r.TenCoSo · <span class="fw-normal">@r.TenSan</span></div>
-                        <div class="small text-muted">Khách: @r.CustomerName (@r.CustomerPhone) · Đơn <code>@r.MaDatSan</code> · @r.NgayTao.ToString("dd/MM/yyyy HH:mm")</div>
+                        <div class="fw-bold">@r.TenCoSo · <span class="fw-normal text-muted">@r.TenSan</span></div>
+                        <div class="small text-muted">
+                            Khách: <strong>@r.CustomerName</strong> (@r.CustomerPhone) · Đơn <code>@r.MaDatSan</code> · @r.NgayTao.ToString("dd/MM/yyyy HH:mm")
+                        </div>
                     </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <span class="sb-rating-badge">@r.SoSao ★</span>
+                        <span class="sb-star-row" aria-label="@r.SoSao trên 5 sao">
+                            @for (var i = 1; i <= 5; i++)
+                            {
+                                <span class="@(i <= r.SoSao ? "" : "is-empty")">★</span>
+                            }
+                        </span>
+                        <span class="sb-rating-badge">@r.SoSao/5</span>
                         <span class="sb-pill @(r.DaAn ? "sb-pill-danger" : "sb-pill-success")">@(r.DaAn ? "Đã ẩn" : "Đang hiện")</span>
                     </div>
                 </div>
@@ -75,8 +137,11 @@ else
                     </div>
                 }
 
-                <div class="pt-2 border-top d-flex justify-content-end">
-                    <form asp-area="Admin" asp-controller="Reviews" asp-action="ToggleHide" method="post">
+                <div class="pt-2 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="small text-muted">
+                        @(r.DaAn ? "Đang bị ẩn khỏi trang cơ sở và không tính vào điểm trung bình." : "Đang công khai trên trang tìm kiếm sân.")
+                    </span>
+                    <form asp-area="Admin" asp-controller="Reviews" asp-action="ToggleHide" method="post" class="m-0">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="reviewId" value="@r.Id" />
                         <input type="hidden" name="hide" value="@(r.DaAn ? "false" : "true")" />
@@ -92,4 +157,3 @@ else
         }
     </div>
 }
-

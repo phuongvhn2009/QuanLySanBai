@@ -72,6 +72,8 @@ public class VouchersController(QuanLySanBaiContext db, IVoucherService vouchers
     public async Task<IActionResult> ToggleActive(long facilityId, long voucherId, bool active)
     {
         await vouchers.ToggleActiveAsync(Actor, voucherId, active, isAdminArea: false);
+        if (string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+            return Json(new { ok = true, active, message = active ? "Đã kích hoạt lại voucher." : "Đã tạm khóa voucher." });
         TempData["SuccessMessage"] = active ? "Đã kích hoạt lại voucher." : "Đã tạm khóa voucher.";
         return RedirectToAction(nameof(Index), new { facilityId });
     }
