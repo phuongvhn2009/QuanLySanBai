@@ -249,6 +249,13 @@ try
     Check((int)response.StatusCode==302 && await Scalar($"SELECT COUNT(*) FROM Thanh_Toan_Don WHERE don_dat_san_id={payOrder}")==1,"O02: repeated HTTP submit is idempotent");
     Check((int)(await client.GetAsync("/CoSo/Orders?facilityId="+(facility+999))).StatusCode==302,"O06: foreign facility list forbidden");
     foreach(var path in new[] {"/CoSo/Configuration/Index/"+facility,"/CoSo/Configuration/Facility/"+facility,"/CoSo/Configuration/Court?facilityId="+facility,"/CoSo/Configuration/Court?facilityId="+facility+"&id="+court,"/CoSo/Configuration/Policy?facilityId="+facility}) { var r=await client.GetAsync(path); if((int)r.StatusCode!=200) Console.WriteLine(await r.Content.ReadAsStringAsync()); Check((int)r.StatusCode==200,"C01-C06 view renders "+path); }
+    {
+        var activePriceId=await With(db=>db.BangGia.AsNoTracking().Where(p=>p.San.CoSoId==facility && p.DangApDung).Select(p=>p.Id).FirstAsync());
+        var stopResp=await Post("/CoSo/Configuration/StopPrice",new() { ["facilityId"]=facility.ToString(),["id"]=activePriceId.ToString() },"/CoSo/Configuration/Index/"+facility);
+        Check((int)stopResp.StatusCode==302 && await Scalar($"SELECT COUNT(*) FROM Bang_Gia WHERE id={activePriceId} AND dang_ap_dung=0")==1,"C04 HTTP: owner stops price row cleanly");
+        var resumeResp=await Post("/CoSo/Configuration/ResumePrice",new() { ["facilityId"]=facility.ToString(),["id"]=activePriceId.ToString() },"/CoSo/Configuration/Index/"+facility);
+        Check((int)resumeResp.StatusCode==302 && await Scalar($"SELECT COUNT(*) FROM Bang_Gia WHERE id={activePriceId} AND dang_ap_dung=1")==1,"C04 HTTP: owner resumes stopped price row cleanly");
+    }
     // HTTP End-to-End Court Image upload -> static serving -> search/detail display -> cleanup delete
     {
         var editHtml=await client.GetStringAsync($"/CoSo/Configuration/Court?facilityId={facility}&id={court}");
@@ -375,9 +382,15 @@ try
     var viOkCreate=await Post("/Bookings/Create",new() { ["CourtId"]=court.ToString(),["SlotId"]=slot.ToString(),["Date"]=tomorrow.AddDays(34).ToString("yyyy-MM-dd"),["PaymentChoice"]="VI_COC" },detail);
     var viOkLoc=viOkCreate.Headers.Location?.ToString() ?? "";
     Check((int)viOkCreate.StatusCode==302 && viOkLoc.StartsWith("/ThanhToan/HoaDon/") && (int)(await client.GetAsync(viOkLoc)).StatusCode==200,"F02 HTTP: Booking with VI_COC when wallet funded pays immediately and renders receipt");
+    var cancelDepCreate=await Post("/Wallet/NapTien",new() { ["Amount"]="50000" },"/Wallet");
+    var cancelDepGwId=(cancelDepCreate.Headers.Location?.ToString() ?? "").Split('/').Last();
+    var cancelDepResp=await Post("/Wallet/CancelDeposit",new() { ["gatewayTxId"]=cancelDepGwId },"/Wallet");
+    Check((int)cancelDepResp.StatusCode==302 && await Scalar($"SELECT COUNT(*) FROM Nap_Tien_Vi WHERE giao_dich_cong_id={cancelDepGwId} AND trang_thai=N'DA_HUY'")==1,"F02 HTTP: CancelDeposit cancels pending wallet QR cleanly");
     await Post("/Account/Logout",new(),"/Account/Profile");
     await Run(async db=> { db.ThanhVienCoSos.Add(new ThanhVienCoSo { CoSoId=facility,NguoiDungId=other,VaiTroNoiBo="NHAN_VIEN",TrangThaiHoatDong=true,NgayThamGia=VietnamTime.Now }); await db.SaveChangesAsync(); });
     await Post("/Account/Login",new() { ["Login"]="0988000003",["Password"]="Cluster4Test123!" },"/Account/Login");
+    var courtsNavHtml=WebUtility.HtmlDecode(await client.GetStringAsync("/Courts"));
+    Check(courtsNavHtml.Contains(">Khách hàng<") && !courtsNavHtml.Contains(">Nhân viên cơ sở<") && !courtsNavHtml.Contains(">Cơ sở làm việc</a>") && !courtsNavHtml.Contains(">Thống kê</a>"),"UI: member with zero permissions hides staff badge and ungranted nav links");
     var employeeHtml=WebUtility.HtmlDecode(await client.GetStringAsync("/CoSo"));
     Check(employeeHtml.Contains("Cơ sở làm việc") && !employeeHtml.Contains("Quản lý sân và cấu hình") && !employeeHtml.Contains(">Quản lý nhân viên</a>") && !employeeHtml.Contains(">Thêm cơ sở</a>"),"UI: staff sees no owner or ungranted member actions");
     Check((int)(await client.GetAsync("/CoSo/Members?coSoId="+facility)).StatusCode==302,"UI: hidden staff action also denied by server");
@@ -389,6 +402,9 @@ try
     Check(staffOrdersHtml.Contains("data-qr-scanner") && staffOrdersHtml.Contains("qr-checkin.js"),"O04 QR HTTP: staff with CHECK_IN sees camera QR scanner");
     var earlyScan=await Post("/CoSo/Orders/ScanCheckIn",new() { ["facilityId"]=facility.ToString(),["code"]=confirmedQrCode },"/CoSo/Orders?facilityId="+facility);
     Check((int)earlyScan.StatusCode==302 && earlyScan.Headers.Location!.ToString().Contains("/CoSo/Orders") && !earlyScan.Headers.Location!.ToString().Contains("/Details/"),"O04 QR HTTP: early ScanCheckIn redirects gracefully back to orders list");
+    Check((int)(await client.GetAsync("/CoSo/Recurring?facilityId="+facility)).StatusCode==200 && (int)(await client.GetAsync("/CoSo/Recurring/Create?facilityId="+facility)).StatusCode==200,"X03 HTTP: Owner /CoSo/Recurring index and create render");
+    var recLookupJson=await client.GetStringAsync($"/CoSo/Recurring/LookupCustomer?facilityId={facility}&phone=0988000002");
+    Check(recLookupJson.Contains("\"found\":true"),"X03 HTTP: Owner LookupCustomer finds active customer");
     // X02 HTTP End-to-End: Owner voucher CRUD -> Customer PreviewVoucher -> Zero-amount instant confirm booking -> Denied checks
     {
         Check((int)(await client.GetAsync("/CoSo/Vouchers?facilityId="+facility)).StatusCode==200,"X02 HTTP: Owner /CoSo/Vouchers renders");
@@ -429,7 +445,16 @@ try
             "X02 HTTP: Booking with FREE_CONFIRM & 100% voucher auto-confirms 0đ order");
         var freeOrderPage=WebUtility.HtmlDecode(await client.GetStringAsync(freeHttpLoc));
         Check(freeOrderPage.Contains("HTTPZERO"),"X02 HTTP: Bookings/Details renders applied voucher badge");
+        Check((int)(await client.GetAsync("/LichCoDinh")).StatusCode==200 && (int)(await client.GetAsync("/LichCoDinh/Create")).StatusCode==200,"X03 HTTP: Customer /LichCoDinh index and create render");
     }
+    Check(ProfanityFilter.ContainsProfanity("Sân làm ăn như chó chết, đm")
+        && ProfanityFilter.ContainsProfanity("Thái độ phục vụ oc cho mat day")
+        && ProfanityFilter.ContainsProfanity("Chửi bậy kiểu đ.ị.t hoặc f.u.c.k")
+        && ProfanityFilter.ContainsProfanity("Gõ cách chữ f u c k và v c l")
+        && ProfanityFilter.ContainsProfanity("Che ký tự f*ck và l*n và sh1t"),
+        "X04: ProfanityFilter blocks Vietnamese/English slurs and evasion variants");
+    Check(!ProfanityFilter.ContainsProfanity("Sân buổi tối cực kỳ thoáng mát, bán nước lon 330ml và cho thuê vợt tốt, đi chơi vui vẻ."),
+        "X04: ProfanityFilter avoids false positives on normal Vietnamese reviews");
     await Run(async db=> { var seed=new DevelopmentSeeder(db,hasher); await seed.Seed(); await seed.Seed(); });
     Check(await Scalar("SELECT COUNT(*) FROM Nguoi_Dung WHERE email='owner@qlsb.example.test'")==1,"C06: development seed idempotent");
     Console.WriteLine($"ALL {count} CHECKS PASSED. Disposable database: {database}");

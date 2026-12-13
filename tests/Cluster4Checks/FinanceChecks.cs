@@ -804,6 +804,44 @@ public static class FinanceChecks
                 "O05/F01 Security: Cancelling order closes open KHOI_TAO VietQR");
         }
 
+        // Wallet CancelDeposit & CancelWithdrawal safety checks
+        {
+            await using var dbW = new QuanLySanBaiContext(options);
+            var wSvc = MakeWalletSvc(dbW);
+            var cancelDepGwId = await wSvc.CreateDepositQr(other, 30000m);
+            await Reject(() => wSvc.CancelDeposit(customer, cancelDepGwId), "F02 Security: stranger cannot cancel wallet deposit");
+            await wSvc.CancelDeposit(other, cancelDepGwId);
+            Check((await dbW.NapTienVis.AsNoTracking().SingleAsync(n => n.GiaoDichCongId == cancelDepGwId)).TrangThai == "DA_HUY"
+                && (await dbW.GiaoDichCongThanhToans.AsNoTracking().SingleAsync(g => g.Id == cancelDepGwId)).TrangThai == "DA_HUY",
+                "F02: User can cancel pending KHOI_TAO wallet deposit cleanly");
+            await Reject(() => wSvc.CancelDeposit(other, cancelDepGwId), "F02: Double deposit cancel rejected");
+
+            var ownerW = await wSvc.GetOrCreateWallet(owner);
+            if (ownerW.SoDuKhaDung < 15000m)
+            {
+                dbW.GiaoDichVis.Add(WalletService.CreateLedgerEntry(ownerW, "NAP", 20000m, $"TEST_TOPUP:{Guid.NewGuid():N}", "Test topup", VietnamTime.Now));
+                await dbW.SaveChangesAsync();
+            }
+            var beforeAvail = ownerW.SoDuKhaDung;
+            var beforeFrozen = ownerW.SoDuDongBang;
+            var cancelWdId = await wSvc.RequestWithdrawal(owner, new WithdrawForm
+            {
+                Amount = 15000m,
+                BankName = "MBBank",
+                AccountNumber = "0123456789",
+                AccountHolder = "CHU SAN TEST",
+                Key = Guid.NewGuid().ToString("N")
+            });
+            await Reject(() => wSvc.CancelWithdrawal(customer, cancelWdId), "F05 Security: stranger cannot cancel withdrawal");
+            await wSvc.CancelWithdrawal(owner, cancelWdId);
+            var ownerAfter = await dbW.ViNguoiDungs.AsNoTracking().SingleAsync(w => w.NguoiDungId == owner);
+            var wdAfter = await dbW.YeuCauRutTiens.AsNoTracking().SingleAsync(w => w.Id == cancelWdId);
+            Check(ownerAfter.SoDuKhaDung == beforeAvail && ownerAfter.SoDuDongBang == beforeFrozen && wdAfter.TrangThai == "DA_HUY",
+                "F05: Owner can cancel CHO_DUYET withdrawal and restore frozen funds to available");
+            await Reject(() => wSvc.ProcessWithdrawal(admin, new ProcessWithdrawalForm { RequestId = cancelWdId, Approve = true }),
+                "F05 Security: admin cannot approve user-cancelled withdrawal");
+        }
+
         return count;
     }
 

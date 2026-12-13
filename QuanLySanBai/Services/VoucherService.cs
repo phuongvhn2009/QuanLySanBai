@@ -968,8 +968,8 @@ public class VoucherService(
         if (form.ChiApDungGioThapDiem && (form.GioThapDiemTu.HasValue != form.GioThapDiemDen.HasValue))
             throw new BusinessException("Vui lòng nhập đầy đủ cả Giờ bắt đầu và Giờ kết thúc khung thấp điểm (hoặc để trống cả hai để dùng mặc định 05:00–16:00).");
 
-        if (form.GioThapDiemTu.HasValue && form.GioThapDiemDen.HasValue && form.GioThapDiemTu.Value >= form.GioThapDiemDen.Value)
-            throw new BusinessException("Khung giờ thấp điểm: Giờ bắt đầu phải nhỏ hơn Giờ kết thúc.");
+        if (form.GioThapDiemTu.HasValue && form.GioThapDiemDen.HasValue && !VietnamTime.ValidHours(form.GioThapDiemTu.Value, form.GioThapDiemDen.Value))
+            throw new BusinessException("Khung giờ thấp điểm: Giờ bắt đầu phải nhỏ hơn Giờ kết thúc (24:00 ở giờ kết thúc nghĩa là hết ngày).");
 
         string loaiPhatHanh;
         long? coSoId;

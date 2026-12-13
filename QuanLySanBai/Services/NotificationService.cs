@@ -31,7 +31,7 @@ public interface INotificationService
         string? loaiThamChieu = null);
 
     Task<int> DemChuaDocAsync(long nguoiDungId);
-    Task<DanhSachThongBaoVM> LayDanhSachAsync(long nguoiDungId, int page = 1, int pageSize = 15);
+    Task<DanhSachThongBaoVM> LayDanhSachAsync(long nguoiDungId, int page = 1, int pageSize = 15, string? filter = null, string? loai = null);
     Task<List<ThongBaoItemVM>> LayMoiNhatAsync(long nguoiDungId, int take = 5);
     Task<bool> DanhDauDaDocAsync(long thongBaoId, long nguoiDungId);
     Task<int> DanhDauTatCaDaDocAsync(long nguoiDungId);
@@ -103,6 +103,7 @@ public class NotificationService(
                     DuongDanDieuHuong = entity.DuongDanDieuHuong,
                     DaDoc = entity.DaDoc,
                     ThoiGianHienThi = entity.NgayTao.ToString("dd/MM/yyyy HH:mm"),
+                    ThoiGianTuongDoi = "Vừa xong",
                     UnreadCount = unreadCount
                 });
             }
@@ -153,13 +154,23 @@ public class NotificationService(
             .ToListAsync();
     }
 
-    public async Task<DanhSachThongBaoVM> LayDanhSachAsync(long nguoiDungId, int page = 1, int pageSize = 15)
+    public async Task<DanhSachThongBaoVM> LayDanhSachAsync(long nguoiDungId, int page = 1, int pageSize = 15, string? filter = null, string? loai = null)
     {
         if (nguoiDungId <= 0)
             return new DanhSachThongBaoVM();
 
         var safeSize = Math.Clamp(pageSize, 5, 50);
-        var query = db.ThongBaos.AsNoTracking().Where(t => t.NguoiDungId == nguoiDungId);
+        var normalizedFilter = string.Equals(filter, "unread", StringComparison.OrdinalIgnoreCase) ? "unread" : "all";
+        var normalizedType = string.IsNullOrWhiteSpace(loai) ? null : loai.Trim().ToUpperInvariant();
+
+        var baseQuery = db.ThongBaos.AsNoTracking().Where(t => t.NguoiDungId == nguoiDungId);
+        var totalAllCount = await baseQuery.CountAsync();
+        var query = baseQuery;
+        if (normalizedFilter == "unread")
+            query = query.Where(t => !t.DaDoc);
+        if (normalizedType is not null)
+            query = query.Where(t => t.LoaiThongBao == normalizedType);
+
         var total = await query.CountAsync();
         var totalPages = total <= 0 ? 1 : (int)Math.Ceiling((double)total / safeSize);
         var safePage = Math.Clamp(page, 1, totalPages);
@@ -187,9 +198,12 @@ public class NotificationService(
         {
             Items = items,
             UnreadCount = unreadCount,
+            TotalAllCount = totalAllCount,
             Page = safePage,
             PageSize = safeSize,
-            TotalCount = total
+            TotalCount = total,
+            Filter = normalizedFilter,
+            Loai = normalizedType
         };
     }
 

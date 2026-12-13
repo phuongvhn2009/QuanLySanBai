@@ -34,4 +34,20 @@ public class WalletController(WalletService walletService) : Controller
         TempData["SuccessMessage"] = "Đã tạo yêu cầu rút tiền và tạm giữ số dư chờ duyệt.";
         return RedirectToAction(nameof(Index));
     }
+
+    [HttpPost]
+    public async Task<IActionResult> CancelDeposit(long gatewayTxId)
+    {
+        await walletService.CancelDeposit(Actor, gatewayTxId);
+        TempData["SuccessMessage"] = "Đã hủy yêu cầu nạp tiền chưa thanh toán.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CancelWithdrawal(long requestId)
+    {
+        await walletService.CancelWithdrawal(Actor, requestId);
+        TempData["SuccessMessage"] = "Đã hủy yêu cầu rút tiền và hoàn số dư tạm giữ về số dư khả dụng.";
+        return RedirectToAction(nameof(Index));
+    }
 }

@@ -29,7 +29,7 @@ public class DevelopmentSeeder(QuanLySanBaiContext db, IPasswordHasher<NguoiDung
         db.CoSos.Add(c); await db.SaveChangesAsync();
         db.ThanhVienCoSos.Add(new ThanhVienCoSo { CoSoId=c.Id,NguoiDungId=owner.Id,VaiTroNoiBo="CHU_SAN",TrangThaiHoatDong=true,NgayThamGia=VietnamTime.Now });
         var sport=await db.MonTheThaos.FirstAsync(m=>m.MaMon=="CAU_LONG");
-        var type=new LoaiSan { MonTheThaoId=sport.Id,TenLoai="Cầu lông demo",SucChuaNguoi=4 }; db.LoaiSans.Add(type); await db.SaveChangesAsync();
+        var type=new LoaiSan { MonTheThaoId=sport.Id,TenLoai="Sân cầu lông tiêu chuẩn",SucChuaNguoi=4 }; db.LoaiSans.Add(type); await db.SaveChangesAsync();
         var court=new San { CoSoId=c.Id,LoaiSanId=type.Id,TenSan="Sân demo 1",DangHoatDong=true,NgayTao=VietnamTime.Now,NgayCapNhat=VietnamTime.Now }; db.Sans.Add(court); await db.SaveChangesAsync();
         db.KhungGioMacDinhs.AddRange(new KhungGioMacDinh { CoSoId=c.Id,GioBatDau=new(18,0),GioKetThuc=new(19,0) },new KhungGioMacDinh { CoSoId=c.Id,GioBatDau=new(23,0),GioKetThuc=TimeOnly.MinValue }); await db.SaveChangesAsync();
         foreach(var slot in await db.KhungGioMacDinhs.Where(k=>k.CoSoId==c.Id).ToListAsync()) for(int day=1;day<=7;day++) db.BangGia.Add(new BangGium { SanId=court.Id,KhungGioId=slot.Id,ThuTrongTuan=day,GiaThue=150000,TienCocToiThieu=50000,NgayHieuLucTu=VietnamTime.Today,DangApDung=true });

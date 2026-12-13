@@ -33,6 +33,136 @@ public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> opt
         }
         return new(court,date,now,result,policy);
     }
+    public async Task<Dictionary<long, (int OpenCount, string NextOpenTime)>> BatchDaySummaries(IReadOnlyList<San> courts, DateOnly date)
+    {
+        var result = new Dictionary<long, (int OpenCount, string NextOpenTime)>();
+        if (courts.Count == 0) return result;
+
+        var now = await ServerNow();
+        var today = DateOnly.FromDateTime(now);
+        var weekday = VietnamTime.Weekday(date);
+        var courtIds = courts.Select(c => c.Id).Distinct().ToList();
+        var coSoIds = courts.Select(c => c.CoSoId).Distinct().ToList();
+        var dayStart = date.ToDateTime(TimeOnly.MinValue);
+        var dayEnd = date.AddDays(1).ToDateTime(TimeOnly.MinValue);
+
+        var hoursMap = (await db.LichHoatDongCoSos.AsNoTracking()
+            .Where(h => coSoIds.Contains(h.CoSoId) && h.ThuTrongTuan == weekday)
+            .ToListAsync())
+            .ToDictionary(h => h.CoSoId);
+
+        var slotsByCoSo = (await db.KhungGioMacDinhs.AsNoTracking()
+            .Where(k => coSoIds.Contains(k.CoSoId))
+            .OrderBy(k => k.GioBatDau)
+            .ToListAsync())
+            .GroupBy(k => k.CoSoId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var pricesBySan = (await db.BangGia.AsNoTracking()
+            .Where(p => courtIds.Contains(p.SanId)
+                && p.DangApDung
+                && p.ThuTrongTuan == weekday
+                && p.NgayHieuLucTu <= date
+                && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date))
+            .ToListAsync())
+            .GroupBy(p => p.SanId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var policies = await db.ChinhSachHuyDois.AsNoTracking()
+            .Include(p => p.MucPhiHuyDois)
+            .Where(p => coSoIds.Contains(p.CoSoId)
+                && p.NgayHieuLucTu <= today
+                && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= today))
+            .ToListAsync();
+        var validPolicyCoSo = new HashSet<long>();
+        foreach (var grp in policies.GroupBy(p => p.CoSoId))
+        {
+            if (grp.Count() != 1) continue;
+            var pol = grp.First();
+            try
+            {
+                FacilityService.ValidateFees(pol.MucPhiHuyDois.Select(f => new FeeForm
+                {
+                    From = f.SoGioTuTruocTran,
+                    Until = f.SoGioDenTruocTran,
+                    CancelPercent = f.TiLePhiHuy,
+                    ChangePercent = f.TiLePhiDoi
+                }).ToList());
+                validPolicyCoSo.Add(grp.Key);
+            }
+            catch (BusinessException) { }
+        }
+
+        var locksBySan = (await db.LichKhoaSans.AsNoTracking()
+            .Where(l => courtIds.Contains(l.SanId)
+                && l.TrangThai == "DANG_AP_DUNG"
+                && l.BatDauLuc < dayEnd
+                && l.KetThucLuc > dayStart)
+            .ToListAsync())
+            .GroupBy(l => l.SanId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var bookingsBySan = (await db.ChiTietDatSans.AsNoTracking()
+            .Where(c => courtIds.Contains(c.SanId)
+                && c.NgaySuDung == date
+                && (c.TrangThaiSlot == "DA_XAC_NHAN"
+                    || c.TrangThaiSlot == "DA_CHECK_IN"
+                    || c.TrangThaiSlot == "HOAN_THANH"
+                    || c.TrangThaiSlot == "VANG_MAT"
+                    || (c.TrangThaiSlot == "GIU_CHO" && c.DonDatSan.ThoiGianHetHanGiuCho > now)))
+            .Select(c => new { c.SanId, c.GioBatDau, c.GioKetThuc })
+            .ToListAsync())
+            .GroupBy(c => c.SanId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var court in courts)
+        {
+            if (court.DangBaoTri || !validPolicyCoSo.Contains(court.CoSoId))
+            {
+                result[court.Id] = (0, "");
+                continue;
+            }
+            hoursMap.TryGetValue(court.CoSoId, out var hours);
+            if (hours?.NghiCaNgay == true)
+            {
+                result[court.Id] = (0, "");
+                continue;
+            }
+            if (!slotsByCoSo.TryGetValue(court.CoSoId, out var slots) || slots.Count == 0)
+            {
+                result[court.Id] = (0, "");
+                continue;
+            }
+
+            var prices = pricesBySan.GetValueOrDefault(court.Id) ?? [];
+            var locks = locksBySan.GetValueOrDefault(court.Id) ?? [];
+            var bks = bookingsBySan.GetValueOrDefault(court.Id);
+            var openMin = hours?.GioMoCua ?? court.CoSo.GioMoCua;
+            var closeEnd = VietnamTime.End(date, hours?.GioDongCua ?? court.CoSo.GioDongCua);
+
+            int openCount = 0;
+            string nextOpen = "";
+            foreach (var k in slots)
+            {
+                var start = VietnamTime.Start(date, k.GioBatDau);
+                var end = VietnamTime.End(date, k.GioKetThuc);
+                if (k.GioBatDau < openMin || end > closeEnd || start <= now) continue;
+                if (locks.Any(l => l.BatDauLuc < end && start < l.KetThucLuc)) continue;
+                if (bks is not null && bks.Any(b => VietnamTime.Start(date, b.GioBatDau) < end && start < VietnamTime.End(date, b.GioKetThuc))) continue;
+                if (!prices.Any(p => p.KhungGioId == k.Id)) continue;
+
+                openCount++;
+                if (nextOpen.Length == 0)
+                {
+                    var endTxt = k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm");
+                    nextOpen = $"{k.GioBatDau:HH\\:mm}–{endTxt}";
+                }
+            }
+            result[court.Id] = (openCount, nextOpen);
+        }
+
+        return result;
+    }
     public Task<DateTime> ServerNow() => db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync();
     public async Task<long> Book(long actor, BookingForm form, CancellationToken ct=default)
     {

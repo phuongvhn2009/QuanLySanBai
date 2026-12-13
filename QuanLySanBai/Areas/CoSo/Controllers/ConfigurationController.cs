@@ -12,7 +12,11 @@ public class ConfigurationController(QuanLySanBaiContext db, FacilityService ser
     private long Actor => AccessService.UserId(User);
     private IActionResult Done(long id) { TempData["SuccessMessage"] = "Đã lưu cấu hình."; return RedirectToAction(nameof(Index), new { id }); }
     private IActionResult Invalid() => throw new BusinessException("Dữ liệu biểu mẫu không hợp lệ. Hãy quay lại và kiểm tra các trường.");
-    public async Task<IActionResult> Index(long id) => View(await service.Dashboard(Actor,id));
+    public async Task<IActionResult> Index(long id, string? tab = null)
+    {
+        ViewBag.RequestedTab = tab;
+        return View(await service.Dashboard(Actor, id));
+    }
     [HttpGet] public async Task<IActionResult> Facility(long id=0)
     {
         if (id==0) return View(new FacilityForm());
@@ -92,10 +96,14 @@ public class ConfigurationController(QuanLySanBaiContext db, FacilityService ser
         TempData["SuccessMessage"] = "Đã xóa ảnh khỏi thư viện sân.";
         return RedirectToAction(nameof(Court), new { facilityId, id = courtId });
     }
-    [HttpPost] public async Task<IActionResult> Hours(HoursForm model) { if(!ModelState.IsValid) return Invalid(); await service.SaveHours(Actor,model); return Done(model.FacilityId); }
-    [HttpPost] public async Task<IActionResult> Slot(SlotForm model) { if(!ModelState.IsValid) return Invalid(); await service.AddSlot(Actor,model); return Done(model.FacilityId); }
-    [HttpPost] public async Task<IActionResult> Price(PriceForm model) { if(!ModelState.IsValid) return Invalid(); await service.AddPrice(Actor,model); return Done(model.FacilityId); }
-    [HttpPost] public async Task<IActionResult> StopPrice(long facilityId,long id) { await service.StopPrice(Actor,facilityId,id); return Done(facilityId); }
+    [HttpPost] public async Task<IActionResult> Hours(HoursForm model) { if(!ModelState.IsValid) return Invalid(); await service.SaveHours(Actor,model); TempData["SuccessMessage"] = "Đã lưu giờ hoạt động."; return RedirectToAction(nameof(Index), new { id = model.FacilityId, tab = "hours" }); }
+    [HttpPost] public async Task<IActionResult> Slot(SlotForm model) { if(!ModelState.IsValid) return Invalid(); await service.AddSlot(Actor,model); TempData["SuccessMessage"] = "Đã thêm khung giờ mới."; return RedirectToAction(nameof(Index), new { id = model.FacilityId, tab = "hours" }); }
+    [HttpPost] public async Task<IActionResult> DeleteSlot(long facilityId, int id) { await service.DeleteSlot(Actor, facilityId, id); TempData["SuccessMessage"] = "Đã xóa khung giờ mặc định."; return RedirectToAction(nameof(Index), new { id = facilityId, tab = "hours" }); }
+    [HttpPost] public async Task<IActionResult> DeleteUnusedSlots(long facilityId) { var (deleted, kept) = await service.DeleteUnusedSlots(Actor, facilityId); TempData["SuccessMessage"] = kept > 0 ? $"Đã xóa {deleted} khung giờ trống (giữ lại {kept} khung đã có đơn)." : $"Đã xóa {deleted} khung giờ trống."; return RedirectToAction(nameof(Index), new { id = facilityId, tab = "hours" }); }
+    [HttpPost] public async Task<IActionResult> GenerateSlots(long facilityId, TimeOnly start, TimeOnly end, int stepMinutes = 60) { var added = await service.GenerateSlots(Actor, facilityId, start, end, stepMinutes); TempData["SuccessMessage"] = $"Đã tạo tự động {added} khung giờ mới."; return RedirectToAction(nameof(Index), new { id = facilityId, tab = "hours" }); }
+    [HttpPost] public async Task<IActionResult> Price(PriceForm model) { if(!ModelState.IsValid) return Invalid(); await service.AddPrice(Actor,model); TempData["SuccessMessage"] = "Đã lưu bảng giá thành công."; return RedirectToAction(nameof(Index), new { id = model.FacilityId }); }
+    [HttpPost] public async Task<IActionResult> StopPrice(long facilityId,long id) { await service.StopPrice(Actor,facilityId,id); TempData["SuccessMessage"] = "Đã tạm tắt mức giá. Dòng giá cũ vẫn được giữ để đối soát đơn trước đó."; return RedirectToAction(nameof(Index), new { id = facilityId }); }
+    [HttpPost] public async Task<IActionResult> ResumePrice(long facilityId,long id) { await service.ResumePrice(Actor,facilityId,id); TempData["SuccessMessage"] = "Đã bật áp dụng lại mức giá thành công."; return RedirectToAction(nameof(Index), new { id = facilityId }); }
     [HttpGet] public async Task<IActionResult> Policy(long facilityId) { await service.Owned(Actor,facilityId); return View(new PolicyForm { FacilityId=facilityId }); }
     [HttpPost] public async Task<IActionResult> Policy(PolicyForm model) { if(!ModelState.IsValid) return View(model); await service.AddPolicy(Actor,model); return Done(model.FacilityId); }
     [HttpPost] public async Task<IActionResult> ClosePolicy(long facilityId,long id,DateOnly until) { if(!ModelState.IsValid) return Invalid(); await service.ClosePolicy(Actor,facilityId,id,until); return Done(facilityId); }

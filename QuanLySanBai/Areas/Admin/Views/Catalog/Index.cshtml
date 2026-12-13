@@ -4,79 +4,215 @@
 @{
     ViewData["Title"] = "Danh mục thể thao";
     var types = ViewBag.Types as List<LoaiSan> ?? new();
+    var activeSports = Model.Count(s => s.TrangThai);
 }
 
-<div class="mb-4">
-    <h1 class="mb-1">Danh mục thể thao</h1>
-    <p class="text-muted mb-0">Quản lý môn thể thao và loại sân (kèm ảnh minh họa mặc định) áp dụng cho toàn hệ thống.</p>
+<div class="page-heading mb-4">
+    <div>
+        <a href="/Admin" class="small text-decoration-none">← Tổng quan quản trị</a>
+        <h1 class="mt-1 mb-1">Danh mục thể thao</h1>
+        <p class="text-muted mb-0">Quản lý bộ môn thể thao, sức chứa loại sân và ảnh minh họa mặc định toàn hệ thống.</p>
+    </div>
 </div>
 
-<div class="card p-4 mb-4">
-    <h2 class="h5 mt-0 mb-3">Môn thể thao</h2>
-    @foreach (var s in Model)
-    {
-        <details class="editor-section">
-            <summary>@s.TenMon <span class="sb-pill @(s.TrangThai ? "sb-pill-success" : "sb-pill-neutral") ms-2">@(s.TrangThai ? "Hoạt động" : "Ngừng hoạt động")</span></summary>
-            <form asp-action="Sport" method="post" class="border p-3 mt-2 mb-1">
-                <input name="Id" value="@s.Id" type="hidden" />
-                <label>Mã <input name="Code" value="@s.MaMon" required maxlength="50" /></label>
-                <label>Tên <input name="Name" value="@s.TenMon" required maxlength="100" /></label>
-                <label><input name="Active" type="checkbox" value="true" checked="@s.TrangThai" /><input name="Active" type="hidden" value="false" /> Hoạt động</label>
-                <button class="btn btn-primary btn-sm">Lưu thay đổi</button>
-            </form>
-        </details>
-    }
-    <form asp-action="Sport" method="post" class="border p-3 mt-2">
-        <div class="small fw-semibold text-muted mb-2">Thêm môn thể thao mới</div>
-        <label>Mã mới <input name="Code" required maxlength="50" /></label>
-        <label>Tên <input name="Name" required maxlength="100" /></label>
-        <input name="Active" value="true" type="hidden" />
-        <button class="btn btn-primary btn-sm">Thêm môn</button>
-    </form>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Môn đang hoạt động</div>
+                <div class="sb-kpi-value">@activeSports <span class="fs-6 fw-normal text-muted">/ @Model.Count</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-navy">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Loại sân chuẩn</div>
+                <div class="sb-kpi-value">@types.Count</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-icon is-amber">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+            </div>
+            <div>
+                <div class="sb-kpi-label">Môn ngừng áp dụng</div>
+                <div class="sb-kpi-value">@(Model.Count - activeSports)</div>
+            </div>
+        </div>
+    </div>
 </div>
 
-<div class="card p-4">
-    <h2 class="h5 mt-0 mb-3">Loại sân &amp; Ảnh minh họa mặc định</h2>
-    @foreach (var t in types)
-    {
-        var typeImg = CourtImageResolver.ForCourtType(t, t.MonTheThao);
-        <details class="editor-section">
-            <summary class="d-flex align-items-center gap-3">
-                <span class="sb-mini-thumb"><img src="@typeImg" alt="@t.TenLoai" loading="lazy" /></span>
-                <span>
-                    <strong>@t.TenLoai</strong>
-                    <span class="sb-pill sb-pill-info ms-2">@t.MonTheThao.TenMon</span>
-                    <span class="small text-muted ms-1">Sức chứa: @t.SucChuaNguoi người</span>
-                </span>
-            </summary>
-            <form asp-action="CourtType" method="post" class="border p-3 mt-2 mb-1">
-                <input name="Id" value="@t.Id" type="hidden" />
-                <label>Môn
-                    <select name="SportId">
-                        @foreach (var s in Model)
-                        {
-                            <option value="@s.Id" selected="@(s.Id == t.MonTheThaoId)">@s.TenMon</option>
-                        }
-                    </select>
-                </label>
-                <label>Tên <input name="Name" value="@t.TenLoai" required /></label>
-                <label>Sức chứa <input name="Capacity" type="number" min="1" value="@t.SucChuaNguoi" required /></label>
-                <button class="btn btn-primary btn-sm">Lưu thay đổi</button>
-            </form>
-        </details>
-    }
-    <form asp-action="CourtType" method="post" class="border p-3 mt-2">
-        <div class="small fw-semibold text-muted mb-2">Thêm loại sân mới</div>
-        <label>Môn
-            <select name="SportId">
+<div class="row g-4">
+    <div class="col-12 col-lg-5">
+        <div class="card p-3 p-md-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 m-0">Môn thể thao</h2>
+                <span class="small text-muted">@Model.Count môn</span>
+            </div>
+
+            <div class="d-flex flex-column gap-2 mb-3">
                 @foreach (var s in Model)
                 {
-                    <option value="@s.Id">@s.TenMon</option>
+                    <details class="sb-price-court-card">
+                        <summary class="sb-price-court-summary py-2 px-3">
+                            <div>
+                                <div class="fw-semibold">@s.TenMon</div>
+                                <div class="small text-muted">Mã: <code>@s.MaMon</code></div>
+                            </div>
+                            <span class="sb-pill @(s.TrangThai ? "sb-pill-success" : "sb-pill-neutral")">
+                                @(s.TrangThai ? "Hoạt động" : "Ngừng hoạt động")
+                            </span>
+                        </summary>
+                        <form asp-action="Sport" method="post" class="p-3 border-top bg-light">
+                            <input name="Id" value="@s.Id" type="hidden" />
+                            <div class="row g-2 mb-2">
+                                <div class="col-5">
+                                    <label class="form-label small fw-semibold mb-1">Mã môn</label>
+                                    <input name="Code" value="@s.MaMon" class="form-control form-control-sm text-uppercase" required maxlength="50" />
+                                </div>
+                                <div class="col-7">
+                                    <label class="form-label small fw-semibold mb-1">Tên môn</label>
+                                    <input name="Name" value="@s.TenMon" class="form-control form-control-sm" required maxlength="100" />
+                                </div>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mt-2">
+                                <label class="form-check d-flex align-items-center gap-2 small m-0">
+                                    <input name="Active" class="form-check-input m-0" type="checkbox" value="true" checked="@s.TrangThai" />
+                                    <input name="Active" type="hidden" value="false" />
+                                    <span>Cho phép đặt lịch</span>
+                                </label>
+                                <button class="btn btn-primary btn-sm">Lưu thay đổi</button>
+                            </div>
+                        </form>
+                    </details>
                 }
-            </select>
-        </label>
-        <label>Tên loại mới <input name="Name" required maxlength="100" /></label>
-        <label>Sức chứa <input name="Capacity" type="number" min="1" value="10" required /></label>
-        <button class="btn btn-primary btn-sm">Thêm loại sân</button>
-    </form>
+            </div>
+
+            <form asp-action="Sport" method="post" class="p-3 rounded-3 border bg-light">
+                <div class="small fw-bold mb-2">Thêm môn thể thao mới</div>
+                <div class="row g-2 mb-2">
+                    <div class="col-5">
+                        <label class="form-label small mb-1" for="newSportCode">Mã mới</label>
+                        <input id="newSportCode" name="Code" class="form-control form-control-sm text-uppercase" placeholder="VD: PADEL" required maxlength="50" />
+                    </div>
+                    <div class="col-7">
+                        <label class="form-label small mb-1" for="newSportName">Tên môn</label>
+                        <input id="newSportName" name="Name" class="form-control form-control-sm" placeholder="VD: Padel" required maxlength="100" />
+                    </div>
+                </div>
+                <input name="Active" value="true" type="hidden" />
+                <button class="btn btn-primary btn-sm w-100">+ Thêm môn thể thao</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="card p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h2 class="h5 m-0">Loại sân &amp; Ảnh minh họa mặc định</h2>
+                <select id="ctSportFilter" class="form-select form-select-sm" style="width:auto;min-width:160px">
+                    <option value="">Tất cả môn (@types.Count)</option>
+                    @foreach (var s in Model)
+                    {
+                        <option value="@s.Id">@s.TenMon</option>
+                    }
+                </select>
+            </div>
+
+            <div class="d-flex flex-column gap-2 mb-3" id="ctListWrap">
+                @foreach (var t in types)
+                {
+                    var typeImg = CourtImageResolver.ForCourtType(t, t.MonTheThao);
+                    <details class="sb-price-court-card" data-sport-id="@t.MonTheThaoId">
+                        <summary class="sb-price-court-summary py-2 px-3">
+                            <div class="d-flex align-items-center gap-3 min-w-0">
+                                <span class="sb-mini-thumb flex-shrink-0"><img src="@typeImg" alt="@t.TenLoai" loading="lazy" /></span>
+                                <div class="min-w-0">
+                                    <div class="fw-semibold text-truncate">@t.TenLoai</div>
+                                    <div class="small text-muted">Sức chứa chuẩn: <strong>@t.SucChuaNguoi</strong> người</div>
+                                </div>
+                            </div>
+                            <span class="sb-pill sb-pill-info">@t.MonTheThao.TenMon</span>
+                        </summary>
+                        <form asp-action="CourtType" method="post" class="p-3 border-top bg-light">
+                            <input name="Id" value="@t.Id" type="hidden" />
+                            <div class="row g-2 align-items-end">
+                                <div class="col-12 col-sm-4">
+                                    <label class="form-label small fw-semibold mb-1">Môn thể thao</label>
+                                    <select name="SportId" class="form-select form-select-sm">
+                                        @foreach (var s in Model)
+                                        {
+                                            <option value="@s.Id" selected="@(s.Id == t.MonTheThaoId)">@s.TenMon</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-7 col-sm-5">
+                                    <label class="form-label small fw-semibold mb-1">Tên loại sân</label>
+                                    <input name="Name" value="@t.TenLoai" class="form-control form-control-sm" required maxlength="100" />
+                                </div>
+                                <div class="col-5 col-sm-3">
+                                    <label class="form-label small fw-semibold mb-1">Sức chứa</label>
+                                    <input name="Capacity" type="number" min="1" max="1000" value="@t.SucChuaNguoi" class="form-control form-control-sm" required />
+                                </div>
+                            </div>
+                            <div class="mt-2 text-end">
+                                <button class="btn btn-primary btn-sm">Lưu thay đổi</button>
+                            </div>
+                        </form>
+                    </details>
+                }
+            </div>
+
+            <form asp-action="CourtType" method="post" class="p-3 rounded-3 border bg-light">
+                <div class="small fw-bold mb-2">Thêm loại sân mới</div>
+                <div class="row g-2 align-items-end">
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label small mb-1" for="newCtSport">Môn thể thao</label>
+                        <select id="newCtSport" name="SportId" class="form-select form-select-sm">
+                            @foreach (var s in Model)
+                            {
+                                <option value="@s.Id">@s.TenMon</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-7 col-sm-5">
+                        <label class="form-label small mb-1" for="newCtName">Tên loại mới</label>
+                        <input id="newCtName" name="Name" class="form-control form-control-sm" placeholder="VD: Sân 7 người" required maxlength="100" />
+                    </div>
+                    <div class="col-5 col-sm-3">
+                        <label class="form-label small mb-1" for="newCtCap">Sức chứa</label>
+                        <input id="newCtCap" name="Capacity" type="number" min="1" max="1000" value="10" class="form-control form-control-sm" required />
+                    </div>
+                </div>
+                <div class="mt-2 text-end">
+                    <button class="btn btn-primary btn-sm">+ Thêm loại sân</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const filterEl = document.getElementById('ctSportFilter');
+            const items = document.querySelectorAll('#ctListWrap details[data-sport-id]');
+            if (!filterEl) return;
+            filterEl.addEventListener('change', () => {
+                const val = filterEl.value;
+                items.forEach(el => {
+                    el.classList.toggle('d-none', !!val && el.dataset.sportId !== val);
+                });
+            });
+        })();
+    </script>
+}

@@ -9,10 +9,10 @@ public class ThongBaoController(INotificationService notifications) : Controller
 {
     [HttpGet]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> Index(int page = 1)
+    public async Task<IActionResult> Index(int page = 1, string? filter = null, string? type = null)
     {
         var userId = AccessService.UserId(User);
-        var model = await notifications.LayDanhSachAsync(userId, page, 15);
+        var model = await notifications.LayDanhSachAsync(userId, page, 15, filter, type);
         return View(model);
     }
 
@@ -22,7 +22,7 @@ public class ThongBaoController(INotificationService notifications) : Controller
     {
         var userId = AccessService.UserId(User);
         var unreadCount = await notifications.DemChuaDocAsync(userId);
-        var items = await notifications.LayMoiNhatAsync(userId, 5);
+        var items = await notifications.LayMoiNhatAsync(userId, 8);
         return Json(new
         {
             unreadCount,
@@ -35,7 +35,8 @@ public class ThongBaoController(INotificationService notifications) : Controller
                 i.NhanLoai,
                 i.DuongDanDieuHuong,
                 i.DaDoc,
-                i.ThoiGianHienThi
+                i.ThoiGianHienThi,
+                i.ThoiGianTuongDoi
             })
         });
     }

@@ -5,39 +5,85 @@
     var slots = ViewBag.Slots as List<QuanLySanBai.Models.Entities.KhungGioMacDinh> ?? new();
     var canSubmit = courts.Count > 0 && slots.Count > 0;
 }
-<div class="mb-2"><a asp-action="Index" asp-route-facilityId="@Model.FacilityId">← Danh sách đơn</a></div>
-<h1>Đặt sân tại quầy</h1>
-<p class="text-muted">Giá, cọc và chỗ trống được kiểm tra lại khi tạo đơn. Đơn chưa đạt cọc sẽ hết hạn giữ chỗ.</p>
+
+<div class="page-heading mb-3">
+    <div>
+        <p class="eyebrow mb-1">Vận hành tại quầy (POS)</p>
+        <h1 class="mt-0 mb-1">Đặt sân tại quầy</h1>
+        <p class="text-muted small mb-0">Tạo đơn giữ chỗ cho khách đến trực tiếp hoặc đặt qua hotline; tự động kiểm tra giá, cọc và chống trùng khung giờ.</p>
+    </div>
+    <div class="action-row">
+        <a class="btn btn-outline-secondary" asp-action="Index" asp-route-facilityId="@Model.FacilityId">← Danh sách đơn</a>
+    </div>
+</div>
+
 @if (!canSubmit)
 {
-    <div class="alert alert-warning col-lg-7">
-        Cơ sở chưa có sân đang hoạt động hoặc chưa cấu hình khung giờ mặc định. Vui lòng kiểm tra mục cấu hình trước khi đặt tại quầy.
+    <div class="alert alert-warning col-lg-8">
+        <strong>Chưa đủ điều kiện tạo đơn:</strong> Cơ sở chưa có sân đang hoạt động hoặc chưa cấu hình khung giờ mặc định. Vui lòng kiểm tra mục cấu hình trước khi đặt tại quầy.
     </div>
 }
 else
 {
-    <form method="post" class="card p-4 col-lg-7">
-        <input asp-for="FacilityId" type="hidden" />
-        <label for="CourtId">Sân</label>
-        <select asp-for="CourtId">
-            @foreach (var s in courts)
-            {
-                <option value="@s.Id">@s.TenSan</option>
-            }
-        </select>
-        <label for="Date">Ngày sử dụng</label>
-        <input asp-for="Date" type="date" min="@QuanLySanBai.Services.VietnamTime.Today.ToString("yyyy-MM-dd")" />
-        <label for="SlotId">Khung giờ</label>
-        <select asp-for="SlotId">
-            @foreach (var k in slots)
-            {
-                <option value="@k.Id">@k.GioBatDau.ToString("HH:mm")–@(k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm"))</option>
-            }
-        </select>
-        <label for="Name">Tên khách</label>
-        <input asp-for="Name" maxlength="100" placeholder="VD: Nguyễn Văn A" required />
-        <label for="Phone">Số điện thoại (10 số bắt đầu bằng 0)</label>
-        <input asp-for="Phone" pattern="0[0-9]{9}" maxlength="10" placeholder="VD: 0912345678" title="Số điện thoại gồm 10 chữ số, bắt đầu bằng 0" required />
-        <button class="btn btn-primary mt-3">Tạo đơn giữ chỗ</button>
-    </form>
+    <div class="row g-4 align-items-start">
+        <div class="col-12 col-lg-7">
+            <form method="post" class="card p-3 p-sm-4">
+                <input asp-for="FacilityId" type="hidden" />
+
+                <h2 class="h6 text-uppercase text-muted fw-bold mb-3">1. Chọn sân &amp; khung giờ</h2>
+                <div class="row g-3 mb-4">
+                    <div class="col-12">
+                        <label asp-for="CourtId" class="form-label small fw-semibold">Sân thi đấu</label>
+                        <select asp-for="CourtId" class="form-select">
+                            @foreach (var s in courts)
+                            {
+                                <option value="@s.Id">@s.TenSan</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Date" class="form-label small fw-semibold">Ngày sử dụng</label>
+                        <input asp-for="Date" type="date" class="form-control" min="@QuanLySanBai.Services.VietnamTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="SlotId" class="form-label small fw-semibold">Khung giờ</label>
+                        <select asp-for="SlotId" class="form-select">
+                            @foreach (var k in slots)
+                            {
+                                <option value="@k.Id">@k.GioBatDau.ToString("HH:mm")–@(k.GioKetThuc == TimeOnly.MinValue ? "24:00" : k.GioKetThuc.ToString("HH:mm"))</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <h2 class="h6 text-uppercase text-muted fw-bold mb-3">2. Thông tin khách hàng</h2>
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Name" class="form-label small fw-semibold">Tên khách hàng</label>
+                        <input asp-for="Name" class="form-control" maxlength="100" placeholder="VD: Nguyễn Văn A" required />
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Phone" class="form-label small fw-semibold">Số điện thoại (10 số)</label>
+                        <input asp-for="Phone" class="form-control" pattern="0[0-9]{9}" maxlength="10" placeholder="VD: 0912345678" title="Số điện thoại gồm 10 chữ số, bắt đầu bằng 0" required />
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <a class="btn btn-outline-secondary" asp-action="Index" asp-route-facilityId="@Model.FacilityId">Hủy</a>
+                    <button class="btn btn-primary px-4">Tạo đơn giữ chỗ</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="card p-4 bg-light border">
+                <h2 class="h6 fw-bold mt-0 mb-2">Quy trình tiếp nhận tại quầy</h2>
+                <ol class="small text-muted ps-3 mb-0 d-flex flex-column gap-2">
+                    <li>Hệ thống khóa slot ngay sau khi bấm <strong>Tạo đơn giữ chỗ</strong> và chuyển sang màn hình chi tiết đơn.</li>
+                    <li>Tại chi tiết đơn, bạn có thể ghi nhận <strong>tiền mặt / chuyển khoản tại quầy</strong> hoặc tạo mã <strong>VietQR</strong> cho khách thanh toán.</li>
+                    <li>Đơn chưa thu đủ tiền cọc sẽ tự động giải phóng khung giờ khi hết thời hạn giữ chỗ.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
 }

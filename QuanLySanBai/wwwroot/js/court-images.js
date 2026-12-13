@@ -1,15 +1,72 @@
 (() => {
-    // 1. Live default court-type illustration preview when owner changes TypeId
+    // 1. Live sport filter + court-type illustration & capacity preview
     const typeSelect = document.getElementById('courtTypeSelect');
     const typePreviewImg = document.getElementById('courtTypePreviewImg');
-    if (typeSelect && typePreviewImg) {
-        const updateTypeImg = () => {
+    const typeMeta = document.getElementById('courtTypeMeta');
+    const sportWrap = document.getElementById('courtSportFilter');
+
+    if (typeSelect) {
+        const allGroups = [...typeSelect.querySelectorAll('optgroup')].map(og => ({
+            sportId: og.dataset.sportId || '',
+            label: og.label,
+            options: [...og.querySelectorAll('option')]
+        }));
+
+        const updateTypeDetails = () => {
             const opt = typeSelect.options[typeSelect.selectedIndex];
-            if (opt && opt.dataset.typeImg) {
+            if (!opt) return;
+            if (typePreviewImg && opt.dataset.typeImg) {
                 typePreviewImg.src = opt.dataset.typeImg;
             }
+            if (typeMeta) {
+                const sp = opt.dataset.sportName || '';
+                const cap = opt.dataset.capacity || '';
+                typeMeta.innerHTML = sp
+                    ? `Môn: <strong>${sp}</strong> · Sức chứa chuẩn: <strong>${cap} người</strong>`
+                    : '';
+            }
         };
-        typeSelect.addEventListener('change', updateTypeImg);
+
+        const applySportFilter = (sportId, preserveSelection) => {
+            const currentVal = typeSelect.value;
+            typeSelect.innerHTML = '';
+            const matched = allGroups.filter(g => !sportId || g.sportId === sportId);
+            matched.forEach(g => {
+                const og = document.createElement('optgroup');
+                og.label = g.label;
+                g.options.forEach(o => og.appendChild(o));
+                typeSelect.appendChild(og);
+            });
+            if (preserveSelection && [...typeSelect.options].some(o => o.value === currentVal)) {
+                typeSelect.value = currentVal;
+            } else if (typeSelect.options.length > 0) {
+                typeSelect.selectedIndex = 0;
+            }
+            updateTypeDetails();
+        };
+
+        if (sportWrap) {
+            const buttons = [...sportWrap.querySelectorAll('[data-sport-id]')];
+            const setActiveBtn = activeBtn => {
+                buttons.forEach(b => {
+                    const isOn = b === activeBtn;
+                    b.classList.toggle('bg-dark', isOn);
+                    b.classList.toggle('text-white', isOn);
+                    b.classList.toggle('border-dark', isOn);
+                });
+            };
+            buttons.forEach(btn => btn.addEventListener('click', () => {
+                setActiveBtn(btn);
+                applySportFilter(btn.dataset.sportId || '', false);
+            }));
+            const initialActive = sportWrap.querySelector('.bg-dark');
+            if (initialActive && initialActive.dataset.sportId) {
+                applySportFilter(initialActive.dataset.sportId, true);
+            }
+        }
+
+        typeSelect.addEventListener('change', updateTypeDetails);
+        updateTypeDetails();
     }
 
     // 2. Multi-image drag & drop + preview + progress upload
