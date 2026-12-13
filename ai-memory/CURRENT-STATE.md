@@ -1,5 +1,21 @@
 # Trạng thái bàn giao
 
+Cập nhật: 2026-12-13, Asia/Saigon.
+
+## Cập nhật mới nhất (2026-12-13)
+
+- **Hợp nhất `origin/MX-TinhNangMoRong` vào `master`** (commit `a7962f8`):
+  - Giữ toàn bộ tính năng ghép trận & Elo (`G01–G04`), lọc loại sân (`courtTypeId`), mục Tranh chấp ghép trận trên nav Admin, đồng thời hợp nhất trọn vẹn giao diện tìm sân 2 chế độ (`Theo cơ sở` / `Từng sân`), `BatchDaySummaries` O(1), nâng cấp UI/UX Admin/Chủ sân/Ví/Lịch cố định/Thông báo/Voucher và `ProfanityFilter`.
+- **Triển khai Cụm Báo cáo & Đối soát (`R01–R03`)**:
+  - Đã hoàn thiện `ReportingModels.cs`, `ReconciliationService.cs`, `Admin/ReportsController`, `CoSo/ReportsController`, các view dùng chung `_ReportsDashboardPartial` / `_ReconciliationPeriodPartial`, nối điều hướng kiểm tra quyền `XEM_DOI_SOAT`, và tài liệu [R01-R03-review.md](../docs/R01-R03-review.md).
+  - Kiểm thử tự động toàn bộ `tests/Cluster4Checks` (gồm `ReconciliationChecks.cs`) trên database tạm của SQL Server `DESKTOP-DRNQBST`: build **0 Warning(s), 0 Error(s)**, đạt **355/355 assertions (100%)**, database tạm đã dọn sạch.
+- **Đồng bộ Notion**:
+  - Đã đưa `X01–X05` và `R01–R03` sang trạng thái **Chờ kiểm tra** trên Notion để người dùng nghiệm thu.
+
+---
+
+# Trạng thái bàn giao (Lịch sử 2026-11-17)
+
 Cập nhật: 2026-11-17, Asia/Saigon.
 
 ## Git & Tích hợp

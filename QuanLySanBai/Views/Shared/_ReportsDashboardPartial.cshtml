@@ -1,0 +1,204 @@
+@model QuanLySanBai.ViewModels.DashboardReportVM
+@{
+    var exportAction = Model.IsAdmin ? "/Admin/Reports/ExportDashboard" : "/CoSo/Reports/ExportDashboard";
+    var indexAction = Model.IsAdmin ? "/Admin/Reports" : "/CoSo/Reports";
+}
+
+<form method="get" action="@indexAction" class="card p-3 p-sm-4 mb-4">
+    <input type="hidden" name="tab" value="dashboard" />
+    <div class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold mb-1" for="dashFacility">Phạm vi cơ sở</label>
+            <select id="dashFacility" name="facilityId" class="form-select">
+                @if (Model.IsAdmin)
+                {
+                    <option value="">Tất cả cơ sở đã duyệt (@Model.Facilities.Count)</option>
+                }
+                @foreach (var f in Model.Facilities)
+                {
+                    <option value="@f.Id" selected="@(Model.FacilityId == f.Id)">@f.TenCoSo</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="dashFrom">Từ ngày</label>
+            <input id="dashFrom" type="date" name="from" value="@Model.FromDate.ToString("yyyy-MM-dd")" class="form-control" />
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="dashTo">Đến ngày</label>
+            <input id="dashTo" type="date" name="to" value="@Model.ToDate.ToString("yyyy-MM-dd")" class="form-control" />
+        </div>
+        <div class="col-12 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Xem báo cáo</button>
+        </div>
+    </div>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 pt-3 border-top">
+        <span class="small text-muted">
+            Phạm vi: <strong>@Model.ScopeTitle</strong> · Từ <strong>@Model.FromDate.ToString("dd/MM/yyyy")</strong> đến <strong>@Model.ToDate.ToString("dd/MM/yyyy")</strong>
+        </span>
+        <a class="btn btn-outline-secondary btn-sm"
+           href="@exportAction?facilityId=@Model.FacilityId&from=@Model.FromDate.ToString("yyyy-MM-dd")&to=@Model.ToDate.ToString("yyyy-MM-dd")">
+            Xuất báo cáo CSV
+        </a>
+    </div>
+</form>
+
+<!-- 3 nhóm tách bạch: Giá trị đơn vs Tiền thực thu vs Hoàn tiền & Thực thu ròng -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-4">
+        <article class="card p-3 p-sm-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="sb-pill sb-pill-info">1. Giá trị đơn phát sinh</span>
+                <span class="small text-muted">@Model.ActiveOrderCount hiệu lực · @Model.CancelledWithFeeOrderCount hủy có phí</span>
+            </div>
+            <div class="sb-kpi-value sb-price mb-2">@Model.TongGiaTriDon.ToString("N0") đ</div>
+            <div class="small border-top pt-2 d-flex flex-column gap-1">
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Tiền sân</span>
+                    <span class="fw-semibold">@Model.TongTienSan.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Dịch vụ &amp; đồ thuê</span>
+                    <span class="fw-semibold">@Model.TongTienDichVu.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Phí phạt hủy / hư hỏng</span>
+                    <span class="fw-semibold">@Model.TongPhiPhat.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Giảm giá voucher</span>
+                    <span class="fw-semibold">-@Model.TongGiamGiaVoucher.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between border-top pt-1 mt-1">
+                    <span class="text-muted">Công nợ đơn chưa thu đủ</span>
+                    <span class="fw-semibold text-danger">@Model.TongCongNoConPhaiThu.ToString("N0") đ</span>
+                </div>
+            </div>
+        </article>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <article class="card p-3 p-sm-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="sb-pill sb-pill-success">2. Tiền thực thu</span>
+                <span class="small text-muted">@Model.PaymentTxCount giao dịch thành công</span>
+            </div>
+            <div class="sb-kpi-value sb-price mb-2">@Model.TongTienThucThu.ToString("N0") đ</div>
+            <div class="small border-top pt-2 d-flex flex-column gap-1">
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Qua Ví / Cổng thanh toán (App)</span>
+                    <span class="fw-semibold">@Model.TienThuQuaApp.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Tiền mặt / Chuyển khoản tại quầy</span>
+                    <span class="fw-semibold">@Model.TienThuTaiQuay.ToString("N0") đ</span>
+                </div>
+                <div class="text-muted mt-2">
+                    Tính theo giao dịch <code>Thanh_Toan_Don</code> đã ghi nhận <strong>THANH_CONG</strong> trong khoảng ngày lọc.
+                </div>
+            </div>
+        </article>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <article class="card p-3 p-sm-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="sb-pill sb-pill-danger">3. Hoàn tiền &amp; Thực thu ròng</span>
+                <span class="small text-muted">@Model.RefundTxCount lượt hoàn</span>
+            </div>
+            <div class="sb-kpi-value sb-price mb-2">@Model.ThucThuRong.ToString("N0") đ</div>
+            <div class="small border-top pt-2 d-flex flex-column gap-1">
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Đã hoàn thành công</span>
+                    <span class="fw-semibold text-danger">-@Model.TongTienHoan.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted ps-2">• Hoàn qua Ví / Cổng</span>
+                    <span>@Model.TienHoanQuaAppVi.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted ps-2">• Hoàn tại quầy</span>
+                    <span>@Model.TienHoanTaiQuay.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between border-top pt-1 mt-1">
+                    <span class="text-muted">Hoàn tiền đang chờ xử lý</span>
+                    <span class="fw-semibold">@Model.TienHoanChoXuLy.ToString("N0") đ</span>
+                </div>
+            </div>
+        </article>
+    </div>
+</div>
+
+<!-- Công suất & Hiệu suất từng sân -->
+<section class="card p-3 p-sm-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h5 mb-1">4. Công suất &amp; Hiệu suất sử dụng sân</h2>
+            <p class="small text-muted mb-0">@Model.OccupancyFormulaText</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="sb-pill sb-pill-info">Khả dụng: @Model.TongSlotKhaDung khung</span>
+            <span class="sb-pill sb-pill-success">Đã đặt: @Model.TongSlotDaDat khung (@Model.TyLeLapDayPhanTram.ToString("0.##")%)</span>
+            <span class="sb-pill sb-pill-neutral">Còn trống: @Model.TongSlotTrong khung</span>
+            <span class="sb-pill sb-pill-danger">Hủy: @Model.TongSlotHuy khung</span>
+        </div>
+    </div>
+
+    @if (Model.CourtRows.Count == 0)
+    {
+        <div class="empty-state py-4">
+            <p class="text-muted mb-0">Chưa có sân nào trong phạm vi cơ sở đã chọn.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Cơ sở</th>
+                        <th>Sân</th>
+                        <th>Loại sân</th>
+                        <th class="text-end">Khả dụng</th>
+                        <th class="text-end">Đã đặt</th>
+                        <th class="text-end">Trống</th>
+                        <th class="text-end">Hủy</th>
+                        <th class="text-end">Tỷ lệ lấp đầy</th>
+                        <th class="text-end">Doanh thu khung</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.CourtRows)
+                    {
+                        <tr>
+                            <td class="small fw-semibold">@r.TenCoSo</td>
+                            <td class="fw-semibold">@r.TenSan</td>
+                            <td class="small text-muted">@r.TenLoaiSan</td>
+                            <td class="text-end">@r.TongSlotKhaDung</td>
+                            <td class="text-end fw-semibold">@r.SoSlotDaDat</td>
+                            <td class="text-end text-muted">@r.SoSlotTrong</td>
+                            <td class="text-end text-muted">@r.SoSlotHuy</td>
+                            <td class="text-end">
+                                <span class="sb-pill @(r.TyLeLapDay >= 60m ? "sb-pill-success" : r.TyLeLapDay > 0m ? "sb-pill-info" : "sb-pill-neutral")">
+                                    @r.TyLeLapDay.ToString("0.##")%
+                                </span>
+                            </td>
+                            <td class="text-end sb-price fw-semibold">@r.DoanhThuSan.ToString("N0") đ</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr class="table-light fw-bold">
+                        <td colspan="3">Tổng cộng</td>
+                        <td class="text-end">@Model.TongSlotKhaDung</td>
+                        <td class="text-end">@Model.TongSlotDaDat</td>
+                        <td class="text-end">@Model.TongSlotTrong</td>
+                        <td class="text-end">@Model.TongSlotHuy</td>
+                        <td class="text-end">@Model.TyLeLapDayPhanTram.ToString("0.##")%</td>
+                        <td class="text-end sb-price">@Model.TongDoanhThuKhungGio.ToString("N0") đ</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+</section>

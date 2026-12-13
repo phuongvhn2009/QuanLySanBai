@@ -143,6 +143,7 @@
                     else
                     {
                         var hasOrderPerm = await Access.HasPermission(actor, c.Id, "XEM_LICH");
+                        var hasReportPerm = await Access.HasPermission(actor, c.Id, "XEM_DOI_SOAT");
                         var hasPricePerm = await Access.HasPermission(actor, c.Id, "QUAN_LY_GIA");
                         var isOwnerOfCoSo = c.ChuSoHuuId == actor;
                         var canManageMembers = manages.Contains(c.Id);
@@ -162,7 +163,7 @@
                             </div>
                         </div>
 
-                        @if (hasOrderPerm || isOwnerOfCoSo)
+                        @if (hasOrderPerm || hasReportPerm || isOwnerOfCoSo)
                         {
                             <div>
                                 <div class="sb-coso-section-label">Vận hành &amp; Kinh doanh</div>
@@ -174,6 +175,15 @@
                                                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
                                             </span>
                                             <span class="sb-coso-tile-label">Lịch và đơn đặt</span>
+                                        </a>
+                                    }
+                                    @if (hasReportPerm)
+                                    {
+                                        <a class="sb-coso-tile" href="/CoSo/Reports?facilityId=@c.Id">
+                                            <span class="sb-coso-tile-icon" aria-hidden="true">
+                                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
+                                            </span>
+                                            <span class="sb-coso-tile-label">Báo cáo &amp; Đối soát</span>
                                         </a>
                                     }
                                     @if (hasOrderPerm || isOwnerOfCoSo)
@@ -249,7 +259,7 @@
                             </div>
                         }
 
-                        @if (!hasOrderPerm && !isOwnerOfCoSo && !hasPricePerm && !canManageMembers)
+                        @if (!hasOrderPerm && !hasReportPerm && !isOwnerOfCoSo && !hasPricePerm && !canManageMembers)
                         {
                             <p class="text-muted small mb-0">Bạn chưa được cấp quyền thao tác tại cơ sở này. Liên hệ chủ cơ sở nếu cần.</p>
                         }

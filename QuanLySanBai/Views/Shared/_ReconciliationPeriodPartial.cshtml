@@ -1,0 +1,381 @@
+@model QuanLySanBai.ViewModels.ReconciliationPeriodDetailVM
+@{
+    var p = Model.Period;
+    var backUrl = Model.IsAdmin
+        ? $"/Admin/Reports?facilityId={p.CoSoId}&tab=reconciliation"
+        : $"/CoSo/Reports?facilityId={p.CoSoId}&tab=reconciliation";
+    var exportUrl = Model.IsAdmin
+        ? $"/Admin/Reports/ExportPeriod?id={p.Id}"
+        : $"/CoSo/Reports/ExportPeriod?id={p.Id}";
+    var statusLabel = p.TrangThai switch
+    {
+        "DA_CHOT" => "Đã chốt (đóng băng)",
+        "DA_THANH_TOAN" => "Đã thanh toán",
+        _ => "Đang lập"
+    };
+    var statusPill = p.TrangThai switch
+    {
+        "DA_THANH_TOAN" => "sb-pill-success",
+        "DA_CHOT" => "sb-pill-info",
+        _ => "sb-pill-pending"
+    };
+}
+
+<div class="page-heading mb-4">
+    <div>
+        <a href="@backUrl" class="small text-decoration-none">← Quay lại danh sách kỳ đối soát</a>
+        <div class="d-flex align-items-center flex-wrap gap-2 mt-1">
+            <h1 class="m-0">Kỳ đối soát @p.MaKyDoiSoat</h1>
+            <span class="sb-pill @statusPill">@statusLabel</span>
+        </div>
+        <p class="text-muted mb-0 mt-1">
+            Cơ sở: <strong>@p.CoSo.TenCoSo</strong> · Từ <strong>@p.NgayBatDau.ToString("dd/MM/yyyy")</strong> đến <strong>@p.NgayKetThuc.ToString("dd/MM/yyyy")</strong>
+            @if (p.NgayChot.HasValue)
+            {
+                <span> · Chốt lúc @p.NgayChot.Value.ToString("dd/MM/yyyy HH:mm") @(p.NhanVienDoiSoat is not null ? $"({p.NhanVienDoiSoat.HoVaTen})" : "")</span>
+            }
+            @if (p.NgayThanhToan.HasValue)
+            {
+                <span> · Thanh toán lúc @p.NgayThanhToan.Value.ToString("dd/MM/yyyy HH:mm") (@(p.MaChuyenKhoan ?? "—"))</span>
+            }
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary" href="@exportUrl">Xuất CSV kỳ đối soát</a>
+        @if (Model.IsAdmin && p.TrangThai == "DANG_LAP")
+        {
+            <form method="post" action="/Admin/Reports/RefreshPeriod" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@p.Id" />
+                <button type="submit" class="btn btn-outline-primary">Tính lại đơn trong kỳ</button>
+            </form>
+            <form method="post" action="/Admin/Reports/ClosePeriod" class="d-inline"
+                  onsubmit="return confirm('Chốt kỳ đối soát sẽ đóng băng toàn bộ số liệu đơn trong kỳ này. Tiếp tục?');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@p.Id" />
+                <button type="submit" class="btn btn-primary">Chốt kỳ đối soát</button>
+            </form>
+            <form method="post" action="/Admin/Reports/DeletePeriod" class="d-inline"
+                  onsubmit="return confirm('Xóa kỳ đối soát đang lập này?');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@p.Id" />
+                <input type="hidden" name="facilityId" value="@p.CoSoId" />
+                <button type="submit" class="btn btn-outline-danger">Xóa kỳ nháp</button>
+            </form>
+        }
+    </div>
+</div>
+
+<!-- Tổng hợp số liệu kỳ đối soát -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="sb-kpi-card h-100">
+            <div>
+                <div class="sb-kpi-label">Thu qua App</div>
+                <div class="sb-kpi-value fs-5 sb-price">@p.TongDoanhThuApp.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="sb-kpi-card h-100">
+            <div>
+                <div class="sb-kpi-label">Thu tại quầy</div>
+                <div class="sb-kpi-value fs-5 sb-price">@p.TongDoanhThuTaiQuay.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="sb-kpi-card h-100">
+            <div>
+                <div class="sb-kpi-label">Hoàn tiền App</div>
+                <div class="sb-kpi-value fs-5 sb-price text-danger">-@p.TongTienHoanApp.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="sb-kpi-card h-100">
+            <div>
+                <div class="sb-kpi-label">Trợ giá Voucher Sân</div>
+                <div class="sb-kpi-value fs-5 sb-price">+@p.TongVoucherSanTroGia.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="sb-kpi-card h-100">
+            <div>
+                <div class="sb-kpi-label">Phí hoa hồng</div>
+                <div class="sb-kpi-value fs-5 sb-price text-danger">-@p.TongPhiHoaHong.ToString("N0") đ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="sb-kpi-card h-100">
+            <div>
+                <div class="sb-kpi-label">Thực chuyển cơ sở</div>
+                <div class="sb-kpi-value fs-5 sb-price">@p.SoTienThucChuyen.ToString("N0") đ</div>
+                <div class="small text-muted">Điều chỉnh: @Model.TongDieuChinh.ToString("+#,##0;-#,##0;0") đ</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (Model.IsAdmin && p.TrangThai == "DA_CHOT")
+{
+    <section class="card p-3 p-sm-4 mb-4">
+        <h2 class="h5 mb-2">Ghi nhận thanh toán quyết toán kỳ</h2>
+        <p class="small text-muted mb-3">
+            Chọn giải ngân trực tiếp vào Ví chủ cơ sở (tự động ghi sổ ví) hoặc nhập mã giao dịch chuyển khoản ngân hàng.
+        </p>
+        <form method="post" action="/Admin/Reports/MarkPaid" class="row g-3 align-items-end">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="PeriodId" value="@p.Id" />
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold mb-1" for="payMethod">Phương thức chi trả</label>
+                <select id="payMethod" name="PayoutMethod" class="form-select">
+                    <option value="BANK">Chuyển khoản ngân hàng (nhập mã chứng từ)</option>
+                    <option value="WALLET">Cộng thẳng vào Ví chủ cơ sở</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-5">
+                <label class="form-label small fw-semibold mb-1" for="payRef">Mã chuyển khoản / chứng từ (bắt buộc khi chọn ngân hàng)</label>
+                <input id="payRef" name="MaChuyenKhoan" maxlength="100" class="form-control" placeholder="VD: FT26347123456" />
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-primary w-100">Xác nhận đã thanh toán</button>
+            </div>
+        </form>
+    </section>
+}
+
+<!-- Bảng 1: Chi tiết đơn trong kỳ -->
+<section class="card p-3 p-sm-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h2 class="h5 m-0">Chi tiết đơn hàng trong kỳ (@Model.OrderLines.Count đơn)</h2>
+        <span class="small text-muted">Quyết toán đơn = Thu App − Hoàn App + Trợ giá sàn − Hoa hồng</span>
+    </div>
+
+    @if (Model.OrderLines.Count == 0)
+    {
+        <div class="empty-state py-4">
+            <p class="text-muted mb-0">Không có đơn hoàn tất hoặc hủy có thu phí/thanh toán phát sinh mới trong khoảng thời gian này.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Mã đơn</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Tổng đơn</th>
+                        <th class="text-end">Thu App</th>
+                        <th class="text-end">Thu quầy</th>
+                        <th class="text-end">Hoàn App</th>
+                        <th class="text-end">Trợ giá sàn</th>
+                        <th class="text-end">Mức hoa hồng</th>
+                        <th class="text-end">Phí hoa hồng</th>
+                        <th class="text-end">Quyết toán</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Model.OrderLines)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@l.DonDatSan.MaDatSan</td>
+                            <td>
+                                <span class="sb-pill @(l.DonDatSan.TrangThai == "HOAN_THANH" ? "sb-pill-success" : "sb-pill-danger")">
+                                    @l.DonDatSan.TrangThai
+                                </span>
+                            </td>
+                            <td class="text-end sb-price">@l.TongTienDon.ToString("N0") đ</td>
+                            <td class="text-end sb-price">@l.TienKhachTraApp.ToString("N0") đ</td>
+                            <td class="text-end sb-price">@l.TienThuTaiQuay.ToString("N0") đ</td>
+                            <td class="text-end sb-price text-danger">@l.TienHoanApp.ToString("N0") đ</td>
+                            <td class="text-end sb-price">@l.TroGiaSanPhaiTraCoSo.ToString("N0") đ</td>
+                            <td class="text-end small text-muted">@l.TiLeHoaHongApDung.ToString("0.##")% + @l.PhiCoDinhApDung.ToString("N0")đ</td>
+                            <td class="text-end sb-price text-danger">@l.PhiHoaHongDon.ToString("N0") đ</td>
+                            <td class="text-end sb-price fw-bold">@l.SoTienQuyetToan.ToString("N0") đ</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr class="table-light fw-bold">
+                        <td colspan="2">Tổng cộng (@Model.OrderLines.Count đơn)</td>
+                        <td class="text-end sb-price">@Model.OrderLines.Sum(x => x.TongTienDon).ToString("N0") đ</td>
+                        <td class="text-end sb-price">@p.TongDoanhThuApp.ToString("N0") đ</td>
+                        <td class="text-end sb-price">@p.TongDoanhThuTaiQuay.ToString("N0") đ</td>
+                        <td class="text-end sb-price text-danger">@p.TongTienHoanApp.ToString("N0") đ</td>
+                        <td class="text-end sb-price">@p.TongVoucherSanTroGia.ToString("N0") đ</td>
+                        <td></td>
+                        <td class="text-end sb-price text-danger">@p.TongPhiHoaHong.ToString("N0") đ</td>
+                        <td class="text-end sb-price">@Model.TongQuyetToanDon.ToString("N0") đ</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+</section>
+
+<!-- Bảng 2: Điều chỉnh sau hoàn -->
+<section class="card p-3 p-sm-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h5 mb-1">Bút toán điều chỉnh sau hoàn (@Model.Adjustments.Count)</h2>
+            <p class="small text-muted mb-0">Liên kết tới đơn thuộc kỳ đã chốt trước đó mà không làm thay đổi số liệu kỳ gốc đã khóa.</p>
+        </div>
+        <span class="sb-pill sb-pill-info">Tổng điều chỉnh: @Model.TongDieuChinh.ToString("+#,##0;-#,##0;0") đ</span>
+    </div>
+
+    @if (Model.Adjustments.Count == 0)
+    {
+        <p class="small text-muted mb-0">Chưa có bút toán điều chỉnh nào trong kỳ này.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Kỳ gốc</th>
+                        <th>Đơn gốc</th>
+                        <th>Mã hoàn tiền</th>
+                        <th class="text-end">Số tiền điều chỉnh</th>
+                        <th>Lý do</th>
+                        <th>Người lập / Thời gian</th>
+                        @if (Model.IsAdmin && p.TrangThai == "DANG_LAP")
+                        {
+                            <th class="text-end">Thao tác</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.Adjustments)
+                    {
+                        <tr>
+                            <td class="small fw-semibold">@a.ChiTietDoiSoatGoc.KyDoiSoat.MaKyDoiSoat</td>
+                            <td class="fw-semibold">@a.ChiTietDoiSoatGoc.DonDatSan.MaDatSan</td>
+                            <td class="small text-muted">@(a.HoanTien?.MaHoanTien ?? "—")</td>
+                            <td class="text-end sb-price fw-bold @(a.SoTienDieuChinh < 0 ? "text-danger" : "text-success")">
+                                @a.SoTienDieuChinh.ToString("+#,##0;-#,##0;0") đ
+                            </td>
+                            <td class="small">@a.LyDo</td>
+                            <td class="small text-muted">@a.NguoiTao.HoVaTen · @a.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
+                            @if (Model.IsAdmin && p.TrangThai == "DANG_LAP")
+                            {
+                                <td class="text-end">
+                                    <form method="post" action="/Admin/Reports/RemoveAdjustment" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@a.Id" />
+                                        <input type="hidden" name="periodId" value="@p.Id" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Xóa</button>
+                                    </form>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@if (Model.IsAdmin && p.TrangThai == "DANG_LAP")
+{
+    @if (Model.PendingPostSettlementRefunds.Count > 0)
+    {
+        <section class="card p-3 p-sm-4 mb-4">
+            <h2 class="h6 fw-bold mb-2">Gợi ý giao dịch hoàn tiền phát sinh sau chốt chưa hạch toán (@Model.PendingPostSettlementRefunds.Count)</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Mã hoàn</th>
+                            <th>Đơn / Kỳ gốc</th>
+                            <th>Phương thức</th>
+                            <th class="text-end">Số tiền hoàn</th>
+                            <th>Thời gian</th>
+                            <th>Lý do</th>
+                            <th class="text-end">Chọn</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.PendingPostSettlementRefunds)
+                        {
+                            <tr>
+                                <td class="fw-semibold small">@r.MaHoanTien</td>
+                                <td class="small">@r.MaDatSan <span class="text-muted">(@r.MaKyGoc)</span></td>
+                                <td class="small">@r.PhuongThuc</td>
+                                <td class="text-end sb-price text-danger">-@r.SoTienHoan.ToString("N0") đ</td>
+                                <td class="small text-muted">@r.NgayHoan.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="small">@r.LyDo</td>
+                                <td class="text-end">
+                                    <button type="button"
+                                            class="btn btn-outline-primary btn-sm"
+                                            onclick="fillAdjustmentForm('@r.ChiTietDoiSoatGocId', '@r.HoanTienId', '@((-r.SoTienHoan).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))', 'Khấu trừ hoàn tiền @r.MaHoanTien cho đơn @r.MaDatSan (kỳ @r.MaKyGoc)')">
+                                        Điền form
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+
+    <section class="card p-3 p-sm-4">
+        <h2 class="h5 mb-2">Thêm bút toán điều chỉnh vào kỳ đang lập</h2>
+        @if (Model.ClosedOrderCandidates.Count == 0)
+        {
+            <p class="small text-muted mb-0">Cơ sở này chưa có đơn nào thuộc kỳ đối soát đã chốt trước đó để liên kết điều chỉnh.</p>
+        }
+        else
+        {
+            <form method="post" action="/Admin/Reports/AddAdjustment" class="row g-3 align-items-end">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="TargetPeriodId" value="@p.Id" />
+                <div class="col-12 col-md-5">
+                    <label class="form-label small fw-semibold mb-1" for="adjLineId">Đơn &amp; Kỳ gốc đã chốt</label>
+                    <select id="adjLineId" name="ChiTietDoiSoatGocId" class="form-select" required>
+                        @foreach (var c in Model.ClosedOrderCandidates)
+                        {
+                            <option value="@c.ChiTietDoiSoatGocId">
+                                @c.MaDatSan — Kỳ @c.MaKyGoc (Quyết toán: @c.SoTienQuyetToan.ToString("N0") đ)
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="adjRefundId">ID hoàn tiền (nếu có)</label>
+                    <input id="adjRefundId" name="HoanTienId" type="number" class="form-control" placeholder="Tùy chọn" />
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="adjAmount">Số tiền (âm/dương)</label>
+                    <input id="adjAmount" name="SoTienDieuChinh" type="number" step="0.01" class="form-control" required placeholder="-50000" />
+                </div>
+                <div class="col-12 col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="adjReason">Lý do điều chỉnh</label>
+                    <input id="adjReason" name="LyDo" maxlength="1000" class="form-control" required placeholder="Hoàn tiền phát sinh sau chốt..." />
+                </div>
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary">Thêm bút toán điều chỉnh</button>
+                </div>
+            </form>
+        }
+    </section>
+
+    <script>
+        function fillAdjustmentForm(lineId, refundId, amount, reason) {
+            const lineSel = document.getElementById('adjLineId');
+            const refInp = document.getElementById('adjRefundId');
+            const amtInp = document.getElementById('adjAmount');
+            const rsnInp = document.getElementById('adjReason');
+            if (lineSel) lineSel.value = lineId;
+            if (refInp) refInp.value = refundId || '';
+            if (amtInp) amtInp.value = amount;
+            if (rsnInp) rsnInp.value = reason;
+            amtInp?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    </script>
+}

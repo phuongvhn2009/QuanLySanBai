@@ -34,6 +34,7 @@ public class DevelopmentSeeder(QuanLySanBaiContext db, IPasswordHasher<NguoiDung
         db.KhungGioMacDinhs.AddRange(new KhungGioMacDinh { CoSoId=c.Id,GioBatDau=new(18,0),GioKetThuc=new(19,0) },new KhungGioMacDinh { CoSoId=c.Id,GioBatDau=new(23,0),GioKetThuc=TimeOnly.MinValue }); await db.SaveChangesAsync();
         foreach(var slot in await db.KhungGioMacDinhs.Where(k=>k.CoSoId==c.Id).ToListAsync()) for(int day=1;day<=7;day++) db.BangGia.Add(new BangGium { SanId=court.Id,KhungGioId=slot.Id,ThuTrongTuan=day,GiaThue=150000,TienCocToiThieu=50000,NgayHieuLucTu=VietnamTime.Today,DangApDung=true });
         db.ChinhSachHuyDois.Add(new ChinhSachHuyDoi { CoSoId=c.Id,TenChinhSach="Demo — không thu phí hủy/đổi",ChoPhepDoiLich=true,NgayHieuLucTu=VietnamTime.Today,NgayTao=VietnamTime.Now,MucPhiHuyDois=[new MucPhiHuyDoi { SoGioTuTruocTran=0,SoGioDenTruocTran=null,TiLePhiHuy=0,TiLePhiDoi=0 }] });
+        db.CauHinhHoaHongs.Add(new CauHinhHoaHong { CoSoId=c.Id,TiLeHoaHong=10m,PhiCoDinhMoiDon=0m,NgayApDung=VietnamTime.Today.AddMonths(-1),TrangThai=true });
         await db.SaveChangesAsync(); await tx.CommitAsync();
         return "Tài khoản chỉ dùng ở môi trường Development. Mật khẩu được tạo ngẫu nhiên.\n"+string.Join("\n",credentials);
     }

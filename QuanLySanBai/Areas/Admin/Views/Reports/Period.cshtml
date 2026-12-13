@@ -1,0 +1,6 @@
+@model QuanLySanBai.ViewModels.ReconciliationPeriodDetailVM
+@{
+    ViewData["Title"] = $"Kỳ đối soát {Model.Period.MaKyDoiSoat}";
+}
+
+@await Html.PartialAsync("_ReconciliationPeriodPartial", Model)

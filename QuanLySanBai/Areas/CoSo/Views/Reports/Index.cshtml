@@ -1,0 +1,127 @@
+@model QuanLySanBai.ViewModels.DashboardReportVM
+@using QuanLySanBai.ViewModels
+@{
+    ViewData["Title"] = "Báo cáo & Đối soát cơ sở";
+    var tab = ViewBag.Tab as string ?? "dashboard";
+    var recon = ViewBag.Reconciliation as ReconciliationIndexVM ?? new ReconciliationIndexVM();
+}
+
+<div class="page-heading mb-4">
+    <div>
+        <a href="/CoSo" class="small text-decoration-none">← Quản lý cơ sở</a>
+        <h1 class="mt-1 mb-1">Báo cáo doanh thu &amp; Đối soát</h1>
+        <p class="text-muted mb-0">Xem doanh thu thực thu, hoàn tiền, công suất sân và các kỳ quyết toán của cơ sở được phân quyền.</p>
+    </div>
+</div>
+
+<ul class="nav nav-pills mb-4 gap-2" role="tablist">
+    <li class="nav-item">
+        <a class="nav-link @(tab == "dashboard" ? "active" : "")"
+           href="/CoSo/Reports?facilityId=@Model.FacilityId&from=@Model.FromDate.ToString("yyyy-MM-dd")&to=@Model.ToDate.ToString("yyyy-MM-dd")&tab=dashboard">
+            Dashboard doanh thu &amp; Công suất
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(tab == "reconciliation" ? "active" : "")"
+           href="/CoSo/Reports?facilityId=@Model.FacilityId&from=@Model.FromDate.ToString("yyyy-MM-dd")&to=@Model.ToDate.ToString("yyyy-MM-dd")&tab=reconciliation">
+            Kỳ đối soát &amp; Hoa hồng (@recon.Periods.Count)
+        </a>
+    </li>
+</ul>
+
+@if (tab == "dashboard")
+{
+    @await Html.PartialAsync("_ReportsDashboardPartial", Model)
+}
+else
+{
+    <section class="card p-3 p-sm-4 mb-4">
+        <h2 class="h5 mb-3">Biểu phí hoa hồng áp dụng (@recon.CommissionConfigs.Count)</h2>
+        @if (recon.CommissionConfigs.Count == 0)
+        {
+            <p class="small text-muted mb-0">Quản trị viên chưa thiết lập cấu hình hoa hồng cho cơ sở này.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th class="text-end">Tỷ lệ hoa hồng</th>
+                            <th class="text-end">Phí cố định/đơn</th>
+                            <th>Hiệu lực</th>
+                            <th>Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in recon.CommissionConfigs)
+                        {
+                            <tr>
+                                <td class="text-end fw-semibold">@c.TiLeHoaHong.ToString("0.##")%</td>
+                                <td class="text-end sb-price">@c.PhiCoDinhMoiDon.ToString("N0") đ</td>
+                                <td class="small">@c.NgayApDung.ToString("dd/MM/yyyy") → @(c.NgayHetHieuLuc?.ToString("dd/MM/yyyy") ?? "Không thời hạn")</td>
+                                <td><span class="sb-pill @(c.TrangThai ? "sb-pill-success" : "sb-pill-neutral")">@(c.TrangThai ? "Đang áp dụng" : "Ngưng")</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="card p-3 p-sm-4">
+        <h2 class="h5 mb-3">Các kỳ đối soát của cơ sở (@recon.Periods.Count)</h2>
+        @if (recon.Periods.Count == 0)
+        {
+            <div class="empty-state py-4">
+                <p class="text-muted mb-0">Chưa có kỳ đối soát nào cho cơ sở này.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Mã kỳ</th>
+                            <th>Khoảng ngày</th>
+                            <th class="text-end">Số đơn</th>
+                            <th class="text-end">Thu App</th>
+                            <th class="text-end">Thu quầy</th>
+                            <th class="text-end">Hoàn App</th>
+                            <th class="text-end">Trợ giá sàn</th>
+                            <th class="text-end">Hoa hồng</th>
+                            <th class="text-end">Điều chỉnh</th>
+                            <th class="text-end">Thực chuyển</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Xem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in recon.Periods)
+                        {
+                            var pill = p.TrangThai == "DA_THANH_TOAN" ? "sb-pill-success" : p.TrangThai == "DA_CHOT" ? "sb-pill-info" : "sb-pill-pending";
+                            var label = p.TrangThai == "DA_THANH_TOAN" ? "Đã thanh toán" : p.TrangThai == "DA_CHOT" ? "Đã chốt" : "Đang lập";
+                            <tr>
+                                <td class="fw-semibold">@p.MaKyDoiSoat</td>
+                                <td class="small">@p.NgayBatDau.ToString("dd/MM/yy") – @p.NgayKetThuc.ToString("dd/MM/yy")</td>
+                                <td class="text-end">@p.SoLuongDon</td>
+                                <td class="text-end sb-price">@p.TongDoanhThuApp.ToString("N0") đ</td>
+                                <td class="text-end sb-price">@p.TongDoanhThuTaiQuay.ToString("N0") đ</td>
+                                <td class="text-end sb-price text-danger">@p.TongTienHoanApp.ToString("N0") đ</td>
+                                <td class="text-end sb-price">@p.TongVoucherSanTroGia.ToString("N0") đ</td>
+                                <td class="text-end sb-price text-danger">@p.TongPhiHoaHong.ToString("N0") đ</td>
+                                <td class="text-end sb-price">@p.TongDieuChinh.ToString("+#,##0;-#,##0;0") đ</td>
+                                <td class="text-end sb-price fw-bold">@p.SoTienThucChuyen.ToString("N0") đ</td>
+                                <td><span class="sb-pill @pill">@label</span></td>
+                                <td class="text-end">
+                                    <a class="btn btn-outline-primary btn-sm" href="/CoSo/Reports/Period/@p.Id">Chi tiết</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}

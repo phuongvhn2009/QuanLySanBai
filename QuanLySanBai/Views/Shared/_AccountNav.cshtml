@@ -171,6 +171,7 @@
                                     }
                                 </a>
                             </li>
+                            <li><a class="dropdown-item @(path.Contains("/Admin/Reports") ? "active" : "")" href="/Admin/Reports">Báo cáo &amp; Đối soát</a></li>
                             <li><a class="dropdown-item @(path.Contains("/Admin/Reviews") ? "active" : "")" href="/Admin/Reviews">Kiểm duyệt đánh giá</a></li>
                             <li><a class="dropdown-item @(path.Contains("/Admin/Vouchers") ? "active" : "")" href="/Admin/Vouchers">Voucher &amp; Hạn mức</a></li>
                             <li>
@@ -216,12 +217,13 @@
                                 var fac = approvedFacilities[0];
                                 var facOwner = fac.ChuSoHuuId == id;
                                 var canOrder = await Access.HasPermission(id, fac.Id, "XEM_LICH");
+                                var canReport = await Access.HasPermission(id, fac.Id, "XEM_DOI_SOAT");
                                 var canPrice = await Access.HasPermission(id, fac.Id, "QUAN_LY_GIA");
                                 var canMembers = await Access.CanManage(id, fac.Id);
                                 <ul class="dropdown-menu" data-bs-theme="light">
                                     <li><a class="dropdown-item @(path == "/CoSo" ? "active" : "")" href="/CoSo">Tổng quan cơ sở</a></li>
                                     <li><hr class="dropdown-divider" /></li>
-                                    @if (canOrder || facOwner)
+                                    @if (canOrder || canReport || facOwner)
                                     {
                                         <li><h6 class="dropdown-header">Vận hành &amp; Kinh doanh</h6></li>
                                         if (canOrder)
@@ -229,7 +231,14 @@
                                             <li><a class="dropdown-item @(path.StartsWith("/CoSo/Orders") ? "active" : "")" href="/CoSo/Orders?facilityId=@fac.Id">Lịch và đơn đặt</a></li>
                                             <li><a class="dropdown-item @(path.StartsWith("/CoSo/Recurring") ? "active" : "")" href="/CoSo/Recurring?facilityId=@fac.Id">Lịch đặt cố định</a></li>
                                         }
-                                        <li><a class="dropdown-item @(path.StartsWith("/CoSo/Reviews") ? "active" : "")" href="/CoSo/Reviews?facilityId=@fac.Id">Đánh giá khách hàng</a></li>
+                                        if (canReport)
+                                        {
+                                            <li><a class="dropdown-item @(path.StartsWith("/CoSo/Reports") ? "active" : "")" href="/CoSo/Reports?facilityId=@fac.Id">Báo cáo &amp; Đối soát</a></li>
+                                        }
+                                        if (canOrder || facOwner)
+                                        {
+                                            <li><a class="dropdown-item @(path.StartsWith("/CoSo/Reviews") ? "active" : "")" href="/CoSo/Reviews?facilityId=@fac.Id">Đánh giá khách hàng</a></li>
+                                        }
                                     }
                                     @if (facOwner || canPrice || canMembers)
                                     {
@@ -273,6 +282,7 @@
                                         {
                                             var facOwner = fac.ChuSoHuuId == id;
                                             var canOrder = await Access.HasPermission(id, fac.Id, "XEM_LICH");
+                                            var canReport = await Access.HasPermission(id, fac.Id, "XEM_DOI_SOAT");
                                             var canPrice = await Access.HasPermission(id, fac.Id, "QUAN_LY_GIA");
                                             var canMembers = await Access.CanManage(id, fac.Id);
                                             var isOpen = fac.Id == defaultOpenFacId;
@@ -283,14 +293,21 @@
                                                     <span class="sb-nav-fac-caret small">@(isOpen ? "▾" : "▸")</span>
                                                 </button>
                                                 <div class="sb-coso-fac-links @(isOpen ? "" : "d-none")">
-                                                    @if (canOrder || facOwner)
+                                                    @if (canOrder || canReport || facOwner)
                                                     {
                                                         if (canOrder)
                                                         {
                                                             <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Orders") ? "active" : "")" href="/CoSo/Orders?facilityId=@fac.Id">Lịch và đơn đặt</a>
                                                             <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Recurring") ? "active" : "")" href="/CoSo/Recurring?facilityId=@fac.Id">Lịch đặt cố định</a>
                                                         }
-                                                        <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Reviews") ? "active" : "")" href="/CoSo/Reviews?facilityId=@fac.Id">Đánh giá khách hàng</a>
+                                                        if (canReport)
+                                                        {
+                                                            <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Reports") ? "active" : "")" href="/CoSo/Reports?facilityId=@fac.Id">Báo cáo &amp; Đối soát</a>
+                                                        }
+                                                        if (canOrder || facOwner)
+                                                        {
+                                                            <a class="dropdown-item @(isFacActive && path.StartsWith("/CoSo/Reviews") ? "active" : "")" href="/CoSo/Reviews?facilityId=@fac.Id">Đánh giá khách hàng</a>
+                                                        }
                                                     }
                                                     @if (facOwner || canPrice || canMembers)
                                                     {

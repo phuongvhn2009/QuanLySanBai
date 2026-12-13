@@ -13,7 +13,7 @@ using QuanLySanBai.ViewModels;
 var root=Path.GetFullPath(args.FirstOrDefault() ?? Directory.GetCurrentDirectory());
 if(args.Contains("--audit-live")) { await LiveAudit.Run(root); return; }
 var database="QuanLySanBai_Cluster4Tests_"+Guid.NewGuid().ToString("N");
-var master="Server=(localdb)\\MSSQLLocalDB;Database=master;Trusted_Connection=True;TrustServerCertificate=True";
+var master=Environment.GetEnvironmentVariable("QLSB_TEST_MASTER") ?? "Server=(localdb)\\MSSQLLocalDB;Database=master;Trusted_Connection=True;TrustServerCertificate=True";
 var connection=new SqlConnectionStringBuilder(master) { InitialCatalog=database }.ConnectionString;
 var options=new DbContextOptionsBuilder<QuanLySanBaiContext>().UseSqlServer(connection).Options;
 var settings=Options.Create(new BookingOptions());
@@ -455,6 +455,9 @@ try
         "X04: ProfanityFilter blocks Vietnamese/English slurs and evasion variants");
     Check(!ProfanityFilter.ContainsProfanity("Sân buổi tối cực kỳ thoáng mát, bán nước lon 330ml và cho thuê vợt tốt, đi chơi vui vẻ."),
         "X04: ProfanityFilter avoids false positives on normal Vietnamese reviews");
+    var reconState=await ReconciliationChecks.RunServiceChecks(options,admin,owner,customer,Sql,Scalar);
+    count+=reconState.ChecksPassed;
+    count+=await ReconciliationChecks.RunHttpChecks(options,reconState,other,client,Post);
     await Run(async db=> { var seed=new DevelopmentSeeder(db,hasher); await seed.Seed(); await seed.Seed(); });
     Check(await Scalar("SELECT COUNT(*) FROM Nguoi_Dung WHERE email='owner@qlsb.example.test'")==1,"C06: development seed idempotent");
     Console.WriteLine($"ALL {count} CHECKS PASSED. Disposable database: {database}");

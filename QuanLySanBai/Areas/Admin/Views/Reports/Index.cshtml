@@ -1,0 +1,241 @@
+@model QuanLySanBai.ViewModels.DashboardReportVM
+@using QuanLySanBai.ViewModels
+@{
+    ViewData["Title"] = "Báo cáo & Đối soát hệ thống";
+    var tab = ViewBag.Tab as string ?? "dashboard";
+    var recon = ViewBag.Reconciliation as ReconciliationIndexVM ?? new ReconciliationIndexVM { IsAdmin = true };
+    var cfgForm = ViewBag.CommissionForm as CommissionConfigForm ?? new CommissionConfigForm { NgayApDung = QuanLySanBai.Services.VietnamTime.Today, TrangThai = true };
+    var today = QuanLySanBai.Services.VietnamTime.Today;
+}
+
+<div class="page-heading mb-4">
+    <div>
+        <a href="/Admin" class="small text-decoration-none">← Tổng quan quản trị</a>
+        <h1 class="mt-1 mb-1">Báo cáo doanh thu &amp; Đối soát hoa hồng</h1>
+        <p class="text-muted mb-0">Theo dõi giá trị đơn, tiền thực thu, hoàn tiền, công suất sân và lập kỳ đối soát cho từng cơ sở.</p>
+    </div>
+</div>
+
+<ul class="nav nav-pills mb-4 gap-2" role="tablist">
+    <li class="nav-item">
+        <a class="nav-link @(tab == "dashboard" ? "active" : "")"
+           href="/Admin/Reports?facilityId=@Model.FacilityId&from=@Model.FromDate.ToString("yyyy-MM-dd")&to=@Model.ToDate.ToString("yyyy-MM-dd")&tab=dashboard">
+            Dashboard doanh thu &amp; Công suất
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(tab == "reconciliation" ? "active" : "")"
+           href="/Admin/Reports?facilityId=@Model.FacilityId&from=@Model.FromDate.ToString("yyyy-MM-dd")&to=@Model.ToDate.ToString("yyyy-MM-dd")&tab=reconciliation">
+            Hoa hồng &amp; Kỳ đối soát (@recon.Periods.Count)
+        </a>
+    </li>
+</ul>
+
+@if (tab == "dashboard")
+{
+    @await Html.PartialAsync("_ReportsDashboardPartial", Model)
+}
+else
+{
+    <!-- Lọc cơ sở cho tab đối soát -->
+    <form method="get" action="/Admin/Reports" class="card p-3 mb-4">
+        <input type="hidden" name="tab" value="reconciliation" />
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold mb-1" for="reconFac">Lọc theo cơ sở</label>
+                <select id="reconFac" name="facilityId" class="form-select">
+                    <option value="">Tất cả cơ sở đã duyệt (@recon.Facilities.Count)</option>
+                    @foreach (var f in recon.Facilities)
+                    {
+                        <option value="@f.Id" selected="@(recon.FacilityId == f.Id)">@f.TenCoSo</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-outline-primary">Lọc danh sách</button>
+            </div>
+        </div>
+    </form>
+
+    <div class="row g-4 mb-4">
+        <!-- Cấu hình hoa hồng -->
+        <div class="col-12 col-lg-6">
+            <section class="card p-3 p-sm-4 h-100">
+                <h2 class="h5 mb-1">@(cfgForm.Id > 0 ? $"Sửa cấu hình hoa hồng #{cfgForm.Id}" : "Thiết lập cấu hình hoa hồng")</h2>
+                <p class="small text-muted mb-3">Áp dụng theo cơ sở và khoảng ngày hiệu lực; không chồng lấn khi đang bật.</p>
+                <form method="post" action="/Admin/Reports/SaveCommission" class="row g-3">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="Id" value="@cfgForm.Id" />
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold mb-1" for="cfgFac">Cơ sở áp dụng</label>
+                        <select id="cfgFac" name="CoSoId" class="form-select" required>
+                            @foreach (var f in recon.Facilities)
+                            {
+                                <option value="@f.Id" selected="@(cfgForm.CoSoId == f.Id)">@f.TenCoSo</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1" for="cfgRate">Tỷ lệ hoa hồng (%)</label>
+                        <input id="cfgRate" name="TiLeHoaHong" type="number" step="0.01" min="0" max="100" value="@cfgForm.TiLeHoaHong.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1" for="cfgFixed">Phí cố định / đơn (đ)</label>
+                        <input id="cfgFixed" name="PhiCoDinhMoiDon" type="number" step="0.01" min="0" value="@cfgForm.PhiCoDinhMoiDon.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1" for="cfgFrom">Ngày áp dụng</label>
+                        <input id="cfgFrom" name="NgayApDung" type="date" value="@cfgForm.NgayApDung.ToString("yyyy-MM-dd")" class="form-control" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1" for="cfgTo">Ngày hết hiệu lực</label>
+                        <input id="cfgTo" name="NgayHetHieuLuc" type="date" value="@(cfgForm.NgayHetHieuLuc?.ToString("yyyy-MM-dd"))" class="form-control" />
+                    </div>
+                    <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <label class="form-check d-flex align-items-center gap-2 m-0">
+                            <input class="form-check-input m-0" type="checkbox" name="TrangThai" value="true" checked="@cfgForm.TrangThai" />
+                            <span class="small fw-semibold">Đang áp dụng</span>
+                        </label>
+                        <div class="d-flex gap-2">
+                            @if (cfgForm.Id > 0)
+                            {
+                                <a class="btn btn-outline-secondary btn-sm" href="/Admin/Reports?facilityId=@recon.FacilityId&tab=reconciliation">Hủy sửa</a>
+                            }
+                            <button type="submit" class="btn btn-primary">Lưu cấu hình</button>
+                        </div>
+                    </div>
+                </form>
+            </section>
+        </div>
+
+        <!-- Tạo kỳ đối soát mới -->
+        <div class="col-12 col-lg-6">
+            <section class="card p-3 p-sm-4 h-100">
+                <h2 class="h5 mb-1">Tạo kỳ đối soát mới</h2>
+                <p class="small text-muted mb-3">Tổng hợp các đơn đã hoàn tất hoặc hủy có phát sinh tiền/phạt chưa vào kỳ đối soát nào.</p>
+                <form method="post" action="/Admin/Reports/CreatePeriod" class="row g-3">
+                    @Html.AntiForgeryToken()
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold mb-1" for="periodFac">Cơ sở</label>
+                        <select id="periodFac" name="CoSoId" class="form-select" required>
+                            @foreach (var f in recon.Facilities)
+                            {
+                                <option value="@f.Id" selected="@((recon.FacilityId ?? recon.Facilities.FirstOrDefault()?.Id) == f.Id)">@f.TenCoSo</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1" for="periodFrom">Từ ngày</label>
+                        <input id="periodFrom" name="NgayBatDau" type="date" value="@(new DateOnly(today.Year, today.Month, 1).ToString("yyyy-MM-dd"))" class="form-control" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1" for="periodTo">Đến ngày</label>
+                        <input id="periodTo" name="NgayKetThuc" type="date" value="@today.ToString("yyyy-MM-dd")" class="form-control" required />
+                    </div>
+                    <div class="col-12 d-flex justify-content-end mt-auto">
+                        <button type="submit" class="btn btn-primary">Lập kỳ đối soát</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </div>
+
+    <!-- Danh sách cấu hình hoa hồng -->
+    <section class="card p-3 p-sm-4 mb-4">
+        <h2 class="h5 mb-3">Danh sách cấu hình hoa hồng (@recon.CommissionConfigs.Count)</h2>
+        @if (recon.CommissionConfigs.Count == 0)
+        {
+            <p class="small text-muted mb-0">Chưa có cấu hình hoa hồng nào.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Cơ sở</th>
+                            <th class="text-end">Tỷ lệ</th>
+                            <th class="text-end">Phí cố định/đơn</th>
+                            <th>Hiệu lực</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in recon.CommissionConfigs)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@c.CoSo.TenCoSo</td>
+                                <td class="text-end fw-semibold">@c.TiLeHoaHong.ToString("0.##")%</td>
+                                <td class="text-end sb-price">@c.PhiCoDinhMoiDon.ToString("N0") đ</td>
+                                <td class="small">@c.NgayApDung.ToString("dd/MM/yyyy") → @(c.NgayHetHieuLuc?.ToString("dd/MM/yyyy") ?? "Không thời hạn")</td>
+                                <td>
+                                    <span class="sb-pill @(c.TrangThai ? "sb-pill-success" : "sb-pill-neutral")">@(c.TrangThai ? "Đang bật" : "Đã tắt")</span>
+                                </td>
+                                <td class="text-end">
+                                    <a class="btn btn-outline-primary btn-sm"
+                                       href="/Admin/Reports?facilityId=@recon.FacilityId&tab=reconciliation&editCommissionId=@c.Id">Sửa</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <!-- Danh sách kỳ đối soát -->
+    <section class="card p-3 p-sm-4">
+        <h2 class="h5 mb-3">Danh sách kỳ đối soát (@recon.Periods.Count)</h2>
+        @if (recon.Periods.Count == 0)
+        {
+            <div class="empty-state py-4">
+                <p class="text-muted mb-0">Chưa có kỳ đối soát nào được lập.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Mã kỳ</th>
+                            <th>Cơ sở</th>
+                            <th>Khoảng ngày</th>
+                            <th class="text-end">Số đơn</th>
+                            <th class="text-end">Thu App</th>
+                            <th class="text-end">Hoàn App</th>
+                            <th class="text-end">Hoa hồng</th>
+                            <th class="text-end">Điều chỉnh</th>
+                            <th class="text-end">Thực chuyển</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Chi tiết</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in recon.Periods)
+                        {
+                            var pill = p.TrangThai == "DA_THANH_TOAN" ? "sb-pill-success" : p.TrangThai == "DA_CHOT" ? "sb-pill-info" : "sb-pill-pending";
+                            var label = p.TrangThai == "DA_THANH_TOAN" ? "Đã thanh toán" : p.TrangThai == "DA_CHOT" ? "Đã chốt" : "Đang lập";
+                            <tr>
+                                <td class="fw-semibold">@p.MaKyDoiSoat</td>
+                                <td class="small">@p.TenCoSo</td>
+                                <td class="small">@p.NgayBatDau.ToString("dd/MM/yy") – @p.NgayKetThuc.ToString("dd/MM/yy")</td>
+                                <td class="text-end">@p.SoLuongDon</td>
+                                <td class="text-end sb-price">@p.TongDoanhThuApp.ToString("N0") đ</td>
+                                <td class="text-end sb-price text-danger">@p.TongTienHoanApp.ToString("N0") đ</td>
+                                <td class="text-end sb-price text-danger">@p.TongPhiHoaHong.ToString("N0") đ</td>
+                                <td class="text-end sb-price">@p.TongDieuChinh.ToString("+#,##0;-#,##0;0") đ</td>
+                                <td class="text-end sb-price fw-bold">@p.SoTienThucChuyen.ToString("N0") đ</td>
+                                <td><span class="sb-pill @pill">@label</span></td>
+                                <td class="text-end">
+                                    <a class="btn btn-outline-primary btn-sm" href="/Admin/Reports/Period/@p.Id">Mở kỳ</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
