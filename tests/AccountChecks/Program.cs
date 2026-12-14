@@ -16,26 +16,37 @@ using QuanLySanBai.ViewModels;
 using QuanLySanBai.Areas.CoSo.Controllers;
 using QuanLySanBai.Areas.Admin.Controllers;
 
-await using (var masterConn = new SqlConnection("Server=(localdb)\\MSSQLLocalDB;Database=master;Trusted_Connection=True;TrustServerCertificate=True"))
+var masterCs = Environment.GetEnvironmentVariable("QLSB_TEST_MASTER");
+if (string.IsNullOrWhiteSpace(masterCs))
+    masterCs = "Server=(localdb)\\MSSQLLocalDB;Database=master;Trusted_Connection=True;TrustServerCertificate=True";
+var dbName = Environment.GetEnvironmentVariable("QLSB_TEST_DB");
+if (string.IsNullOrWhiteSpace(dbName))
+    dbName = "QuanLySanBai";
+var appCs = new SqlConnectionStringBuilder(masterCs) { InitialCatalog = dbName }.ConnectionString;
+
+await using (var masterConn = new SqlConnection(masterCs))
 {
     await masterConn.OpenAsync();
-    await using var checkCmd = new SqlCommand("SELECT DB_ID(N'QuanLySanBai')", masterConn);
+    await using var checkCmd = new SqlCommand("SELECT DB_ID(@db)", masterConn);
+    checkCmd.Parameters.AddWithValue("@db", dbName);
     if (await checkCmd.ExecuteScalarAsync() is null or DBNull)
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
         if (!File.Exists(Path.Combine(root, "Data", "QuanLySanBai_SQLServer.sql"))) root = Directory.GetCurrentDirectory();
-        var script = await File.ReadAllTextAsync(Path.Combine(root, "Data", "QuanLySanBai_SQLServer.sql"));
+        var script = (await File.ReadAllTextAsync(Path.Combine(root, "Data", "QuanLySanBai_SQLServer.sql")))
+            .Replace("[QuanLySanBai]", $"[{dbName}]")
+            .Replace("N'QuanLySanBai'", $"N'{dbName.Replace("'", "''")}'");
         foreach (var batch in Regex.Split(script, @"^GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
             if (!string.IsNullOrWhiteSpace(batch)) { await using var cmd = new SqlCommand(batch, masterConn) { CommandTimeout = 120 }; await cmd.ExecuteNonQueryAsync(); }
         var updatePath = Path.Combine(root, "Data", "Updates", "001_OrderRowVersion.sql");
         if (File.Exists(updatePath))
         {
-            var updateSql = "USE [QuanLySanBai];\n" + await File.ReadAllTextAsync(updatePath);
+            var updateSql = $"USE [{dbName}];\n" + await File.ReadAllTextAsync(updatePath);
             await using var cmd = new SqlCommand(updateSql, masterConn); await cmd.ExecuteNonQueryAsync();
         }
     }
 }
-var options = new DbContextOptionsBuilder<QuanLySanBaiContext>().UseSqlServer("Server=(localdb)\\MSSQLLocalDB;Database=QuanLySanBai;Trusted_Connection=True;TrustServerCertificate=True").Options;
+var options = new DbContextOptionsBuilder<QuanLySanBaiContext>().UseSqlServer(appCs).Options;
 await using var db = new QuanLySanBaiContext(options);
 await using var tx = await db.Database.BeginTransactionAsync();
 var services = new ServiceCollection().AddLogging().AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie().Services.BuildServiceProvider();
