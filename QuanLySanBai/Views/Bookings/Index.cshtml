@@ -1,17 +1,39 @@
 @model List<QuanLySanBai.Models.Entities.DonDatSan>
 @using QuanLySanBai.Services
-@{ ViewData["Title"] = "Đơn của tôi"; }
+@{
+    ViewData["Title"] = "Đơn của tôi";
+    var isBookingLocked = (bool)(ViewBag.IsBookingLocked ?? false);
+    var reputationScore = (int)(ViewBag.ReputationScore ?? 100);
+    var unpaidNoShow = ViewBag.UnpaidNoShow as (long OrderId, string OrderCode, decimal DebtAmount)?;
+}
 
 <div class="page-heading mb-3">
     <div>
         <h1 class="mb-1">Đơn của tôi</h1>
-        <p class="text-muted mb-0">Theo dõi 100 đơn đặt sân gần nhất, thanh toán hoặc mở mã QR Check-in nhanh.</p>
+        <p class="text-muted mb-0">Theo dõi 100 đơn đặt sân gần nhất, thanh toán hoặc mở mã QR Check-in nhanh. Điểm uy tín hiện tại: <strong>@reputationScore/100</strong>.</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a asp-controller="LichCoDinh" asp-action="Index" class="btn btn-outline-primary btn-sm">Lịch cố định</a>
         <a asp-controller="Courts" asp-action="Index" class="btn btn-primary btn-sm">Tìm &amp; đặt sân mới</a>
     </div>
 </div>
+
+@if (isBookingLocked)
+{
+    <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3" role="alert">
+        <div>
+            <strong>Quyền đặt sân đang bị tạm khóa</strong> do có đơn quá giờ chưa check-in (vắng mặt) chưa thanh toán hết tiền sân.
+            @if (unpaidNoShow is not null)
+            {
+                <span>Vui lòng thanh toán nốt <strong>@unpaidNoShow.Value.DebtAmount.ToString("N0") đ</strong> cho đơn <strong>@unpaidNoShow.Value.OrderCode</strong> để tự động mở khóa.</span>
+            }
+        </div>
+        @if (unpaidNoShow is not null)
+        {
+            <a asp-controller="ThanhToan" asp-action="Index" asp-route-id="@unpaidNoShow.Value.OrderId" class="btn btn-danger btn-sm text-nowrap">Thanh toán ngay →</a>
+        }
+    </div>
+}
 
 @if (Model.Count == 0)
 {
@@ -27,16 +49,23 @@ else
         @foreach (var d in Model)
         {
             var activeSlot = d.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot != "DA_DOI") ?? d.ChiTietDatSans.FirstOrDefault();
+            var isNoShow = activeSlot?.TrangThaiSlot == "VANG_MAT";
+            var paid = OrderFinance.ComputeNetPaid(d.ThanhToanDons);
+            var totalDue = OrderFinance.GrandTotalDue(d);
+            var remaining = Math.Max(0m, totalDue - paid);
             var thumbUrl = activeSlot?.San is not null
                 ? CourtImageResolver.PrimaryForCourt(activeSlot.San).Url
                 : CourtImageResolver.PlaceholderUrl;
-            var pillClass = d.TrangThai switch
+            var pillClass = isNoShow ? "sb-pill-danger" : d.TrangThai switch
             {
                 "CHO_THANH_TOAN" => "sb-pill-pending",
                 "DA_XAC_NHAN" or "DANG_SU_DUNG" or "HOAN_THANH" => "sb-pill-success",
                 "DA_HUY" or "HET_HAN" => "sb-pill-danger",
                 _ => "sb-pill-neutral"
             };
+            var statusLabel = isNoShow
+                ? (remaining > 0 ? "Vắng mặt · Còn nợ" : "Vắng mặt")
+                : OrderLabels.Status(d.TrangThai);
             <article class="card sb-card-interactive p-3">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
                     <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1">
@@ -46,7 +75,7 @@ else
                         <div class="min-w-0">
                             <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
                                 <a asp-action="Details" asp-route-id="@d.Id" class="fw-bold text-decoration-none text-break">@d.MaDatSan</a>
-                                <span class="sb-pill @pillClass">@OrderLabels.Status(d.TrangThai)</span>
+                                <span class="sb-pill @pillClass">@statusLabel</span>
                             </div>
                             @if (activeSlot is not null)
                             {
@@ -59,12 +88,12 @@ else
                     </div>
                     <div class="sb-booking-card-actions">
                         <div class="text-end">
-                            <div class="small text-muted">Tổng đơn</div>
-                            <div class="fs-5 fw-bold text-primary">@((d.TongTienPhaiTra ?? 0m).ToString("N0")) đ</div>
+                            <div class="small text-muted">@(isNoShow && remaining > 0 ? "Còn nợ tiền sân" : "Tổng đơn")</div>
+                            <div class="fs-5 fw-bold @(isNoShow && remaining > 0 ? "text-danger" : "text-primary")">@((isNoShow && remaining > 0 ? remaining : totalDue).ToString("N0")) đ</div>
                         </div>
-                        @if (d.TrangThai == "CHO_THANH_TOAN")
+                        @if (d.TrangThai == "CHO_THANH_TOAN" || (isNoShow && remaining > 0))
                         {
-                            <a asp-controller="ThanhToan" asp-action="Index" asp-route-id="@d.Id" class="btn btn-primary btn-sm text-nowrap">Thanh toán ngay</a>
+                            <a asp-controller="ThanhToan" asp-action="Index" asp-route-id="@d.Id" class="btn @(isNoShow ? "btn-danger" : "btn-primary") btn-sm text-nowrap">@(isNoShow ? "Thanh toán nợ" : "Thanh toán ngay")</a>
                         }
                         else if (d.TrangThai == "DA_XAC_NHAN")
                         {

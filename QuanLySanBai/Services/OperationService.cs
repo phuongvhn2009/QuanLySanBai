@@ -55,6 +55,7 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         long? customerId = null;
         long? courtId = null;
         var recorded = false;
+        var unlockedBooking = false;
         string orderCode = "";
         decimal collectedAmount = 0m;
         await Locked(async()=>
@@ -75,6 +76,8 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             else { d.NgayCapNhat=now;db.Entry(d).Property(x=>x.NgayCapNhat).IsModified=true; }
             OrderFinance.SyncRentalDepositCaptured(d, paid + f.Amount);
             db.ThanhToanDons.Add(new ThanhToanDon { MaThanhToan=Guid.NewGuid().ToString("N"),DonDatSanId=d.Id,NguoiThanhToanId=d.NguoiDungId,NhanVienThuId=actor,PhuongThuc=f.Method,MucDich=f.Purpose,SoTien=f.Amount,MaThamChieuNgoai=f.Reference,KhoaChongLap=f.Key,TrangThai="THANH_CONG",NgayTao=now,NgayThanhToan=now });
+            await db.SaveChangesAsync();
+            unlockedBooking = await OrderFinance.FinalizeNoShowSettlementAndUnlockAsync(db, d, paid + f.Amount, now);
             orderId = d.Id;
             customerId = d.NguoiDungId;
             orderCode = d.MaDatSan;
@@ -96,6 +99,18 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
                 NotificationTypes.XacNhan,
                 $"/Bookings/Details/{orderId}",
                 $"NOTIF:ORDER_CONFIRMED:{orderId}",
+                orderId,
+                "DON_DAT_SAN");
+        }
+        if (notifications is not null && recorded && unlockedBooking && customerId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                customerId.Value,
+                "Đã mở khóa quyền đặt sân",
+                $"Khoản nợ đơn {orderCode} đã được thanh toán đủ tại quầy. Tài khoản đã được mở khóa đặt sân.",
+                NotificationTypes.HeThong,
+                "/Courts",
+                $"NOTIF:UNLOCK_BOOKING:{orderId}",
                 orderId,
                 "DON_DAT_SAN");
         }

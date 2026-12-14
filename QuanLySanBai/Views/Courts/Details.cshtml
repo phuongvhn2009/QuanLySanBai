@@ -3,6 +3,8 @@
 @{
     ViewData["Title"] = $"{Model.Court.TenSan} — Lịch và đặt sân";
     var walletBalance = ViewBag.WalletBalance as decimal?;
+    var isBookingLocked = (bool)(ViewBag.IsBookingLocked ?? false);
+    var unpaidNoShow = ViewBag.UnpaidNoShow as (long OrderId, string OrderCode, decimal DebtAmount)?;
     var mySlotOrders = ViewBag.MySlotOrders as Dictionary<int, (long OrderId, string Status)> ?? new();
     var gallery = CourtImageResolver.GalleryForCourt(Model.Court);
     var hasRealPhotos = gallery.Any(g => g.IsRealPhoto);
@@ -43,6 +45,23 @@
     <span class="booking-step-sep">›</span>
     <span class="booking-step">3. Nhận QR Check-in</span>
 </div>
+
+@if (isBookingLocked)
+{
+    <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3" role="alert">
+        <div>
+            <strong>Tài khoản đang tạm khóa quyền đặt sân</strong> do còn đơn vi phạm vắng mặt chưa thanh toán hết tiền sân.
+            @if (unpaidNoShow is not null)
+            {
+                <span>Vui lòng thanh toán nốt <strong>@unpaidNoShow.Value.DebtAmount.ToString("N0") đ</strong> cho đơn <strong>@unpaidNoShow.Value.OrderCode</strong> để mở khóa.</span>
+            }
+        </div>
+        @if (unpaidNoShow is not null)
+        {
+            <a asp-controller="ThanhToan" asp-action="Index" asp-route-id="@unpaidNoShow.Value.OrderId" class="btn btn-danger btn-sm text-nowrap">Thanh toán nợ ngay →</a>
+        }
+    </div>
+}
 
 <div class="row g-4 mb-4 align-items-start">
     <div class="col-lg-5">

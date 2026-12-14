@@ -211,6 +211,12 @@ public class CourtsController(QuanLySanBaiContext db, BookingService service) : 
                 .Where(w => w.NguoiDungId == uid)
                 .Select(w => (decimal?)w.SoDuKhaDung)
                 .SingleOrDefaultAsync() ?? 0m;
+            var isLocked = await db.NguoiDungs.AsNoTracking()
+                .Where(u => u.Id == uid)
+                .Select(u => u.BiKhoaDatSan)
+                .SingleOrDefaultAsync();
+            ViewBag.IsBookingLocked = isLocked;
+            ViewBag.UnpaidNoShow = isLocked ? await OrderFinance.GetUnpaidNoShowOrderAsync(db, uid) : null;
         }
         ViewBag.Facilities = await db.CoSos.AsNoTracking()
             .Where(c => c.TrangThaiDuyet == "DA_DUYET"
@@ -250,6 +256,12 @@ public class CourtsController(QuanLySanBaiContext db, BookingService service) : 
                 .Where(w => w.NguoiDungId == uid)
                 .Select(w => (decimal?)w.SoDuKhaDung)
                 .SingleOrDefaultAsync() ?? 0m;
+            var isLocked = await db.NguoiDungs.AsNoTracking()
+                .Where(u => u.Id == uid)
+                .Select(u => u.BiKhoaDatSan)
+                .SingleOrDefaultAsync();
+            ViewBag.IsBookingLocked = isLocked;
+            ViewBag.UnpaidNoShow = isLocked ? await OrderFinance.GetUnpaidNoShowOrderAsync(db, uid) : null;
             var targetDate = calendar.Date;
             var mySlots = await db.ChiTietDatSans.AsNoTracking()
                 .Where(c => c.SanId == id

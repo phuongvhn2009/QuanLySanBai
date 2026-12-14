@@ -7,7 +7,7 @@ using QuanLySanBai.Models.Entities;
 using QuanLySanBai.ViewModels;
 namespace QuanLySanBai.Services;
 
-public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> options, RealtimeUpdates? updates = null, INotificationService? notifications = null, IRentalService? rentals = null, IVoucherService? vouchers = null)
+public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> options, RealtimeUpdates? updates = null, INotificationService? notifications = null, IRentalService? rentals = null, IVoucherService? vouchers = null, ILogger<BookingService>? logger = null)
 {
     public IQueryable<San> PublicCourts => db.Sans.AsNoTracking().Where(s=>s.DangHoatDong && s.CoSo.DangHoatDong && s.CoSo.TrangThaiDuyet=="DA_DUYET" && s.LoaiSan.MonTheThao.TrangThai);
     public async Task<CourtCalendar?> Calendar(long courtId, DateOnly date)
@@ -287,6 +287,182 @@ public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> opt
         await db.Database.ExecuteSqlRawAsync("EXEC dbo.usp_GiaiPhongGiuChoHetHan",ct);
         if (vouchers is not null) await vouchers.ReleaseExpiredVoucherHoldsAsync(now);
         if(updates is not null) foreach(var court in courts) await updates.Calendar(court);
+        await ProcessOverdueNoShowsAsync(now, ct);
+    }
+
+    public async Task<int> ProcessOverdueNoShowsAsync(DateTime? nowOverride = null, CancellationToken ct = default)
+    {
+        var now = nowOverride ?? await ServerNow();
+        var today = DateOnly.FromDateTime(now);
+
+        var candidates = await db.ChiTietDatSans.AsNoTracking()
+            .Where(c => c.TrangThaiSlot == "DA_XAC_NHAN"
+                && c.DonDatSan.TrangThai == "DA_XAC_NHAN"
+                && c.NgaySuDung <= today)
+            .Select(c => new { c.DonDatSanId, c.NgaySuDung, c.GioKetThuc })
+            .ToListAsync(ct);
+
+        var overdueOrderIds = candidates
+            .Where(c => VietnamTime.End(c.NgaySuDung, c.GioKetThuc) <= now)
+            .Select(c => c.DonDatSanId)
+            .Distinct()
+            .ToList();
+
+        if (overdueOrderIds.Count == 0)
+            return 0;
+
+        int processedCount = 0;
+        foreach (var orderId in overdueOrderIds)
+        {
+            if (db.ChangeTracker.HasChanges())
+                db.ChangeTracker.Clear();
+
+            long? notifyUserId = null;
+            string orderCode = "";
+            decimal debtAfter = 0m;
+            List<long> affectedCourts = [];
+
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'QLSB:LICH_SAN',@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=10000; IF @r<0 THROW 51305,N'Lịch đang được thao tác.',1;",
+                    ct);
+
+                var order = await db.DonDatSans
+                    .Include(d => d.ChiTietDatSans).ThenInclude(c => c.San)
+                    .Include(d => d.ChiTietDichVuDons)
+                    .Include(d => d.ThanhToanDons).ThenInclude(p => p.HoanTiens)
+                    .SingleOrDefaultAsync(d => d.Id == orderId, ct);
+
+                if (order is null || order.TrangThai != "DA_XAC_NHAN")
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    continue;
+                }
+
+                var overdueSlots = order.ChiTietDatSans
+                    .Where(c => c.TrangThaiSlot == "DA_XAC_NHAN" && VietnamTime.End(c.NgaySuDung, c.GioKetThuc) <= now)
+                    .ToList();
+
+                if (overdueSlots.Count == 0)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    continue;
+                }
+
+                foreach (var s in overdueSlots)
+                {
+                    s.TrangThaiSlot = "VANG_MAT";
+                    s.NgayCapNhat = now;
+                }
+                affectedCourts = overdueSlots.Select(s => s.SanId).Distinct().ToList();
+                var overdueSlotIds = overdueSlots.Select(s => s.Id).ToList();
+                var openMatchRooms = await db.PhongGhepTrans
+                    .Where(r => overdueSlotIds.Contains(r.ChiTietDatSanId) && (r.TrangThai == "DANG_TUYEN" || r.TrangThai == "DU_NGUOI"))
+                    .ToListAsync(ct);
+                foreach (var room in openMatchRooms)
+                    room.TrangThai = "DA_HUY";
+
+                var activeSlots = order.ChiTietDatSans
+                    .Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
+                    .ToList();
+
+                var allNoShowOrDone = activeSlots.Count > 0 && activeSlots.All(c => c.TrangThaiSlot is "VANG_MAT" or "HOAN_THANH");
+                var netPaid = OrderFinance.ComputeNetPaid(order.ThanhToanDons);
+
+                if (allNoShowOrDone)
+                {
+                    // Drop unhanded services/rentals and rental deposits so customer only owes remaining court fee
+                    var unhanded = order.ChiTietDichVuDons
+                        .Where(x => x.TrangThaiThuHoi is "CHUA_BAN_GIAO" or "KHONG_CAN_THU_HOI")
+                        .ToList();
+                    if (unhanded.Count > 0)
+                    {
+                        db.ChiTietDichVuDons.RemoveRange(unhanded);
+                        foreach (var item in unhanded)
+                            order.ChiTietDichVuDons.Remove(item);
+                    }
+
+                    order.TongTienDichVu = order.ChiTietDichVuDons.Sum(x => decimal.Round(x.SoLuong * x.DonGiaLucBan, 2));
+                    order.TongTienCocDo = order.ChiTietDichVuDons.Sum(x => x.TongCocDo);
+                    order.TienGiamGia = Math.Min(order.TienGiamGia, Math.Max(0m, order.TongTienSan + order.TongTienDichVu + order.TongPhiPhat));
+                    order.TienCocYeuCau = Math.Min(order.TienCocYeuCau, Math.Max(0m, order.TongTienSan + order.TongTienDichVu + order.TongPhiPhat - order.TienGiamGia));
+                    OrderFinance.SyncRentalDepositCaptured(order, netPaid);
+
+                    debtAfter = Math.Max(0m, OrderFinance.GrandTotalDue(order) - netPaid);
+                    if (debtAfter == 0m)
+                        order.TrangThai = "HOAN_THANH";
+                }
+                else
+                {
+                    debtAfter = Math.Max(0m, OrderFinance.GrandTotalDue(order) - netPaid);
+                }
+                order.NgayCapNhat = now;
+
+                if (order.NguoiDungId.HasValue
+                    && !await db.NhatKyViPhams.AnyAsync(v => v.DonDatSanId == order.Id && v.LoaiViPham == "VANG_MAT", ct))
+                {
+                    var user = await db.NguoiDungs.SingleOrDefaultAsync(u => u.Id == order.NguoiDungId.Value, ct);
+                    if (user is not null)
+                    {
+                        user.DiemUyTin = Math.Max(0, user.DiemUyTin - 10);
+                        if (debtAfter > 0m)
+                            user.BiKhoaDatSan = true;
+                        user.NgayCapNhat = now;
+
+                        var firstSlot = overdueSlots[0];
+                        db.NhatKyViPhams.Add(new NhatKyViPham
+                        {
+                            NguoiDungId = user.Id,
+                            DonDatSanId = order.Id,
+                            LoaiViPham = "VANG_MAT",
+                            DiemUyTinBiTru = 10,
+                            NoiDungViPham = $"Vắng mặt quá giờ không check-in đơn {order.MaDatSan} ({firstSlot.NgaySuDung:dd/MM/yyyy} {VietnamTime.FormatSlot(firstSlot.GioBatDau, firstSlot.GioKetThuc)}).",
+                            NgayGhiNhan = now
+                        });
+                    }
+                }
+
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+
+                processedCount++;
+                notifyUserId = order.NguoiDungId;
+                orderCode = order.MaDatSan;
+            }
+            catch (Exception ex)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                logger?.LogWarning(ex, "Không thể xử lý quá giờ vắng mặt cho đơn #{OrderId}", orderId);
+                continue;
+            }
+
+            if (updates is not null)
+            {
+                foreach (var cid in affectedCourts)
+                    await updates.Calendar(cid);
+                await updates.PaymentChanged(orderId, notifyUserId);
+            }
+
+            if (notifications is not null && notifyUserId.HasValue)
+            {
+                var lockMsg = debtAfter > 0m
+                    ? $" Quyền đặt sân đã tạm khóa cho đến khi bạn thanh toán nốt {debtAfter:N0} đ tiền sân còn thiếu."
+                    : "";
+                await notifications.TaoThongBaoAsync(
+                    notifyUserId.Value,
+                    $"Vi phạm vắng mặt #{orderCode}",
+                    $"Đơn {orderCode} đã quá giờ sử dụng mà chưa check-in (trừ 10 điểm uy tín; đã bỏ dịch vụ/đồ thuê chưa nhận).{lockMsg}",
+                    NotificationTypes.HeThong,
+                    $"/Bookings/Details/{orderId}",
+                    $"NOTIF:NO_SHOW:{orderId}",
+                    orderId,
+                    "DON_DAT_SAN");
+            }
+        }
+
+        return processedCount;
     }
 }
 

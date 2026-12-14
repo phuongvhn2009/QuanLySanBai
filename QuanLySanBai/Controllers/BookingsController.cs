@@ -131,14 +131,30 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    public async Task<IActionResult> Index() => View(await db.DonDatSans.AsNoTracking()
-        .Include(d => d.CoSo)
-        .Include(d => d.ChiTietDatSans).ThenInclude(c => c.San).ThenInclude(s => s.HinhAnhSans)
-        .Include(d => d.ChiTietDatSans).ThenInclude(c => c.San).ThenInclude(s => s.LoaiSan).ThenInclude(t => t.MonTheThao)
-        .Where(d => d.NguoiDungId == AccessService.UserId(User))
-        .OrderByDescending(d => d.Id)
-        .Take(100)
-        .ToListAsync());
+    public async Task<IActionResult> Index()
+    {
+        var userId = AccessService.UserId(User);
+        var orders = await db.DonDatSans.AsNoTracking()
+            .Include(d => d.CoSo)
+            .Include(d => d.ChiTietDatSans).ThenInclude(c => c.San).ThenInclude(s => s.HinhAnhSans)
+            .Include(d => d.ChiTietDatSans).ThenInclude(c => c.San).ThenInclude(s => s.LoaiSan).ThenInclude(t => t.MonTheThao)
+            .Include(d => d.ThanhToanDons).ThenInclude(p => p.HoanTiens)
+            .Where(d => d.NguoiDungId == userId)
+            .OrderByDescending(d => d.Id)
+            .Take(100)
+            .ToListAsync();
+
+        var user = await db.NguoiDungs.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.BiKhoaDatSan, u.DiemUyTin })
+            .SingleOrDefaultAsync();
+        ViewBag.IsBookingLocked = user?.BiKhoaDatSan ?? false;
+        ViewBag.ReputationScore = user?.DiemUyTin ?? 100;
+        ViewBag.UnpaidNoShow = user?.BiKhoaDatSan == true
+            ? await OrderFinance.GetUnpaidNoShowOrderAsync(db, userId)
+            : null;
+        return View(orders);
+    }
 
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Details([FromServices] RefundService refunds, [FromServices] IReviewService reviews, long id)
@@ -170,9 +186,21 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
         var canCancelByTime = activeSlot is not null && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > now;
         ViewBag.CanCancel = !order.ThanhToanDons.Any(p => p.TrangThai == "THANH_CONG" || p.TrangThai == "DANG_XU_LY") && canCancelByTime;
         ViewBag.ServerNow = now;
+        var isNoShow = activeSlot?.TrangThaiSlot == "VANG_MAT";
+        ViewBag.IsNoShow = isNoShow;
+        ViewBag.NoShowViolation = isNoShow
+            ? await db.NhatKyViPhams.AsNoTracking()
+                .Where(v => v.DonDatSanId == id && v.LoaiViPham == "VANG_MAT")
+                .OrderByDescending(v => v.Id)
+                .FirstOrDefaultAsync()
+            : null;
+        ViewBag.IsBookingLocked = await db.NguoiDungs.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.BiKhoaDatSan)
+            .SingleOrDefaultAsync();
         var isHoldExpired = order.TrangThai == "CHO_THANH_TOAN" && (!order.ThoiGianHetHanGiuCho.HasValue || order.ThoiGianHetHanGiuCho.Value <= now);
-        ViewBag.CanPay = order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG") && paid < (order.TongTienPhaiTra ?? 0m) && !isHoldExpired;
-        if (order.TrangThai == "DA_XAC_NHAN" && !string.IsNullOrWhiteSpace(order.MaQrCheckin))
+        ViewBag.CanPay = order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG") && paid < OrderFinance.GrandTotalDue(order) && !isHoldExpired;
+        if (order.TrangThai == "DA_XAC_NHAN" && !isNoShow && !string.IsNullOrWhiteSpace(order.MaQrCheckin))
         {
             ViewBag.CheckInQrUri = QrCodeHelper.ToSvgDataUri(order.MaQrCheckin);
         }

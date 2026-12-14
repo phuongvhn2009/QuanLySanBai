@@ -7,7 +7,12 @@ using QuanLySanBai.Data;
 using QuanLySanBai.Models.Entities;
 using QuanLySanBai.Services;
 
-var builder = WebApplication.CreateBuilder(args.Where(a=>a!="--seed-demo").ToArray());
+var cleanArgs = args.Where(a => a != "--seed-demo").ToArray();
+var builder = WebApplication.CreateBuilder(cleanArgs);
+var localSecretsPath = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", ".local", "secrets.json"));
+builder.Configuration.AddJsonFile(localSecretsPath, optional: true, reloadOnChange: true);
+builder.Configuration.AddEnvironmentVariables();
+builder.Configuration.AddCommandLine(cleanArgs);
 builder.Services.AddSignalR();
 builder.Services.AddScoped<RealtimeUpdates>();
 

@@ -270,6 +270,8 @@ public class WalletService(
         };
         db.ThanhToanDons.Add(payment);
         await db.SaveChangesAsync();
+        var unlockedBooking = await OrderFinance.FinalizeNoShowSettlementAndUnlockAsync(db, order, paid + amountToPay, now);
+        await db.SaveChangesAsync();
         paymentId = payment.Id;
         orderCode = order.MaDatSan;
         confirmedPaidAmount = amountToPay;
@@ -293,6 +295,18 @@ public class WalletService(
                 NotificationTypes.XacNhan,
                 $"/Bookings/Details/{confirmedOrderId}",
                 $"NOTIF:ORDER_CONFIRMED:{confirmedOrderId}",
+                confirmedOrderId,
+                "DON_DAT_SAN");
+        }
+        if (notifications is not null && unlockedBooking)
+        {
+            await notifications.TaoThongBaoAsync(
+                userId,
+                "Đã mở khóa quyền đặt sân",
+                $"Bạn đã hoàn tất khoản nợ của đơn {orderCode}. Tài khoản đã có thể tiếp tục đặt sân mới.",
+                NotificationTypes.HeThong,
+                "/Courts",
+                $"NOTIF:UNLOCK_BOOKING:{confirmedOrderId}",
                 confirmedOrderId,
                 "DON_DAT_SAN");
         }

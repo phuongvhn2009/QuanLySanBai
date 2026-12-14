@@ -19,13 +19,19 @@
     var checkInQrUri = ViewBag.CheckInQrUri as string;
     var matchRoom = ViewBag.MatchRoom as QuanLySanBai.Models.Entities.PhongGhepTran;
     var primarySlot = Model.ChiTietDatSans.FirstOrDefault(x => x.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")) ?? Model.ChiTietDatSans.FirstOrDefault();
-    var pillClass = Model.TrangThai switch
+    var isNoShow = (bool)(ViewBag.IsNoShow ?? (primarySlot?.TrangThaiSlot == "VANG_MAT"));
+    var isBookingLocked = (bool)(ViewBag.IsBookingLocked ?? false);
+    var noShowViolation = ViewBag.NoShowViolation as QuanLySanBai.Models.Entities.NhatKyViPham;
+    var pillClass = isNoShow ? "sb-pill-danger" : Model.TrangThai switch
     {
         "CHO_THANH_TOAN" => "sb-pill-pending",
         "DA_XAC_NHAN" or "DANG_SU_DUNG" or "HOAN_THANH" => "sb-pill-success",
         "DA_HUY" or "HET_HAN" => "sb-pill-danger",
         _ => "sb-pill-neutral"
     };
+    var statusText = isNoShow
+        ? (balanceLeft > 0 ? "Vắng mặt · Còn nợ tiền sân" : "Vắng mặt · Đã thanh toán đủ")
+        : OrderLabels.Status(Model.TrangThai);
 }
 
 <div class="mb-3 d-flex gap-2 flex-wrap">
@@ -36,8 +42,36 @@
 <div class="mb-3">
     <h1 class="mb-1">Chi tiết đơn đặt sân</h1>
     <p class="text-muted small mb-2">Mã đặt sân: <strong>@Model.MaDatSan</strong></p>
-    <span class="sb-pill @pillClass">@OrderLabels.Status(Model.TrangThai)</span>
+    <span class="sb-pill @pillClass">@statusText</span>
 </div>
+
+@if (isNoShow)
+{
+    <div class="alert @(balanceLeft > 0 ? "alert-danger" : "alert-warning") mb-4" role="alert">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="fw-bold mb-1">Đơn đã quá giờ sử dụng nhưng chưa check-in (Vi phạm vắng mặt)</div>
+                <div class="small">
+                    Hệ thống đã ghi nhận vi phạm vắng mặt (<strong>-@(noShowViolation?.DiemUyTinBiTru ?? 10) điểm uy tín</strong>) và tự động bỏ các dịch vụ/đồ thuê, cọc đồ chưa nhận.
+                    @if (balanceLeft > 0)
+                    {
+                        <span>Bạn cần thanh toán nốt <strong>@balanceLeft.ToString("N0") đ</strong> tiền sân còn thiếu.@(isBookingLocked ? " Quyền đặt sân đang tạm khóa cho đến khi thanh toán xong khoản nợ này." : "")</span>
+                    }
+                    else
+                    {
+                        <span>Khoản tiền sân của đơn này đã được thanh toán đầy đủ.</span>
+                    }
+                </div>
+            </div>
+            @if (canPay && balanceLeft > 0)
+            {
+                <a asp-controller="ThanhToan" asp-action="Index" asp-route-id="@Model.Id" class="btn btn-danger text-nowrap">
+                    Thanh toán nốt @balanceLeft.ToString("N0") đ →
+                </a>
+            }
+        </div>
+    </div>
+}
 
 @if (Model.TrangThai == "CHO_THANH_TOAN")
 {
@@ -66,7 +100,7 @@
     </div>
 }
 
-@if (Model.TrangThai == "DA_XAC_NHAN" && !string.IsNullOrEmpty(checkInQrUri))
+@if (Model.TrangThai == "DA_XAC_NHAN" && !isNoShow && !string.IsNullOrEmpty(checkInQrUri))
 {
     <div class="card p-4 mb-4" style="border-color:var(--sb-success);" id="checkin-qr-card">
         <div class="d-flex flex-column flex-sm-row align-items-center gap-4">

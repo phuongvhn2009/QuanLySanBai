@@ -333,6 +333,8 @@ public class PaymentService(
         };
         db.ThanhToanDons.Add(payment);
         await db.SaveChangesAsync();
+        var unlockedBooking = await OrderFinance.FinalizeNoShowSettlementAndUnlockAsync(db, order, paid + form.Amount, now);
+        await db.SaveChangesAsync();
         paymentId = payment.Id;
         customerId = order.NguoiDungId;
         orderCode = order.MaDatSan;
@@ -355,6 +357,18 @@ public class PaymentService(
                 NotificationTypes.XacNhan,
                 $"/Bookings/Details/{order.Id}",
                 $"NOTIF:ORDER_CONFIRMED:{order.Id}",
+                order.Id,
+                "DON_DAT_SAN");
+        }
+        if (notifications is not null && unlockedBooking && customerId.HasValue)
+        {
+            await notifications.TaoThongBaoAsync(
+                customerId.Value,
+                "Đã mở khóa quyền đặt sân",
+                $"Khoản nợ đơn {orderCode} đã được thanh toán đủ tại quầy. Tài khoản đã được mở khóa đặt sân.",
+                NotificationTypes.HeThong,
+                "/Courts",
+                $"NOTIF:UNLOCK_BOOKING:{order.Id}",
                 order.Id,
                 "DON_DAT_SAN");
         }

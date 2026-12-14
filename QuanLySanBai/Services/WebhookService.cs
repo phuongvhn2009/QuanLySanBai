@@ -414,6 +414,8 @@ public class WebhookService(
 
             db.NhatKyWebhooks.Add(BuildLog(payload, extractedCode, gatewayTx.Id, logStatus, logNote, rawBody, now));
             await db.SaveChangesAsync();
+            var unlockedBooking = await OrderFinance.FinalizeNoShowSettlementAndUnlockAsync(db, order, paid + appliedAmount, now);
+            await db.SaveChangesAsync();
             await tx.CommitAsync();
 
             notifyOrderId = order.Id;
@@ -437,6 +439,18 @@ public class WebhookService(
                     NotificationTypes.XacNhan,
                     $"/Bookings/Details/{notifyOrderId.Value}",
                     $"NOTIF:ORDER_CONFIRMED:{notifyOrderId.Value}",
+                    notifyOrderId.Value,
+                    "DON_DAT_SAN");
+            }
+            if (notifications is not null && unlockedBooking && notifyUserId.HasValue && notifyOrderId.HasValue)
+            {
+                await notifications.TaoThongBaoAsync(
+                    notifyUserId.Value,
+                    "Đã mở khóa quyền đặt sân",
+                    $"Bạn đã thanh toán xong khoản nợ đơn {orderCode}. Tài khoản đã được mở khóa đặt sân.",
+                    NotificationTypes.HeThong,
+                    "/Courts",
+                    $"NOTIF:UNLOCK_BOOKING:{notifyOrderId.Value}",
                     notifyOrderId.Value,
                     "DON_DAT_SAN");
             }

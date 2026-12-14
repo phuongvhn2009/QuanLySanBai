@@ -81,6 +81,92 @@ public static class OrderFinance
         policy.MucPhiHuyDois.OrderBy(m => m.SoGioTuTruocTran)
             .FirstOrDefault(m => hours >= m.SoGioTuTruocTran && (m.SoGioDenTruocTran is null || hours < m.SoGioDenTruocTran))
         ?? policy.MucPhiHuyDois.OrderBy(m => m.SoGioTuTruocTran).FirstOrDefault();
+
+    public static async Task<bool> FinalizeNoShowSettlementAndUnlockAsync(
+        QuanLySanBaiContext db,
+        DonDatSan order,
+        decimal totalNetPaid,
+        DateTime now)
+    {
+        if (!db.Entry(order).Collection(o => o.ChiTietDatSans).IsLoaded)
+            await db.Entry(order).Collection(o => o.ChiTietDatSans).LoadAsync();
+
+        var activeSlots = order.ChiTietDatSans
+            .Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
+            .ToList();
+
+        if (order.TrangThai == "DA_XAC_NHAN"
+            && activeSlots.Count > 0
+            && activeSlots.All(c => c.TrangThaiSlot is "VANG_MAT" or "HOAN_THANH")
+            && activeSlots.Any(c => c.TrangThaiSlot == "VANG_MAT")
+            && totalNetPaid >= GrandTotalDue(order))
+        {
+            order.TrangThai = "HOAN_THANH";
+            order.NgayCapNhat = now;
+        }
+
+        if (!order.NguoiDungId.HasValue)
+            return false;
+
+        var user = await db.NguoiDungs.SingleOrDefaultAsync(u => u.Id == order.NguoiDungId.Value);
+        if (user is null || !user.BiKhoaDatSan)
+            return false;
+
+        await db.SaveChangesAsync();
+
+        var noShowOrderIds = await db.DonDatSans.AsNoTracking()
+            .Where(d => d.NguoiDungId == user.Id
+                && d.TrangThai != "DA_HUY"
+                && d.TrangThai != "HET_HAN"
+                && d.ChiTietDatSans.Any(c => c.TrangThaiSlot == "VANG_MAT"))
+            .Select(d => new
+            {
+                d.Id,
+                d.TongTienSan,
+                d.TongTienDichVu,
+                d.TongPhiPhat,
+                d.TienGiamGia,
+                d.TongTienCocDo
+            })
+            .ToListAsync();
+
+        foreach (var candidate in noShowOrderIds)
+        {
+            var due = Math.Max(0m, candidate.TongTienSan + candidate.TongTienDichVu + candidate.TongPhiPhat - candidate.TienGiamGia + candidate.TongTienCocDo);
+            var paid = candidate.Id == order.Id
+                ? totalNetPaid
+                : await NetPaidAsync(db, candidate.Id);
+            if (paid < due)
+                return false;
+        }
+
+        user.BiKhoaDatSan = false;
+        user.NgayCapNhat = now;
+        return true;
+    }
+
+    public static async Task<(long OrderId, string OrderCode, decimal DebtAmount)?> GetUnpaidNoShowOrderAsync(
+        QuanLySanBaiContext db,
+        long userId)
+    {
+        var orders = await db.DonDatSans.AsNoTracking()
+            .Where(d => d.NguoiDungId == userId
+                && d.TrangThai != "DA_HUY"
+                && d.TrangThai != "HET_HAN"
+                && d.ChiTietDatSans.Any(c => c.TrangThaiSlot == "VANG_MAT"))
+            .OrderByDescending(d => d.Id)
+            .ToListAsync();
+
+        foreach (var order in orders)
+        {
+            var due = GrandTotalDue(order);
+            var paid = await NetPaidAsync(db, order.Id);
+            if (due > paid)
+                return (order.Id, order.MaDatSan, due - paid);
+        }
+
+        return null;
+    }
 }
 
 public static class QrCodeHelper

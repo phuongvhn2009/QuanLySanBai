@@ -34,6 +34,10 @@
         <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
             <span class="eyebrow">Chi tiết hóa đơn &amp; Tác nghiệp</span>
             <span class="sb-pill @statusPill">@OrderLabels.Status(d.TrangThai)</span>
+            @if (activeSlot?.TrangThaiSlot == "VANG_MAT")
+            {
+                <span class="sb-pill sb-pill-danger">Vắng mặt (Quá giờ chưa check-in)</span>
+            }
         </div>
         <h1 class="mt-0 mb-1 text-break">Đơn @d.MaDatSan</h1>
         <p class="text-muted small mb-0 text-break">

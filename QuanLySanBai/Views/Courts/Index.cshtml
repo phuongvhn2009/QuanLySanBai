@@ -29,6 +29,8 @@
     var sort = ViewBag.Sort as string ?? "";
     var onlyAvailable = (bool)(ViewBag.OnlyAvailable ?? false);
     var areaVal = ViewBag.Area as string;
+    var isBookingLocked = (bool)(ViewBag.IsBookingLocked ?? false);
+    var unpaidNoShow = ViewBag.UnpaidNoShow as (long OrderId, string OrderCode, decimal DebtAmount)?;
     var today = VietnamTime.Today;
     var hasAnyFilter = sportId.HasValue || courtTypeId.HasValue || facilityId.HasValue || !string.IsNullOrWhiteSpace(areaVal) || selectedDate.HasValue || onlyAvailable || !string.IsNullOrEmpty(sort);
 
@@ -151,6 +153,23 @@
         </div>
     </form>
 </section>
+
+@if (isBookingLocked)
+{
+    <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4" role="alert">
+        <div>
+            <strong>Tài khoản đang tạm khóa quyền đặt sân</strong> do còn đơn vi phạm vắng mặt chưa thanh toán hết tiền sân.
+            @if (unpaidNoShow is not null)
+            {
+                <span>Vui lòng thanh toán nốt <strong>@unpaidNoShow.Value.DebtAmount.ToString("N0") đ</strong> cho đơn <strong>@unpaidNoShow.Value.OrderCode</strong> để tự động mở khóa.</span>
+            }
+        </div>
+        @if (unpaidNoShow is not null)
+        {
+            <a asp-controller="ThanhToan" asp-action="Index" asp-route-id="@unpaidNoShow.Value.OrderId" class="btn btn-danger btn-sm text-nowrap">Thanh toán nợ ngay →</a>
+        }
+    </div>
+}
 
 <!-- Lọc nhanh theo môn + Chế độ xem + Sắp xếp -->
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
