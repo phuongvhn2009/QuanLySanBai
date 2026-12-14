@@ -458,6 +458,7 @@ try
     var reconState=await ReconciliationChecks.RunServiceChecks(options,admin,owner,customer,Sql,Scalar);
     count+=reconState.ChecksPassed;
     count+=await ReconciliationChecks.RunHttpChecks(options,reconState,other,client,Post);
+    count+=await ExtendedRegressionChecks.RunAllAsync(options,admin,owner,customer,other,facility,court,slot,Sql,Scalar);
     await Run(async db=> { var seed=new DevelopmentSeeder(db,hasher); await seed.Seed(); await seed.Seed(); });
     Check(await Scalar("SELECT COUNT(*) FROM Nguoi_Dung WHERE email='owner@qlsb.example.test'")==1,"C06: development seed idempotent");
     Console.WriteLine($"ALL {count} CHECKS PASSED. Disposable database: {database}");

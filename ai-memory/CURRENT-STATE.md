@@ -1,8 +1,23 @@
 # Trạng thái bàn giao
 
-Cập nhật: 2026-12-13, Asia/Saigon.
+Cập nhật: 2026-12-14, Asia/Saigon.
 
-## Cập nhật mới nhất (2026-12-13)
+## Cập nhật mới nhất (2026-12-14)
+
+- **Hoàn thiện xử lý quá giờ không check-in (`VANG_MAT`), cấu hình bí mật local & commit `71d5140`**:
+  - `HoldExpiryWorker` (`BookingService.Expire` -> `ProcessOverdueNoShowsAsync`) tự chuyển slot `DA_XAC_NHAN` quá giờ kết thúc mà chưa check-in thành `VANG_MAT`, hủy phòng ghép đang tuyển (`DANG_TUYEN`/`DU_NGUOI`), bỏ dịch vụ/đồ thuê và cọc đồ chưa nhận (chỉ giữ nợ tiền sân còn thiếu), trừ `10` điểm uy tín và đặt `BiKhoaDatSan = true` khi còn nợ.
+  - `OrderFinance.FinalizeNoShowSettlementAndUnlockAsync` tự động chuyển đơn `HOAN_THANH` và mở khóa đặt sân (`BiKhoaDatSan = false`) ngay khi khách trả đủ nợ qua bất kỳ kênh nào (`WalletService`, `WebhookService`, `PaymentService.CollectCash`, `OperationService.Collect`).
+  - [Program.cs](../QuanLySanBai/Program.cs) nạp `.local/secrets.json` (`optional: true, reloadOnChange: true`) cùng `.NET User Secrets` cho SePay.
+- **Triển khai & xác minh Cụm Kiểm thử Mở rộng / Bàn giao (`Q03–Q05`)**:
+  - **`Q03`**: Bổ sung [tests/Cluster4Checks/ExtendedRegressionChecks.cs](../tests/Cluster4Checks/ExtendedRegressionChecks.cs) (`X01`, `X03`, `X04`, `X05`, `G01–G04`, `NoShow VANG_MAT + Lock + Auto-Unlock`). Chạy toàn bộ `Cluster4Checks` trên database tạm SQL Server `DESKTOP-DRNQBST`: build **0 Warning(s), 0 Error(s)**, đạt **391/391 assertions (100%)**, database tạm đã dọn sạch.
+  - **`Q04`**: Thêm [tools/backup-db.ps1](../tools/backup-db.ps1) và [tools/restore-db.ps1](../tools/restore-db.ps1); diễn tập Backup (`21.090.304` bytes + `VERIFYONLY`) & Restore (`50` bảng và số dòng khớp 100%); kiểm tra chứng chỉ HTTPS dev, probe `https://localhost:17443/` HTTP 200 OK và khởi động lại `HoldExpiryWorker` xử lý đúng trước & sau restart.
+  - **`Q05`**: Cập nhật [README.md](../README.md), [test-data/README.md](../test-data/README.md), và lập [docs/Q03-Q05-review.md](../docs/Q03-Q05-review.md) ghi nhận đầy đủ hướng dẫn, tài khoản 4 vai trò và các giới hạn còn lại.
+- **Đồng bộ Notion**:
+  - Đã đưa `Q03`, `Q04`, `Q05` sang trạng thái **Chờ kiểm tra** trên Notion kèm bằng chứng và tệp minh chứng.
+
+---
+
+## Cập nhật trước đó (2026-12-13)
 
 - **Hợp nhất `origin/MX-TinhNangMoRong` vào `master`** (commit `a7962f8`):
   - Giữ toàn bộ tính năng ghép trận & Elo (`G01–G04`), lọc loại sân (`courtTypeId`), mục Tranh chấp ghép trận trên nav Admin, đồng thời hợp nhất trọn vẹn giao diện tìm sân 2 chế độ (`Theo cơ sở` / `Từng sân`), `BatchDaySummaries` O(1), nâng cấp UI/UX Admin/Chủ sân/Ví/Lịch cố định/Thông báo/Voucher và `ProfanityFilter`.
