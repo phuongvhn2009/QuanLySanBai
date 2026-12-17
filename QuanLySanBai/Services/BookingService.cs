@@ -7,7 +7,7 @@ using QuanLySanBai.Models.Entities;
 using QuanLySanBai.ViewModels;
 namespace QuanLySanBai.Services;
 
-public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> options, RealtimeUpdates? updates = null, INotificationService? notifications = null, IRentalService? rentals = null, IVoucherService? vouchers = null, ILogger<BookingService>? logger = null)
+public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> options, RealtimeUpdates? updates = null, INotificationService? notifications = null, IRentalService? rentals = null, IVoucherService? vouchers = null, ILogger<BookingService>? logger = null, MatchmakingService? matchmaking = null)
 {
     public IQueryable<San> PublicCourts => db.Sans.AsNoTracking().Where(s=>s.DangHoatDong && s.CoSo.DangHoatDong && s.CoSo.TrangThaiDuyet=="DA_DUYET" && s.LoaiSan.MonTheThao.TrangThai);
     public async Task<CourtCalendar?> Calendar(long courtId, DateOnly date)
@@ -362,7 +362,19 @@ public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> opt
                     .Where(r => overdueSlotIds.Contains(r.ChiTietDatSanId) && (r.TrangThai == "DANG_TUYEN" || r.TrangThai == "DU_NGUOI"))
                     .ToListAsync(ct);
                 foreach (var room in openMatchRooms)
+                {
+                    if (matchmaking is not null)
+                    {
+                        await matchmaking.RefundAllMembersWalletInLockedTxAsync(
+                            room,
+                            room.NguoiTaoId,
+                            now,
+                            $"NOSHOW:{room.Id}",
+                            $"Hoàn đóng góp Ví do buổi đặt sân vắng mặt quá giờ ({room.MaPhong})",
+                            strictBalance: false);
+                    }
                     room.TrangThai = "DA_HUY";
+                }
 
                 var activeSlots = order.ChiTietDatSans
                     .Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))

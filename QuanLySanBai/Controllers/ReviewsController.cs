@@ -18,11 +18,19 @@ public class ReviewsController(IReviewService reviews) : Controller
         {
             var err = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).FirstOrDefault(m => !string.IsNullOrWhiteSpace(m))
                 ?? "Thông tin đánh giá chưa hợp lệ.";
-            throw new BusinessException(err);
+            TempData["ErrorMessage"] = err;
+            return Redirect($"/Bookings/Details/{input.OrderId}#danh-gia");
         }
 
-        await reviews.SubmitReviewAsync(input, Actor);
-        TempData["SuccessMessage"] = "Cảm ơn bạn đã gửi đánh giá cho cơ sở!";
+        try
+        {
+            await reviews.SubmitReviewAsync(input, Actor);
+            TempData["SuccessMessage"] = "Cảm ơn bạn đã gửi đánh giá cho cơ sở!";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return Redirect($"/Bookings/Details/{input.OrderId}#danh-gia");
     }
 
@@ -33,11 +41,19 @@ public class ReviewsController(IReviewService reviews) : Controller
         {
             var err = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).FirstOrDefault(m => !string.IsNullOrWhiteSpace(m))
                 ?? "Thông tin cập nhật đánh giá chưa hợp lệ.";
-            throw new BusinessException(err);
+            TempData["ErrorMessage"] = err;
+            return Redirect($"/Bookings/Details/{input.OrderId}#danh-gia");
         }
 
-        await reviews.UpdateReviewAsync(input, Actor);
-        TempData["SuccessMessage"] = "Đã cập nhật đánh giá của bạn.";
+        try
+        {
+            await reviews.UpdateReviewAsync(input, Actor);
+            TempData["SuccessMessage"] = "Đã cập nhật đánh giá của bạn.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return Redirect($"/Bookings/Details/{input.OrderId}#danh-gia");
     }
 }

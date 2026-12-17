@@ -56,8 +56,10 @@ else
                     @foreach (var opt in Model.AvailableSlots)
                     {
                         var priceDiff = opt.NewPrice - Model.CurrentSlot.GiaThue;
-                        var newTotalDue = Math.Max(0m, opt.NewPrice + Model.Order.TongTienDichVu + Model.Order.TongPhiPhat + Model.ChangeFeeAmount - Model.Order.TienGiamGia);
-                        var effectiveDeposit = Math.Min(newTotalDue, Math.Max(Model.Order.TienCocYeuCau, opt.NewDeposit));
+                        var newBaseDue = Math.Max(0m, opt.NewPrice + Model.Order.TongTienDichVu + Model.Order.TongPhiPhat + Model.ChangeFeeAmount - Model.Order.TienGiamGia);
+                        var newTotalDue = newBaseDue + Model.Order.TongTienCocDo;
+                        var effectiveSlotDeposit = Math.Min(newBaseDue, Math.Max(Model.Order.TienCocYeuCau, opt.NewDeposit));
+                        var effectiveDeposit = Math.Min(newTotalDue, effectiveSlotDeposit + Model.Order.TongTienCocDo);
                         var delta = newTotalDue - Model.PaidAmount;
                         var neededNow = Model.Order.TrangThai == "DA_XAC_NHAN"
                             ? Math.Min(Math.Max(0m, delta), Math.Max(0m, (priceDiff > 0 ? priceDiff : 0m) + Model.ChangeFeeAmount))

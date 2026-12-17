@@ -1,7 +1,7 @@
 @model QuanLySanBai.ViewModels.AdminDashboardVM
 @{
     ViewData["Title"] = "Tổng quan quản trị";
-    var totalAttention = Model.PendingFacilities + Model.PendingWithdrawals;
+    var totalAttention = Model.PendingFacilities + Model.PendingWithdrawals + Model.WebhookIssueCount;
 }
 
 <section class="sb-owner-hero mb-4">
@@ -17,8 +17,8 @@
             <a class="btn @(Model.PendingFacilities > 0 ? "btn-warning text-dark fw-semibold" : "btn-light fw-semibold")" href="/Admin/Management/Facilities?status=CHO_DUYET">
                 Duyệt cơ sở @(Model.PendingFacilities > 0 ? $"({Model.PendingFacilities})" : "")
             </a>
-            <a class="btn @(Model.PendingWithdrawals > 0 ? "btn-danger fw-semibold" : "btn-outline-light")" href="/Admin/Payouts">
-                Đối soát rút tiền @(Model.PendingWithdrawals > 0 ? $"({Model.PendingWithdrawals})" : "")
+            <a class="btn @(Model.PendingWithdrawals + Model.WebhookIssueCount > 0 ? "btn-danger fw-semibold" : "btn-outline-light")" href="/Admin/Payouts">
+                Đối soát rút tiền &amp; Webhook @((Model.PendingWithdrawals + Model.WebhookIssueCount) > 0 ? $"({Model.PendingWithdrawals + Model.WebhookIssueCount})" : "")
             </a>
             <a class="btn btn-outline-light" href="/Admin/Reports">Báo cáo &amp; Đối soát</a>
         </div>
@@ -44,9 +44,11 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
             </div>
             <div>
-                <div class="sb-kpi-label">Rút tiền chờ xử lý</div>
+                <div class="sb-kpi-label">Rút tiền &amp; Webhook</div>
                 <div class="sb-kpi-value">@Model.PendingWithdrawals</div>
-                <div class="small text-muted">@Model.PendingWithdrawalsAmount.ToString("N0") đ cần giải ngân</div>
+                <div class="small text-muted">
+                    @Model.PendingWithdrawalsAmount.ToString("N0") đ chờ chi@(Model.WebhookIssueCount > 0 ? $" · {Model.WebhookIssueCount} webhook bất thường" : "")
+                </div>
             </div>
         </div>
     </div>

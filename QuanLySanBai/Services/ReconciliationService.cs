@@ -555,8 +555,11 @@ public class ReconciliationService(
 
         if (form.NgayBatDau > form.NgayKetThuc)
             throw new BusinessException("Ngày bắt đầu kỳ đối soát phải nhỏ hơn hoặc bằng ngày kết thúc.");
-        if (!await db.CoSos.AsNoTracking().AnyAsync(c => c.Id == form.CoSoId && c.TrangThaiDuyet == "DA_DUYET"))
-            throw new BusinessException("Cơ sở không tồn tại hoặc chưa được duyệt.");
+        var coSo = await db.CoSos.AsNoTracking()
+            .SingleOrDefaultAsync(c => c.Id == form.CoSoId && c.TrangThaiDuyet == "DA_DUYET")
+            ?? throw new BusinessException("Cơ sở không tồn tại hoặc chưa được duyệt.");
+        if (coSo.ChuSoHuuId == adminId)
+            throw new BusinessException("Không thể tự tạo kỳ đối soát cho cơ sở do chính bạn sở hữu.");
 
         if (db.ChangeTracker.HasChanges())
             db.ChangeTracker.Clear();
@@ -602,8 +605,12 @@ public class ReconciliationService(
         await using var tx = await db.Database.BeginTransactionAsync();
         await AcquireReconciliationLockAsync();
 
-        var period = await db.KyDoiSoats.SingleOrDefaultAsync(k => k.Id == periodId)
+        var period = await db.KyDoiSoats
+            .Include(k => k.CoSo)
+            .SingleOrDefaultAsync(k => k.Id == periodId)
             ?? throw new BusinessException("Không tìm thấy kỳ đối soát.");
+        if (period.CoSo.ChuSoHuuId == adminId)
+            throw new BusinessException("Không thể tự tính lại kỳ đối soát cho cơ sở do chính bạn sở hữu.");
         if (period.TrangThai != "DANG_LAP")
             throw new BusinessException("Kỳ đối soát đã chốt hoặc đã thanh toán, số liệu đã đóng băng và không thể tính lại.");
 
@@ -620,8 +627,12 @@ public class ReconciliationService(
         await using var tx = await db.Database.BeginTransactionAsync();
         await AcquireReconciliationLockAsync();
 
-        var period = await db.KyDoiSoats.SingleOrDefaultAsync(k => k.Id == periodId)
+        var period = await db.KyDoiSoats
+            .Include(k => k.CoSo)
+            .SingleOrDefaultAsync(k => k.Id == periodId)
             ?? throw new BusinessException("Không tìm thấy kỳ đối soát.");
+        if (period.CoSo.ChuSoHuuId == adminId)
+            throw new BusinessException("Không thể tự chốt kỳ đối soát cho cơ sở do chính bạn sở hữu.");
         if (period.TrangThai != "DANG_LAP")
             throw new BusinessException("Chỉ kỳ đối soát đang lập mới có thể chốt.");
 
@@ -647,6 +658,8 @@ public class ReconciliationService(
             .Include(k => k.CoSo)
             .SingleOrDefaultAsync(k => k.Id == form.PeriodId)
             ?? throw new BusinessException("Không tìm thấy kỳ đối soát.");
+        if (period.CoSo.ChuSoHuuId == adminId)
+            throw new BusinessException("Không thể tự xác nhận chi trả kỳ đối soát cho cơ sở do chính bạn sở hữu.");
 
         if (period.TrangThai != "DA_CHOT")
             throw new BusinessException("Chỉ kỳ đối soát đã chốt mới có thể ghi nhận thanh toán.");
@@ -728,6 +741,13 @@ public class ReconciliationService(
             .ThenByDescending(c => c.Id)
             .ToListAsync();
 
+        var priorClosedPeriods = await db.KyDoiSoats.AsNoTracking()
+            .Where(k => k.CoSoId == period.CoSoId
+                && k.Id != period.Id
+                && (k.TrangThai == "DA_CHOT" || k.TrangThai == "DA_THANH_TOAN"))
+            .Select(k => new { k.NgayBatDau, k.NgayKetThuc })
+            .ToListAsync();
+
         var settledOrderIds = await db.ChiTietDoiSoatDons.AsNoTracking()
             .Where(l => l.KyDoiSoatId != period.Id)
             .Select(l => l.DonDatSanId)
@@ -754,7 +774,10 @@ public class ReconciliationService(
                 continue;
 
             var effDate = ResolveOrderEffectiveDate(d);
-            if (effDate < period.NgayBatDau || effDate > period.NgayKetThuc)
+            var inPeriod = effDate >= period.NgayBatDau && effDate <= period.NgayKetThuc;
+            var missedFromPriorClosed = effDate < period.NgayBatDau
+                && priorClosedPeriods.Any(k => k.NgayBatDau <= effDate && effDate <= k.NgayKetThuc);
+            if (!inPeriod && !missedFromPriorClosed)
                 continue;
 
             var hasPendingRefund = d.ThanhToanDons
@@ -781,9 +804,13 @@ public class ReconciliationService(
 
             var tienKhachTraApp = appPayments.Sum(p => p.SoTien);
             var tienThuTaiQuay = counterPayments.Sum(p => p.SoTien);
+            var rentalWalletRefunded = d.TrangThaiCocDo == "DA_HOAN_VI"
+                ? Math.Min(d.TienCocDoDaHoan, d.TienCocDoDaThu)
+                : 0m;
             var tienHoanApp = Math.Min(
                 tienKhachTraApp,
-                appPayments.SelectMany(p => p.HoanTiens).Where(h => h.TrangThai == "THANH_CONG").Sum(h => h.SoTien));
+                appPayments.SelectMany(p => p.HoanTiens).Where(h => h.TrangThai == "THANH_CONG").Sum(h => h.SoTien)
+                + rentalWalletRefunded);
 
             var troGiaSan = (d.TrangThai != "DA_HUY"
                 && d.LichSuDungVoucher is { TrangThai: "DA_AP_DUNG", Voucher.BenChiuGiam: "SAN" })
@@ -968,8 +995,12 @@ public class ReconciliationService(
         await using var tx = await db.Database.BeginTransactionAsync();
         await AcquireReconciliationLockAsync();
 
-        var targetPeriod = await db.KyDoiSoats.SingleOrDefaultAsync(k => k.Id == form.TargetPeriodId)
+        var targetPeriod = await db.KyDoiSoats
+            .Include(k => k.CoSo)
+            .SingleOrDefaultAsync(k => k.Id == form.TargetPeriodId)
             ?? throw new BusinessException("Không tìm thấy kỳ đối soát đích.");
+        if (targetPeriod.CoSo.ChuSoHuuId == adminId)
+            throw new BusinessException("Không thể tự lập điều chỉnh đối soát cho cơ sở do chính bạn sở hữu.");
         if (targetPeriod.TrangThai != "DANG_LAP")
             throw new BusinessException("Không được sửa hoặc thêm điều chỉnh vào kỳ đối soát đã chốt.");
 

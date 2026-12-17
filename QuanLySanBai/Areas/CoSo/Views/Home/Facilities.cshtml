@@ -15,7 +15,10 @@
     var totalCourts = approvedFacilities.Sum(c => stats.TryGetValue(c.Id, out var st) ? st.TotalCourts : 0);
     var totalTodayOrders = approvedFacilities.Sum(c => stats.TryGetValue(c.Id, out var st) ? st.TodayOrders : 0);
     var totalPendingOrders = approvedFacilities.Sum(c => stats.TryGetValue(c.Id, out var st) ? st.PendingOrders : 0);
-    var totalMonthlyRevenue = approvedFacilities.Sum(c => stats.TryGetValue(c.Id, out var st) ? st.MonthlyRevenue : 0m);
+    var revenueFacilityIds = ViewBag.RevenueFacilityIds as HashSet<long> ?? new HashSet<long>();
+    var totalMonthlyRevenue = approvedFacilities
+        .Where(c => revenueFacilityIds.Contains(c.Id))
+        .Sum(c => stats.TryGetValue(c.Id, out var st) ? st.MonthlyRevenue : 0m);
 }
 
 <section class="sb-owner-hero mb-4">
@@ -74,17 +77,20 @@
                 </div>
             </div>
         </div>
-        <div class="col-6 col-lg-3">
-            <div class="sb-kpi-card">
-                <span class="sb-kpi-icon is-red" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
-                </span>
-                <div>
-                    <div class="sb-kpi-label">Doanh thu tháng này</div>
-                    <div class="sb-kpi-value">@totalMonthlyRevenue.ToString("N0") đ</div>
+        @if (revenueFacilityIds.Count > 0)
+        {
+            <div class="col-6 col-lg-3">
+                <div class="sb-kpi-card">
+                    <span class="sb-kpi-icon is-red" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
+                    </span>
+                    <div>
+                        <div class="sb-kpi-label">Thực thu tháng này</div>
+                        <div class="sb-kpi-value">@totalMonthlyRevenue.ToString("N0") đ</div>
+                    </div>
                 </div>
             </div>
-        </div>
+        }
     </div>
 }
 
@@ -157,10 +163,13 @@
                                 <div class="sb-coso-metric-label">Đơn hôm nay / Chờ</div>
                                 <div class="sb-coso-metric-val">@st.TodayOrders đơn <span class="small fw-normal text-muted">(@st.PendingOrders chờ TT)</span></div>
                             </div>
-                            <div class="sb-coso-metric">
-                                <div class="sb-coso-metric-label">Doanh thu tháng</div>
-                                <div class="sb-coso-metric-val text-primary">@st.MonthlyRevenue.ToString("N0") VNĐ</div>
-                            </div>
+                            @if (revenueFacilityIds.Contains(c.Id) || isOwnerOfCoSo || hasReportPerm)
+                            {
+                                <div class="sb-coso-metric">
+                                    <div class="sb-coso-metric-label">Thực thu tháng</div>
+                                    <div class="sb-coso-metric-val text-primary">@st.MonthlyRevenue.ToString("N0") VNĐ</div>
+                                </div>
+                            }
                         </div>
 
                         @if (hasOrderPerm || hasReportPerm || isOwnerOfCoSo)

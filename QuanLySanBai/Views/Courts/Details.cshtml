@@ -207,15 +207,22 @@
                     {
                         if (User.Identity?.IsAuthenticated == true)
                         {
-                            <button type="button"
-                                    class="btn btn-primary btn-sm w-100"
-                                    data-open-booking
-                                    data-slot-id="@k.SlotId"
-                                    data-time="@timeRange"
-                                    data-price="@((k.Price ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))"
-                                    data-deposit="@((k.Deposit ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))">
-                                Chọn khung giờ này →
-                            </button>
+                            if (isBookingLocked)
+                            {
+                                <button type="button" class="btn btn-secondary btn-sm w-100" disabled title="Tài khoản đang bị tạm khóa quyền đặt sân">Đang bị khóa đặt sân</button>
+                            }
+                            else
+                            {
+                                <button type="button"
+                                        class="btn btn-primary btn-sm w-100"
+                                        data-open-booking
+                                        data-slot-id="@k.SlotId"
+                                        data-time="@timeRange"
+                                        data-price="@((k.Price ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                                        data-deposit="@((k.Deposit ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))">
+                                    Chọn khung giờ này →
+                                </button>
+                            }
                         }
                         else
                         {

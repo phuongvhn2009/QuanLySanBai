@@ -6,10 +6,10 @@
     var pendingAmount = Model.Withdrawals.Where(w => w.TrangThai == "CHO_DUYET").Sum(w => w.SoTien);
     var approvedCount = Model.Withdrawals.Count(w => w.TrangThai == "THANH_CONG");
     var approvedAmount = Model.Withdrawals.Where(w => w.TrangThai == "THANH_CONG").Sum(w => w.SoTien);
-    var rejectedCount = Model.Withdrawals.Count(w => w.TrangThai == "TU_CHOI" || w.TrangThai == "THAT_BAI");
-    var webhookValid = Model.WebhookLogs.Count(l => l.TrangThaiXuLy == "HOP_LE_DA_XU_LY");
-    var webhookDup = Model.WebhookLogs.Count(l => l.TrangThaiXuLy == "TRUNG_LAP");
-    var webhookIssue = Model.WebhookLogs.Count(l => l.TrangThaiXuLy != "HOP_LE_DA_XU_LY" && l.TrangThaiXuLy != "TRUNG_LAP");
+    var rejectedCount = Model.Withdrawals.Count(w => w.TrangThai is not ("CHO_DUYET" or "THANH_CONG"));
+    var webhookValid = Model.WebhookLogs.Count(l => l.TrangThaiXuLy is "HOP_LE_DA_XU_LY" or "DA_XU_LY" or "THUA_TIEN_DA_XU_LY");
+    var webhookDup = Model.WebhookLogs.Count(l => l.TrangThaiXuLy is "TRUNG_LAP" or "BO_QUA_TIEN_RA" or "CHUYEN_KHOAN_RA");
+    var webhookIssue = Model.WebhookLogs.Count(l => l.TrangThaiXuLy is not ("HOP_LE_DA_XU_LY" or "DA_XU_LY" or "THUA_TIEN_DA_XU_LY" or "TRUNG_LAP" or "BO_QUA_TIEN_RA" or "CHUYEN_KHOAN_RA"));
 }
 
 <div class="page-heading mb-4">
@@ -215,9 +215,9 @@
                 <tbody>
                     @foreach (var l in Model.WebhookLogs)
                     {
-                        var whGroup = l.TrangThaiXuLy == "HOP_LE_DA_XU_LY"
+                        var whGroup = l.TrangThaiXuLy is "HOP_LE_DA_XU_LY" or "DA_XU_LY" or "THUA_TIEN_DA_XU_LY"
                             ? "HOP_LE_DA_XU_LY"
-                            : l.TrangThaiXuLy == "TRUNG_LAP"
+                            : l.TrangThaiXuLy is "TRUNG_LAP" or "BO_QUA_TIEN_RA" or "CHUYEN_KHOAN_RA"
                                 ? "TRUNG_LAP"
                                 : "ISSUE";
                         var whSearchText = $"{l.SepayTransactionId} {l.MaThanhToan} {l.GhiChu} {l.TrangThaiXuLy}".ToLowerInvariant();
@@ -226,9 +226,9 @@
                             <td data-label="SePay ID"><span>@l.SepayTransactionId</span></td>
                             <td data-label="Mã khớp"><code>@(string.IsNullOrWhiteSpace(l.MaThanhToan) ? "-" : l.MaThanhToan)</code></td>
                             <td data-label="Loại"><span>@QuanLySanBai.Services.OrderLabels.WebhookDirection(l.LoaiChuyenTien)</span></td>
-                            <td data-label="Số tiền" class="text-end text-nowrap fw-semibold"><span>@(l.SoTien?.ToString("#,##0.##") ?? "-") đ</span></td>
+                            <td data-label="Số tiền" class="text-end text-nowrap fw-semibold"><span>@(l.SoTien.HasValue ? $"{l.SoTien.Value:#,##0.##} đ" : "-")</span></td>
                             <td data-label="Trạng thái">
-                                <span class="sb-pill @(l.TrangThaiXuLy == "HOP_LE_DA_XU_LY" ? "sb-pill-success" : l.TrangThaiXuLy == "TRUNG_LAP" ? "sb-pill-info" : "sb-pill-pending")">
+                                <span class="sb-pill @(whGroup == "HOP_LE_DA_XU_LY" ? "sb-pill-success" : whGroup == "TRUNG_LAP" ? "sb-pill-info" : "sb-pill-pending")">
                                     @QuanLySanBai.Services.OrderLabels.WebhookStatus(l.TrangThaiXuLy)
                                 </span>
                             </td>

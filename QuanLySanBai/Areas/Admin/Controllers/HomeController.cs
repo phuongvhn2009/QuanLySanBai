@@ -33,7 +33,12 @@ public class HomeController(QuanLySanBaiContext db) : Controller
                 .SumAsync(w => (decimal?)w.SoTien) ?? 0m,
             TotalWebhookLogs = await db.NhatKyWebhooks.AsNoTracking().CountAsync(),
             WebhookIssueCount = await db.NhatKyWebhooks.AsNoTracking()
-                .CountAsync(l => l.TrangThaiXuLy != "HOP_LE_DA_XU_LY" && l.TrangThaiXuLy != "TRUNG_LAP"),
+                .CountAsync(l => l.TrangThaiXuLy != "HOP_LE_DA_XU_LY"
+                    && l.TrangThaiXuLy != "DA_XU_LY"
+                    && l.TrangThaiXuLy != "THUA_TIEN_DA_XU_LY"
+                    && l.TrangThaiXuLy != "TRUNG_LAP"
+                    && l.TrangThaiXuLy != "BO_QUA_TIEN_RA"
+                    && l.TrangThaiXuLy != "CHUYEN_KHOAN_RA"),
 
             VisibleReviews = await db.DanhGiaCoSos.AsNoTracking().CountAsync(r => !r.DaAn),
             HiddenReviews = await db.DanhGiaCoSos.AsNoTracking().CountAsync(r => r.DaAn),

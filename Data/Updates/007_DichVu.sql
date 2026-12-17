@@ -122,3 +122,17 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Chi_Tiet_Dich_Vu_Don_
     CREATE INDEX [IX_Chi_Tiet_Dich_Vu_Don_don_dat_san_id_dich_vu_id] ON dbo.Chi_Tiet_Dich_Vu_Don (don_dat_san_id, dich_vu_id);
 GO
 
+CREATE OR ALTER VIEW dbo.v_CongNoDon
+AS
+SELECT d.id AS don_dat_san_id, d.ma_dat_san, d.co_so_id, d.nguoi_dung_id,
+       d.tong_tien_phai_tra, ISNULL(t.da_thu, CONVERT(decimal(38,2),0)) AS tong_da_thu,
+       ISNULL(h.da_hoan, CONVERT(decimal(38,2),0)) AS tong_da_hoan,
+       d.tong_tien_phai_tra + d.tong_tien_coc_do - ISNULL(t.da_thu,0) + ISNULL(h.da_hoan,0) AS so_tien_con_phai_thu
+FROM dbo.Don_Dat_San d
+OUTER APPLY (SELECT SUM(p.so_tien) AS da_thu FROM dbo.Thanh_Toan_Don p
+             WHERE p.don_dat_san_id = d.id AND p.trang_thai = N'THANH_CONG') t
+OUTER APPLY (SELECT SUM(r.so_tien) AS da_hoan FROM dbo.Hoan_Tien r
+             JOIN dbo.Thanh_Toan_Don p ON p.id = r.thanh_toan_don_id
+             WHERE p.don_dat_san_id = d.id AND p.trang_thai = N'THANH_CONG' AND r.trang_thai = N'THANH_CONG') h;
+GO
+

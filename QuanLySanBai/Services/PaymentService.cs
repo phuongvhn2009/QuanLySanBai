@@ -72,6 +72,7 @@ public class PaymentService(
             IsStaff = canCollect,
             CanCollectCash = canCollect,
             SePayConfigured = vietQr.IsConfigured,
+            IsNoShow = slot?.TrangThaiSlot == "VANG_MAT",
             Version = Convert.ToBase64String(order.RowVersion),
             ThoiGianHetHanGiuCho = order.ThoiGianHetHanGiuCho,
             ServerNow = now

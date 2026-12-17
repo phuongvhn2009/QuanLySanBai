@@ -114,12 +114,17 @@ public static class OrderLabels
     public static string WebhookStatus(string? s) => s switch
     {
         "HOP_LE_DA_XU_LY" => "Hợp lệ — Đã xử lý",
+        "DA_XU_LY" => "Đã xử lý",
         "THUA_TIEN_DA_XU_LY" => "Thừa tiền — Đã cộng ví",
         "TRUNG_LAP" => "Trùng lặp — Bỏ qua",
         "SAI_CHU_KY" => "Sai API Key",
         "SAI_TAI_KHOAN" => "Sai tài khoản nhận",
         "BO_QUA_TIEN_RA" => "Bỏ qua chuyển ra",
+        "CHUYEN_KHOAN_RA" => "Chuyển khoản ra (bỏ qua)",
         "KHONG_TIM_THAY_MA" => "Không khớp mã thanh toán",
+        "KHONG_HOP_MA" => "Không hợp mã đơn",
+        "HET_HAN_HOAC_DA_HUY" => "Đơn hết hạn hoặc đã hủy",
+        "SAI_NGUOI_DUNG_VI" => "Không xác định được ví người dùng",
         "LOI_XU_LY" => "Lỗi xử lý",
         _ => s ?? "-"
     };

@@ -524,8 +524,10 @@ public class RecurringBookingService(
             throw new BusinessException("Cơ sở chưa cấu hình chính sách đổi/hủy hợp lệ.");
 
         var existingSlots = await db.ChiTietDatSans.AsNoTracking()
-            .Where(c => c.TrangThaiSlot != "HET_HAN" &&
-                (c.MaNhomCoDinh == maNhom || (c.LichDatCoDinhId.HasValue && rules.Select(r => r.Id).Contains(c.LichDatCoDinhId.Value))))
+            .Where(c => c.TrangThaiSlot != "HET_HAN"
+                && c.TrangThaiSlot != "DA_HUY"
+                && (c.TrangThaiSlot != "GIU_CHO" || (c.DonDatSan.ThoiGianHetHanGiuCho.HasValue && c.DonDatSan.ThoiGianHetHanGiuCho.Value > now))
+                && (c.MaNhomCoDinh == maNhom || (c.LichDatCoDinhId.HasValue && rules.Select(r => r.Id).Contains(c.LichDatCoDinhId.Value))))
             .Select(c => new { c.LichDatCoDinhId, c.NgaySuDung, c.TrangThaiSlot, c.KhoaChongLap })
             .ToListAsync();
 

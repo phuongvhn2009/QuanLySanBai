@@ -52,10 +52,14 @@ IF OBJECT_ID(N'dbo.FK_Voucher_nguoi_tao_id', N'F') IS NULL
     ALTER TABLE dbo.Voucher WITH CHECK ADD CONSTRAINT [FK_Voucher_nguoi_tao_id]
         FOREIGN KEY ([nguoi_tao_id]) REFERENCES dbo.Nguoi_Dung([id]);
 
-IF OBJECT_ID(N'dbo.CK_Voucher_GioThapDiem', N'C') IS NULL
-    ALTER TABLE dbo.Voucher WITH CHECK ADD CONSTRAINT [CK_Voucher_GioThapDiem]
-        CHECK ((gio_thap_diem_tu IS NULL AND gio_thap_diem_den IS NULL)
-            OR (gio_thap_diem_tu IS NOT NULL AND gio_thap_diem_den IS NOT NULL AND gio_thap_diem_tu < gio_thap_diem_den));
+IF OBJECT_ID(N'dbo.CK_Voucher_GioThapDiem', N'C') IS NOT NULL
+    ALTER TABLE dbo.Voucher DROP CONSTRAINT [CK_Voucher_GioThapDiem];
+GO
+ALTER TABLE dbo.Voucher WITH CHECK ADD CONSTRAINT [CK_Voucher_GioThapDiem]
+    CHECK ((gio_thap_diem_tu IS NULL AND gio_thap_diem_den IS NULL)
+        OR (gio_thap_diem_tu IS NOT NULL AND gio_thap_diem_den IS NOT NULL
+            AND (gio_thap_diem_tu < gio_thap_diem_den
+                 OR (gio_thap_diem_den = '00:00:00' AND gio_thap_diem_tu > '00:00:00'))));
 GO
 
 -- 3. Performance & quota safety indexes

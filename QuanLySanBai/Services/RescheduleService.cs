@@ -174,6 +174,7 @@ public class RescheduleService(
             .Include(d => d.CoSo)
             .Include(d => d.ChiTietDatSans).ThenInclude(c => c.San)
             .Include(d => d.ChiTietDatSans).ThenInclude(c => c.ChinhSachHuyDoi).ThenInclude(p => p.MucPhiHuyDois)
+            .Include(d => d.LichSuDungVoucher).ThenInclude(u => u!.Voucher)
             .Include(d => d.ThanhToanDons).ThenInclude(p => p.HoanTiens)
             .SingleOrDefaultAsync(d => d.Id == form.OrderId)
             ?? throw new BusinessException("Không tìm thấy đơn đặt sân.");
@@ -300,11 +301,30 @@ public class RescheduleService(
         await db.SaveChangesAsync();
 
         var newTotalSan = newPrice.GiaThue;
+        if (order.LichSuDungVoucher is { TrangThai: "DA_AP_DUNG" or "DANG_GIU", Voucher: { } appliedVoucher } voucherUsage)
+        {
+            if (appliedVoucher.ChiApDungGioThapDiem
+                && appliedVoucher.GioThapDiemTu.HasValue
+                && appliedVoucher.GioThapDiemDen.HasValue)
+            {
+                var offEnd = VietnamTime.End(form.NewDate, appliedVoucher.GioThapDiemDen.Value);
+                if (newSlotDef.GioBatDau < appliedVoucher.GioThapDiemTu.Value || newEnd > offEnd)
+                    throw new BusinessException("Khung giờ mới không nằm trong khung giờ thấp điểm của voucher đã áp dụng.");
+            }
+            var newVoucherEligible = Math.Max(0m, newTotalSan + order.TongTienDichVu);
+            if (newVoucherEligible < appliedVoucher.GiaTriDonToiThieu)
+                throw new BusinessException($"Tổng giá trị đơn mới ({newVoucherEligible:N0}đ) chưa đạt mức tối thiểu ({appliedVoucher.GiaTriDonToiThieu:N0}đ) của voucher đã áp dụng.");
+
+            var recomputedDiscount = VoucherService.ComputeDiscount(appliedVoucher, newVoucherEligible);
+            order.TienGiamGia = recomputedDiscount;
+            voucherUsage.SoTienGiamThucTe = recomputedDiscount;
+        }
         var newTotalPhiPhat = order.TongPhiPhat + changeFee;
-        var newTotalDue = Math.Max(0m, newTotalSan + order.TongTienDichVu + newTotalPhiPhat - order.TienGiamGia);
+        var newBaseDue = Math.Max(0m, newTotalSan + order.TongTienDichVu + newTotalPhiPhat - order.TienGiamGia);
+        var newTotalDue = newBaseDue + order.TongTienCocDo;
         order.TongTienSan = newTotalSan;
         order.TongPhiPhat = newTotalPhiPhat;
-        order.TienCocYeuCau = Math.Min(newTotalDue, Math.Max(order.TienCocYeuCau, newPrice.TienCocToiThieu));
+        order.TienCocYeuCau = Math.Min(newBaseDue, Math.Max(order.TienCocYeuCau, newPrice.TienCocToiThieu));
         order.NgayCapNhat = now;
 
         var rescheduleReq = new YeuCauDoiLich
@@ -340,7 +360,7 @@ public class RescheduleService(
             // Only collect extra automatically via wallet if already confirmed or deposit increased
             decimal neededNow = order.TrangThai == "DA_XAC_NHAN"
                 ? Math.Max(0m, (priceDiff > 0 ? priceDiff : 0m) + changeFee)
-                : Math.Max(0m, order.TienCocYeuCau - paid);
+                : Math.Max(0m, OrderFinance.RequiredDeposit(order) - paid);
             neededNow = Math.Min(delta, neededNow);
 
             if (isOwner && neededNow > 0 && (!form.PayExtraByWallet || !order.NguoiDungId.HasValue))
@@ -447,7 +467,8 @@ public class RescheduleService(
             }
         }
 
-        if (order.TrangThai == "CHO_THANH_TOAN" && (collectedNow > 0 || paid > 0) && paid + collectedNow >= order.TienCocYeuCau)
+        OrderFinance.SyncRentalDepositCaptured(order, paid + collectedNow);
+        if (order.TrangThai == "CHO_THANH_TOAN" && (collectedNow > 0 || paid > 0) && paid + collectedNow >= OrderFinance.RequiredDeposit(order))
         {
             order.TrangThai = "DA_XAC_NHAN";
             order.ThoiGianHetHanGiuCho = null;

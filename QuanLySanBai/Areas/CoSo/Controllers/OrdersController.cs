@@ -100,6 +100,20 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
         var activeSlot = model.Order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"));
         var now = VietnamTime.Now;
         ViewBag.ServerNow = now;
+        var access = new AccessService(db);
+        var isHoldExpired = model.Order.TrangThai == "CHO_THANH_TOAN" && (!model.Order.ThoiGianHetHanGiuCho.HasValue || model.Order.ThoiGianHetHanGiuCho.Value <= now);
+        var canCounterService = model.Collect
+            || await access.HasOperationalPermission(Actor, model.Order.CoSoId, "TAO_DON")
+            || await access.HasOperationalPermission(Actor, model.Order.CoSoId, "CHECK_IN");
+        ViewBag.CanAddService = canCounterService
+            && !isHoldExpired
+            && model.Order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG");
+        ViewBag.CanReschedule = activeSlot is not null
+            && !isHoldExpired
+            && model.Order.TrangThai is ("CHO_THANH_TOAN" or "DA_XAC_NHAN")
+            && activeSlot.ChinhSachHuyDoi?.ChoPhepDoiLich == true
+            && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > now
+            && await access.HasOperationalPermission(Actor, model.Order.CoSoId, "DOI_HUY_DON");
         if (activeSlot is not null)
         {
             ViewBag.AvailableServices = await rentals.GetAvailableForSlotAsync(model.Order.CoSoId, activeSlot.NgaySuDung, activeSlot.GioBatDau, activeSlot.GioKetThuc, excludeOrderId: null);
@@ -190,4 +204,42 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
     [HttpPost] public async Task<IActionResult> Cancel(OrderActionForm f) { if(!ModelState.IsValid)return BadRequest();await service.Cancel(Actor,f);return Done(f.Id); }
     [HttpPost] public async Task<IActionResult> CancelWithRefund([FromServices] RefundService refunds, OrderActionForm f) { if(!ModelState.IsValid)return BadRequest();await refunds.CancelWithRefund(Actor,f);return Done(f.Id); }
     [HttpPost] public async Task<IActionResult> CompleteManualRefund([FromServices] RefundService refunds, long orderId, long refundId, string? reference) { await refunds.CompleteManualRefund(Actor, refundId, reference); return Done(orderId); }
+
+    [HttpGet]
+    public async Task<IActionResult> DoiLich([FromServices] RescheduleService reschedules, long id, DateOnly? date)
+    {
+        try
+        {
+            var model = await reschedules.GetRescheduleOptions(Actor, id, date);
+            return View(model);
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> DoiLich([FromServices] RescheduleService reschedules, RescheduleForm f)
+    {
+        if (f.OrderId <= 0)
+            return RedirectToAction("Index", "Home", new { area = "CoSo" });
+        if (!ModelState.IsValid || f.NewCourtId <= 0 || f.NewSlotId <= 0)
+        {
+            TempData["ErrorMessage"] = "Thông tin đổi lịch không hợp lệ.";
+            return RedirectToAction(nameof(DoiLich), new { id = f.OrderId, date = f.NewDate });
+        }
+        try
+        {
+            await reschedules.ExecuteReschedule(Actor, f);
+            TempData["SuccessMessage"] = "Đổi lịch cho đơn thành công!";
+            return RedirectToAction(nameof(Details), new { id = f.OrderId });
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(DoiLich), new { id = f.OrderId, date = f.NewDate });
+        }
+    }
 }

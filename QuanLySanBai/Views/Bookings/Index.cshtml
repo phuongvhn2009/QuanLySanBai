@@ -48,7 +48,9 @@ else
     <div class="d-flex flex-column gap-3">
         @foreach (var d in Model)
         {
-            var activeSlot = d.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot != "DA_DOI") ?? d.ChiTietDatSans.FirstOrDefault();
+            var activeSlot = d.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
+                ?? d.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot != "DA_DOI")
+                ?? d.ChiTietDatSans.FirstOrDefault();
             var isNoShow = activeSlot?.TrangThaiSlot == "VANG_MAT";
             var paid = OrderFinance.ComputeNetPaid(d.ThanhToanDons);
             var totalDue = OrderFinance.GrandTotalDue(d);

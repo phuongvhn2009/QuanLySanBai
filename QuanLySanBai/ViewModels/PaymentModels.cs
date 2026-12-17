@@ -83,6 +83,7 @@ public class TaoThanhToanVM
     public bool IsStaff { get; set; }
     public bool CanCollectCash { get; set; }
     public bool SePayConfigured { get; set; }
+    public bool IsNoShow { get; set; }
     public string Version { get; set; } = "";
     public DateTime? ThoiGianHetHanGiuCho { get; set; }
     public DateTime ServerNow { get; set; }

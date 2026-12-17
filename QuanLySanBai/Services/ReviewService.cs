@@ -271,7 +271,8 @@ public partial class ReviewService(
         if (adminUserId <= 0)
             throw new FacilityAccessException();
 
-        var isAdmin = await db.NguoiDungVaiTros.AnyAsync(r => r.NguoiDungId == adminUserId && r.VaiTro.MaVaiTro == "ADMIN");
+        var isAdmin = await db.NguoiDungVaiTros.AnyAsync(r => r.NguoiDungId == adminUserId && r.VaiTro.MaVaiTro == "ADMIN")
+            && await db.NguoiDungs.AnyAsync(u => u.Id == adminUserId && u.TrangThai);
         if (!isAdmin)
             throw new FacilityAccessException();
 

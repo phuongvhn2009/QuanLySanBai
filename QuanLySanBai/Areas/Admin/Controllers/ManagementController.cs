@@ -41,6 +41,11 @@ public class ManagementController(QuanLySanBaiContext db, RealtimeUpdates? updat
         if (id == AccessService.UserId(User)) return BadRequest("Không thể tự khóa tài khoản quản trị đang sử dụng.");
         var user = await db.NguoiDungs.FindAsync(id);
         if (user is null) return NotFound();
+        if (!active && await db.NguoiDungVaiTros.AnyAsync(r => r.NguoiDungId == id && r.VaiTro.MaVaiTro == "ADMIN"))
+        {
+            TempData["ErrorMessage"] = "Không thể khóa tài khoản Quản trị viên (Admin) khác.";
+            return RedirectToAction(nameof(Users), new { search, status, role });
+        }
         user.TrangThai = active; user.NgayCapNhat = VietnamTime.Now;
         await db.SaveChangesAsync();
         TempData["SuccessMessage"] = active

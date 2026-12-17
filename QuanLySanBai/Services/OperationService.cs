@@ -336,6 +336,7 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
     {
         var d=await db.DonDatSans.AsNoTracking()
             .Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.San)
+            .Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.ChinhSachHuyDoi)
             .Include(d=>d.ThanhToanDons).ThenInclude(p=>p.NhanVienThu)
             .Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.LichSuCheckIns).ThenInclude(h=>h.NhanVienCheckin)
             .Include(d=>d.ChiTietDatSans).ThenInclude(c=>c.LichSuHuySan).ThenInclude(h=>h!.NguoiXuLy)

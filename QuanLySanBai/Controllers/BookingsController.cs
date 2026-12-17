@@ -16,7 +16,15 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
     {
         if (!ModelState.IsValid) return BadRequest();
         if (!await db.DonDatSans.AnyAsync(d => d.Id == f.Id && d.NguoiDungId == AccessService.UserId(User))) return NotFound();
-        await operations.Cancel(AccessService.UserId(User), f);
+        try
+        {
+            await operations.Cancel(AccessService.UserId(User), f);
+            TempData["SuccessMessage"] = "Đã hủy đơn đặt sân.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Details), new { id = f.Id });
     }
 
@@ -25,27 +33,55 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
     {
         if (!ModelState.IsValid) return BadRequest();
         if (!await db.DonDatSans.AnyAsync(d => d.Id == f.Id && d.NguoiDungId == AccessService.UserId(User))) return NotFound();
-        await refunds.CancelWithRefund(AccessService.UserId(User), f);
-        TempData["SuccessMessage"] = "Đã hủy đơn và xử lý hoàn tiền theo chính sách.";
+        try
+        {
+            await refunds.CancelWithRefund(AccessService.UserId(User), f);
+            TempData["SuccessMessage"] = "Đã hủy đơn và xử lý hoàn tiền theo chính sách.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Details), new { id = f.Id });
     }
 
     [HttpGet]
     public async Task<IActionResult> DoiLich([FromServices] RescheduleService reschedules, long id, DateOnly? date)
     {
-        var model = await reschedules.GetRescheduleOptions(AccessService.UserId(User), id, date);
-        return View(model);
+        try
+        {
+            var model = await reschedules.GetRescheduleOptions(AccessService.UserId(User), id, date);
+            return View(model);
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
     }
 
     [HttpPost]
     public async Task<IActionResult> DoiLich([FromServices] RescheduleService reschedules, RescheduleForm f)
     {
-        if (!ModelState.IsValid || f.OrderId <= 0 || f.NewCourtId <= 0 || f.NewSlotId <= 0)
-            throw new BusinessException("Thông tin đổi lịch không hợp lệ.");
+        if (f.OrderId <= 0)
+            return RedirectToAction(nameof(Index));
+        if (!ModelState.IsValid || f.NewCourtId <= 0 || f.NewSlotId <= 0)
+        {
+            TempData["ErrorMessage"] = "Thông tin đổi lịch không hợp lệ.";
+            return RedirectToAction(nameof(DoiLich), new { id = f.OrderId, date = f.NewDate });
+        }
 
-        await reschedules.ExecuteReschedule(AccessService.UserId(User), f);
-        TempData["SuccessMessage"] = "Đổi lịch đặt sân thành công!";
-        return RedirectToAction(nameof(Details), new { id = f.OrderId });
+        try
+        {
+            await reschedules.ExecuteReschedule(AccessService.UserId(User), f);
+            TempData["SuccessMessage"] = "Đổi lịch đặt sân thành công!";
+            return RedirectToAction(nameof(Details), new { id = f.OrderId });
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(DoiLich), new { id = f.OrderId, date = f.NewDate });
+        }
     }
 
     [HttpPost]

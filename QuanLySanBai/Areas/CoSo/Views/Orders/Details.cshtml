@@ -19,6 +19,8 @@
     var hasPendingOrPaid = d.ThanhToanDons.Any(p => p.TrangThai is "THANH_CONG" or "DANG_XU_LY");
     var activeSlot = d.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"));
     var canCancelByTime = activeSlot is not null && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > serverNow;
+    var canAddService = (bool)(ViewBag.CanAddService ?? false);
+    var canReschedule = (bool)(ViewBag.CanReschedule ?? false);
     var statusPill = d.TrangThai switch
     {
         "DA_XAC_NHAN" or "HOAN_THANH" => "sb-pill-success",
@@ -46,6 +48,10 @@
     </div>
     <div class="action-row">
         <a class="btn btn-outline-secondary" asp-action="Index" asp-route-facilityId="@d.CoSoId">← Danh sách đơn</a>
+        @if (canReschedule)
+        {
+            <a class="btn btn-outline-primary" asp-action="DoiLich" asp-route-id="@d.Id">Đổi lịch đơn</a>
+        }
         @if (Model.Collect && remaining > 0 && !isHoldExpired && d.TrangThai is "CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG")
         {
             <a asp-area="" asp-controller="ThanhToan" asp-action="Index" asp-route-id="@d.Id" class="btn btn-primary">Thu tiền quầy (Tiền thừa) / Tạo QR SePay</a>
@@ -142,7 +148,7 @@
             }
         </div>
 
-        @if (rentalDetails.Count > 0 || (availableServices.Count > 0 && !isHoldExpired && d.TrangThai is "CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG"))
+        @if (rentalDetails.Count > 0 || (canAddService && availableServices.Count > 0 && !isHoldExpired && d.TrangThai is "CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG"))
         {
             <section class="card p-3 p-sm-4 mb-3">
                 <h2 class="h5 mt-0 mb-3">Dịch vụ thuê thêm &amp; Đồ thuê</h2>
@@ -173,7 +179,7 @@
                         }
                     </div>
                 }
-                @if (availableServices.Count > 0 && !isHoldExpired && d.TrangThai is "CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG")
+                @if (canAddService && availableServices.Count > 0 && !isHoldExpired && d.TrangThai is "CHO_THANH_TOAN" or "DA_XAC_NHAN" or "DANG_SU_DUNG")
                 {
                     <details class="editor-section mb-0">
                         <summary class="fw-semibold">Thêm nước / thuê thêm vợt tại quầy (POS)</summary>

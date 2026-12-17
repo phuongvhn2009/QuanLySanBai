@@ -19,9 +19,15 @@ public class HomeController(QuanLySanBaiContext db, AccessService access) : Cont
             .OrderBy(c => c.Id)
             .ToListAsync();
         var managedIds = new List<long>();
+        var revenueFacilityIds = new HashSet<long>();
         foreach (var facility in facilities)
+        {
             if (await access.CanManage(id, facility.Id)) managedIds.Add(facility.Id);
+            if (facility.ChuSoHuuId == id || await access.HasPermission(id, facility.Id, "XEM_DOI_SOAT"))
+                revenueFacilityIds.Add(facility.Id);
+        }
         ViewBag.ManagedIds = managedIds;
+        ViewBag.RevenueFacilityIds = revenueFacilityIds;
 
         var facilityIds = facilities.Select(f => f.Id).ToList();
         var stats = facilityIds.ToDictionary(fid => fid, _ => new CoSoSummaryStat());
@@ -72,23 +78,38 @@ public class HomeController(QuanLySanBaiContext db, AccessService access) : Cont
             foreach (var pc in pendingCounts)
                 stats[pc.CoSoId].PendingOrders = pc.Count;
 
-            var revenueRows = await db.DonDatSans.AsNoTracking()
-                .Where(d => facilityIds.Contains(d.CoSoId)
-                    && d.NgayTao >= monthStart
-                    && d.NgayTao < tomorrowStart
-                    && RevenueStatuses.Contains(d.TrangThai))
-                .GroupBy(d => d.CoSoId)
-                .Select(g => new { CoSoId = g.Key, Total = g.Sum(x => (decimal?)x.TongTienPhaiTra) ?? 0m })
-                .ToListAsync();
-            foreach (var rr in revenueRows)
-                stats[rr.CoSoId].MonthlyRevenue = rr.Total;
+            var allowedRevIds = facilityIds.Where(fid => revenueFacilityIds.Contains(fid)).ToList();
+            if (allowedRevIds.Count > 0)
+            {
+                var collectedRows = await db.ThanhToanDons.AsNoTracking()
+                    .Where(t => allowedRevIds.Contains(t.DonDatSan.CoSoId)
+                        && t.TrangThai == "THANH_CONG"
+                        && t.NgayThanhToan >= monthStart
+                        && t.NgayThanhToan < tomorrowStart)
+                    .GroupBy(t => t.DonDatSan.CoSoId)
+                    .Select(g => new { CoSoId = g.Key, Total = g.Sum(x => (decimal?)x.SoTien) ?? 0m })
+                    .ToListAsync();
+                foreach (var cr in collectedRows)
+                    stats[cr.CoSoId].MonthlyRevenue += cr.Total;
+
+                var refundedRows = await db.HoanTiens.AsNoTracking()
+                    .Where(h => allowedRevIds.Contains(h.ThanhToanDon.DonDatSan.CoSoId)
+                        && h.TrangThai == "THANH_CONG"
+                        && (h.NgayHoanTien ?? h.NgayTao) >= monthStart
+                        && (h.NgayHoanTien ?? h.NgayTao) < tomorrowStart)
+                    .GroupBy(h => h.ThanhToanDon.DonDatSan.CoSoId)
+                    .Select(g => new { CoSoId = g.Key, Total = g.Sum(x => (decimal?)x.SoTien) ?? 0m })
+                    .ToListAsync();
+                foreach (var rr in refundedRows)
+                    stats[rr.CoSoId].MonthlyRevenue = Math.Max(0m, stats[rr.CoSoId].MonthlyRevenue - rr.Total);
+            }
         }
         ViewBag.Stats = stats;
 
         if (coSoId.HasValue)
         {
             if (!await access.HasPermission(id, coSoId.Value, "XEM_LICH")) return Forbid();
-            return View("Index");
+            return RedirectToAction("Index", "Orders", new { area = "CoSo", facilityId = coSoId.Value });
         }
         return View("Facilities", facilities);
     }

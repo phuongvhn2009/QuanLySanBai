@@ -495,6 +495,9 @@ public class WalletService(
             .FromSqlInterpolated($"SELECT * FROM dbo.Vi_Nguoi_Dung WITH (UPDLOCK, HOLDLOCK) WHERE id = {request.ViId}")
             .SingleAsync();
 
+        if (lockedWallet.NguoiDungId == adminId)
+            throw new BusinessException("Quản trị viên không thể tự duyệt hoặc từ chối yêu cầu rút tiền của chính mình.");
+
         if (lockedWallet.SoDuDongBang < request.SoTien)
             throw new BusinessException("Số dư đóng băng của ví không đủ để xử lý yêu cầu rút.");
 

@@ -40,10 +40,17 @@
         <h1 class="mb-1">Thanh toán đơn @Model.MaDatSan</h1>
         <p class="text-muted mb-0">@Model.TenCoSo — @Model.TenSan · <strong>@Model.NgaySuDung.ToString("dd/MM/yyyy")</strong> · <strong>@Model.GioBatDau.ToString("HH:mm")–@(Model.GioKetThuc == TimeOnly.MinValue ? "24:00" : Model.GioKetThuc.ToString("HH:mm"))</strong></p>
     </div>
-    <span class="badge @(Model.TrangThaiDon == "CHO_THANH_TOAN" ? "bg-warning text-dark" : "bg-success") fs-6">
-        @QuanLySanBai.Services.OrderLabels.Status(Model.TrangThaiDon)
+    <span class="badge @(Model.IsNoShow ? "bg-danger" : Model.TrangThaiDon == "CHO_THANH_TOAN" ? "bg-warning text-dark" : "bg-success") fs-6">
+        @(Model.IsNoShow ? "Vắng mặt — Thanh toán bù" : QuanLySanBai.Services.OrderLabels.Status(Model.TrangThaiDon))
     </span>
 </div>
+
+@if (Model.IsNoShow && remaining > 0)
+{
+    <div class="alert alert-danger py-2 mb-3">
+        Đơn này đã được ghi nhận <strong>Vắng mặt quá giờ</strong>. Hãy thanh toán nốt phần công nợ <strong>@remaining.ToString("N0") đ</strong> để hoàn tất đơn và mở lại quyền đặt sân.
+    </div>
+}
 
 @if (Model.TrangThaiDon == "CHO_THANH_TOAN" && !isExpired && holdSeconds > 0)
 {
@@ -249,7 +256,14 @@ else
                     </div>
                 }
                 <div class="mt-3 pt-3 border-top small text-muted">
-                    <div>Sau khi thanh toán thành công, <strong>Mã QR Check-in</strong> sẽ tự động hiển thị trong trang chi tiết đơn của bạn.</div>
+                    @if (Model.IsNoShow)
+                    {
+                        <div>Sau khi thanh toán nốt số tiền còn thiếu, đơn vắng mặt sẽ hoàn tất và tài khoản được mở khóa quyền đặt sân.</div>
+                    }
+                    else
+                    {
+                        <div>Sau khi thanh toán thành công, <strong>Mã QR Check-in</strong> sẽ tự động hiển thị trong trang chi tiết đơn của bạn.</div>
+                    }
                 </div>
             </div>
         </div>

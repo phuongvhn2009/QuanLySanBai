@@ -173,6 +173,13 @@
                     <div class="text-muted">Số điện thoại</div>
                     <div class="fw-bold">@Model.SdtKhachHang</div>
                 </div>
+                @if (!string.IsNullOrWhiteSpace(Model.GhiChu))
+                {
+                    <div class="col-12">
+                        <div class="text-muted">Ghi chú</div>
+                        <div class="text-break">@Model.GhiChu</div>
+                    </div>
+                }
             </div>
         </div>
     </div>
@@ -199,6 +206,13 @@
                 <div class="d-flex justify-content-between small mb-1 text-warning-emphasis">
                     <span>Cọc đồ thuê (@OrderLabels.RentalDepositStatus(Model.TrangThaiCocDo))</span>
                     <span>@Model.TongTienCocDo.ToString("N0") đ</span>
+                </div>
+            }
+            @if (Model.TongPhiPhat > 0)
+            {
+                <div class="d-flex justify-content-between small mb-1 text-danger">
+                    <span>Phí phát sinh / đổi lịch</span>
+                    <span>@Model.TongPhiPhat.ToString("N0") đ</span>
                 </div>
             }
             @if (Model.TienGiamGia > 0 || !string.IsNullOrEmpty(Model.MaVoucherSnapshot))

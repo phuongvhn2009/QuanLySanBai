@@ -71,10 +71,21 @@ public class VouchersController(QuanLySanBaiContext db, IVoucherService vouchers
     [HttpPost]
     public async Task<IActionResult> ToggleActive(long facilityId, long voucherId, bool active)
     {
-        await vouchers.ToggleActiveAsync(Actor, voucherId, active, isAdminArea: false);
-        if (string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
-            return Json(new { ok = true, active, message = active ? "Đã kích hoạt lại voucher." : "Đã tạm khóa voucher." });
-        TempData["SuccessMessage"] = active ? "Đã kích hoạt lại voucher." : "Đã tạm khóa voucher.";
+        var isAjax = string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            await vouchers.ToggleActiveAsync(Actor, voucherId, active, isAdminArea: false);
+            var okMsg = active ? "Đã kích hoạt lại voucher." : "Đã tạm khóa voucher.";
+            if (isAjax)
+                return Json(new { ok = true, active, message = okMsg });
+            TempData["SuccessMessage"] = okMsg;
+        }
+        catch (BusinessException ex)
+        {
+            if (isAjax)
+                return BadRequest(new { ok = false, message = ex.Message });
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Index), new { facilityId });
     }
 
@@ -83,6 +94,8 @@ public class VouchersController(QuanLySanBaiContext db, IVoucherService vouchers
     {
         var facility = await db.CoSos.AsNoTracking().SingleOrDefaultAsync(c => c.Id == facilityId);
         var voucher = await db.Vouchers.AsNoTracking().SingleOrDefaultAsync(v => v.Id == voucherId);
+        if (facility is null || voucher is null || voucher.LoaiPhatHanh != "CO_SO" || voucher.CoSoId != facilityId)
+            return NotFound();
         var rows = await vouchers.GetUsageHistoryAsync(Actor, voucherId, isAdminArea: false);
         ViewBag.Facility = facility;
         ViewBag.Voucher = voucher;

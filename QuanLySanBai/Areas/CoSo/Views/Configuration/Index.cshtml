@@ -1003,9 +1003,13 @@
             document.querySelectorAll('#configTabs button[data-bs-toggle="pill"]').forEach(btn => {
                 btn.addEventListener('shown.bs.tab', e => localStorage.setItem(key, e.target.id));
             });
+            const hasExplicitTab = new URLSearchParams(window.location.search).has('tab');
             const saved = localStorage.getItem(key);
-            if (saved && document.getElementById(saved)) {
+            if (!hasExplicitTab && saved && document.getElementById(saved)) {
                 new bootstrap.Tab(document.getElementById(saved)).show();
+            } else {
+                const activeBtn = document.querySelector('#configTabs button.nav-link.active');
+                if (activeBtn) localStorage.setItem(key, activeBtn.id);
             }
 
             // Tab 1: Quick court search/filter

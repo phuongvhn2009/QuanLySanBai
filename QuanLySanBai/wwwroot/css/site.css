@@ -145,7 +145,7 @@ a { color: var(--sb-link); text-underline-offset: 3px; }
 a:hover { color: #004999; }
 
 .text-muted { color: var(--sb-muted) !important; }
-.text-primary { color: var(--sb-navy) !important; }
+.text-primary { color: var(--sb-link) !important; }
 .text-danger { color: var(--sb-danger) !important; }
 .text-success { color: var(--sb-success) !important; }
 .w-fit { width: fit-content; }

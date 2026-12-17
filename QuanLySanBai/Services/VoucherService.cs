@@ -978,9 +978,16 @@ public class VoucherService(
         if (isAdminArea)
         {
             await EnsureIsAdminAsync(actorUserId);
-            loaiPhatHanh = string.Equals(form.LoaiPhatHanh, "CO_SO", StringComparison.OrdinalIgnoreCase) && form.FacilityId is > 0
-                ? "CO_SO"
-                : "TOAN_SAN";
+            if (string.Equals(form.LoaiPhatHanh, "CO_SO", StringComparison.OrdinalIgnoreCase))
+            {
+                if (form.FacilityId is not > 0)
+                    throw new BusinessException("Voucher cơ sở phải chọn cơ sở áp dụng.");
+                loaiPhatHanh = "CO_SO";
+            }
+            else
+            {
+                loaiPhatHanh = "TOAN_SAN";
+            }
             coSoId = loaiPhatHanh == "CO_SO" ? form.FacilityId : null;
             benChiuGiam = string.Equals(form.BenChiuGiam, "CO_SO", StringComparison.OrdinalIgnoreCase) ? "CO_SO" : "SAN";
         }
@@ -1007,6 +1014,18 @@ public class VoucherService(
                 throw new FacilityAccessException();
             if (form.SoLuongTong < entity.SoLuongDaDung)
                 throw new BusinessException($"Tổng số lượng không thể nhỏ hơn số lượt đang giữ/đã dùng ({entity.SoLuongDaDung}).");
+
+            var hasUsage = entity.SoLuongDaDung > 0
+                || await db.LichSuDungVouchers.AnyAsync(u => u.VoucherId == entity.Id && u.TrangThai == "DA_AP_DUNG");
+            var roundedDiscount = decimal.Round(form.GiaTriGiam, 2);
+            if (hasUsage && (entity.BenChiuGiam != benChiuGiam
+                || entity.LoaiGiam != loaiGiam
+                || entity.GiaTriGiam != roundedDiscount
+                || entity.LoaiPhatHanh != loaiPhatHanh
+                || entity.CoSoId != coSoId))
+            {
+                throw new BusinessException("Voucher đã phát sinh lượt sử dụng/đang giữ; không thể đổi bên chịu giảm, loại/giá trị giảm hoặc phạm vi cơ sở.");
+            }
         }
         else
         {

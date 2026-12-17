@@ -59,6 +59,12 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
     {
         await Owned(actor, form.FacilityId);
         if (!VietnamTime.ValidHours(form.Start, form.End)) throw new BusinessException("Khung giờ không hợp lệ; 00:00 ở giờ kết thúc nghĩa là 24:00.");
+        var baseDate = new DateOnly(2000, 1, 1);
+        var newStart = VietnamTime.Start(baseDate, form.Start);
+        var newEnd = VietnamTime.End(baseDate, form.End);
+        var existingSlots = await db.KhungGioMacDinhs.AsNoTracking().Where(k => k.CoSoId == form.FacilityId).ToListAsync();
+        if (existingSlots.Any(k => VietnamTime.Start(baseDate, k.GioBatDau) < newEnd && newStart < VietnamTime.End(baseDate, k.GioKetThuc)))
+            throw new BusinessException("Khung giờ mới bị giao nhau với khung giờ mặc định đã có của cơ sở.");
         db.KhungGioMacDinhs.Add(new KhungGioMacDinh { CoSoId = form.FacilityId, GioBatDau = form.Start, GioKetThuc = form.End });
         await db.SaveChangesAsync();
     }
@@ -201,6 +207,19 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
             if (overlapping.Count > 0)
                 await db.SaveChangesAsync();
         }
+        else
+        {
+            var maxEnd = form.Until ?? new DateOnly(9999, 12, 31);
+            var hasOverlap = await db.BangGia.AsNoTracking().AnyAsync(g =>
+                g.SanId == form.CourtId &&
+                g.KhungGioId == form.SlotId &&
+                targets.Contains(g.ThuTrongTuan) &&
+                g.DangApDung &&
+                g.NgayHieuLucTu <= maxEnd &&
+                (g.NgayHieuLucDen == null || g.NgayHieuLucDen >= form.From));
+            if (hasOverlap)
+                throw new BusinessException("Bảng giá mới bị trùng hoặc chồng lấn hiệu lực với bảng giá đang áp dụng. Hãy tích 'Thay thế bảng giá cũ' hoặc chọn khoảng ngày khác.");
+        }
 
         foreach (var weekday in targets)
             db.BangGia.Add(new BangGium { SanId = form.CourtId, KhungGioId = form.SlotId, GiaThue = form.Price, TienCocToiThieu = form.Deposit, ThuTrongTuan = weekday, NgayHieuLucTu = form.From, NgayHieuLucDen = form.Until, DangApDung = true });
@@ -261,6 +280,13 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
     {
         await Owned(actor, form.FacilityId); ValidateFees(form.Fees);
         if (form.Until < form.From) throw new BusinessException("Ngày hết hiệu lực phải sau ngày bắt đầu.");
+        var maxEnd = form.Until ?? new DateOnly(9999, 12, 31);
+        var hasOverlap = await db.ChinhSachHuyDois.AsNoTracking().AnyAsync(p =>
+            p.CoSoId == form.FacilityId &&
+            p.NgayHieuLucTu <= maxEnd &&
+            (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= form.From));
+        if (hasOverlap)
+            throw new BusinessException("Khoảng hiệu lực chính sách hủy/đổi bị chồng lấn với chính sách đã tồn tại của cơ sở.");
         var policy = new ChinhSachHuyDoi { CoSoId = form.FacilityId, TenChinhSach = form.Name.Trim(), ChoPhepDoiLich = form.AllowChange, NgayHieuLucTu = form.From, NgayHieuLucDen = form.Until, NgayTao = VietnamTime.Now };
         foreach(var fee in form.Fees) policy.MucPhiHuyDois.Add(new MucPhiHuyDoi { SoGioTuTruocTran = fee.From, SoGioDenTruocTran = fee.Until, TiLePhiHuy = fee.CancelPercent, TiLePhiDoi = fee.ChangePercent });
         db.ChinhSachHuyDois.Add(policy); await db.SaveChangesAsync();

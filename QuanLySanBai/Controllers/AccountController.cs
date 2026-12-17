@@ -64,7 +64,10 @@ public class AccountController(QuanLySanBaiContext db, IPasswordHasher<NguoiDung
     [Authorize, HttpPost] public async Task<IActionResult> Profile(ProfileModel model)
     {
         var id = AccessService.UserId(User);
-        Normalize(model); await CheckDuplicates(model, id);
+        Normalize(model);
+        ModelState.Clear();
+        TryValidateModel(model);
+        await CheckDuplicates(model, id);
         if (!ModelState.IsValid) return View(model);
         var user = await db.NguoiDungs.FindAsync(id);
         if (user is null) return Challenge();

@@ -54,15 +54,18 @@
                 </div>
 
                 <div class="row g-2 mb-3">
-                    <div class="col-6">
-                        <div class="sb-wallet-subbox">
-                            <div class="small" style="color:rgba(255,255,255,.72);font-size:.74rem">Tạm giữ chờ duyệt</div>
-                            <div class="fw-bold sb-sensitive-money" data-raw="@Model.Wallet.SoDuDongBang.ToString("N0") đ">
-                                @Model.Wallet.SoDuDongBang.ToString("N0") đ
+                    @if (Model.CanWithdraw || Model.Wallet.SoDuDongBang > 0)
+                    {
+                        <div class="col-6">
+                            <div class="sb-wallet-subbox">
+                                <div class="small" style="color:rgba(255,255,255,.72);font-size:.74rem">Tạm giữ chờ duyệt</div>
+                                <div class="fw-bold sb-sensitive-money" data-raw="@Model.Wallet.SoDuDongBang.ToString("N0") đ">
+                                    @Model.Wallet.SoDuDongBang.ToString("N0") đ
+                                </div>
                             </div>
                         </div>
-                    </div>
-                    <div class="col-6">
+                    }
+                    <div class="@(Model.CanWithdraw || Model.Wallet.SoDuDongBang > 0 ? "col-6" : "col-12")">
                         <div class="sb-wallet-subbox">
                             <div class="small" style="color:rgba(255,255,255,.72);font-size:.74rem">Tổng tài sản ví</div>
                             <div class="fw-bold sb-sensitive-money" data-raw="@totalAsset.ToString("N0") đ">
@@ -314,17 +317,20 @@
             </div>
         </div>
     </div>
-    <div class="col-6 col-xl-3">
-        <div class="sb-kpi-card">
-            <div class="sb-kpi-icon is-red">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" /></svg>
-            </div>
-            <div>
-                <div class="sb-kpi-label">Đã rút ngân hàng</div>
-                <div class="sb-kpi-value sb-sensitive-money" data-raw="@Model.TotalWithdrawn.ToString("N0") đ">@Model.TotalWithdrawn.ToString("N0") đ</div>
+    @if (Model.CanWithdraw || Model.Withdrawals.Count > 0 || Model.TotalWithdrawn > 0)
+    {
+        <div class="col-6 col-xl-3">
+            <div class="sb-kpi-card">
+                <div class="sb-kpi-icon is-red">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" /></svg>
+                </div>
+                <div>
+                    <div class="sb-kpi-label">Đã rút ngân hàng</div>
+                    <div class="sb-kpi-value sb-sensitive-money" data-raw="@Model.TotalWithdrawn.ToString("N0") đ">@Model.TotalWithdrawn.ToString("N0") đ</div>
+                </div>
             </div>
         </div>
-    </div>
+    }
 </div>
 
 <div class="card p-3 p-md-4" id="walletHistorySection">
@@ -338,10 +344,13 @@
                 <span>Lịch sử nạp</span>
                 <span class="badge text-bg-light border text-dark">@Model.Deposits.Count</span>
             </button>
-            <button type="button" class="sb-wallet-tab" data-hist-tab="withdrawals">
-                <span>Lịch sử rút</span>
-                <span class="badge text-bg-light border text-dark">@Model.Withdrawals.Count</span>
-            </button>
+            @if (Model.CanWithdraw || Model.Withdrawals.Count > 0)
+            {
+                <button type="button" class="sb-wallet-tab" data-hist-tab="withdrawals">
+                    <span>Lịch sử rút</span>
+                    <span class="badge text-bg-light border text-dark">@Model.Withdrawals.Count</span>
+                </button>
+            }
             <button type="button" class="sb-wallet-tab" data-hist-tab="refunds">
                 <span>Hoàn tiền</span>
                 <span class="badge text-bg-light border text-dark">@Model.Refunds.Count</span>

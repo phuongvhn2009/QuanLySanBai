@@ -261,6 +261,10 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         if (filter.RoomType is "GHEP_NGUOI" or "TIM_DOI")
             query = query.Where(r => r.TheLoai == filter.RoomType);
 
+        var serverNow = await ServerNowAsync();
+        var serverToday = DateOnly.FromDateTime(serverNow);
+        var hideExpiredOpen = !filter.OnlyMine && (string.IsNullOrWhiteSpace(filter.Status) || filter.Status is "DANG_TUYEN" or "DU_NGUOI");
+
         if (!string.IsNullOrWhiteSpace(filter.Status) &&
             filter.Status is "DANG_TUYEN" or "DU_NGUOI" or "DANG_DAU" or "HOAN_THANH" or "DA_HUY")
         {
@@ -271,6 +275,13 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
             query = query.Where(r => r.TrangThai == "DANG_TUYEN" || r.TrangThai == "DU_NGUOI" || r.TrangThai == "DANG_DAU");
         }
 
+        if (hideExpiredOpen)
+        {
+            query = query.Where(r =>
+                r.ChiTietDatSan.NgaySuDung >= serverToday &&
+                (r.ChiTietDatSan.TrangThaiSlot == "DA_XAC_NHAN" || r.ChiTietDatSan.TrangThaiSlot == "DA_CHECK_IN"));
+        }
+
         if (filter.OnlyMine && viewerId is > 0)
         {
             query = query.Where(r =>
@@ -278,10 +289,13 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
                 r.ThanhVienPhongs.Any(m => m.NguoiDungId == viewerId.Value && m.TrangThaiThamGia == "DA_THAM_GIA"));
         }
 
-        var rows = await query
+        var rows = (await query
             .OrderByDescending(r => r.Id)
+            .Take(200)
+            .ToListAsync())
+            .Where(r => !hideExpiredOpen || VietnamTime.End(r.ChiTietDatSan.NgaySuDung, r.ChiTietDatSan.GioKetThuc) > serverNow)
             .Take(100)
-            .ToListAsync();
+            .ToList();
 
         var cards = rows.Select(r => new RoomCardVM
         {
@@ -822,6 +836,14 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         if (room.TrangThai == "DU_NGUOI")
             room.TrangThai = "DANG_TUYEN";
 
+        await RefundMemberWalletInLockedTxAsync(
+            room,
+            member,
+            userId,
+            now,
+            $"LEAVE:{room.Id}:{member.Id}",
+            $"Hoàn đóng góp Ví khi rời phòng {room.MaPhong}");
+
         await db.SaveChangesAsync();
         await tx.CommitAsync();
     }
@@ -983,6 +1005,14 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
 
         if (room.TrangThai == "DU_NGUOI")
             room.TrangThai = "DANG_TUYEN";
+
+        await RefundMemberWalletInLockedTxAsync(
+            room,
+            member,
+            hostId,
+            now,
+            $"KICK:{room.Id}:{member.Id}",
+            $"Hoàn đóng góp Ví khi được mời khỏi phòng {room.MaPhong}");
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -1309,6 +1339,119 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         return refundRecord.Id;
     }
 
+    internal async Task RefundAllMembersWalletInLockedTxAsync(
+        PhongGhepTran room,
+        long actorUserId,
+        DateTime now,
+        string keyPrefix,
+        string reasonNote,
+        bool strictBalance = true)
+    {
+        var members = await db.ThanhVienPhongs
+            .Where(m => m.PhongGhepId == room.Id
+                && m.VaiTroPhong != "CHU_PHONG"
+                && m.TrangThaiThamGia == "DA_THAM_GIA")
+            .OrderBy(m => m.Id)
+            .ToListAsync();
+
+        foreach (var member in members)
+        {
+            await RefundMemberWalletInLockedTxAsync(
+                room,
+                member,
+                actorUserId,
+                now,
+                $"{keyPrefix}:{member.Id}",
+                reasonNote,
+                strictBalance);
+        }
+    }
+
+    internal async Task RefundMemberWalletInLockedTxAsync(
+        PhongGhepTran room,
+        ThanhVienPhong member,
+        long actorUserId,
+        DateTime now,
+        string idempotencyKey,
+        string reasonNote,
+        bool strictBalance = true)
+    {
+        if (member.VaiTroPhong == "CHU_PHONG" || member.NguoiDungId == room.NguoiTaoId)
+            return;
+
+        var outKey = $"MMREF:OUT:{idempotencyKey}";
+        var inKey = $"MMREF:IN:{idempotencyKey}";
+        if (await db.GiaoDichVis.AsNoTracking().AnyAsync(t => t.KhoaChongLap == outKey))
+            return;
+
+        var netWallet = await db.DongGopPhongs
+            .Where(g => g.ThanhVienPhongId == member.Id
+                && g.PhuongThuc == "VI"
+                && g.TrangThai == "THANH_CONG"
+                && g.GiaoDichViId != null)
+            .SumAsync(g => (decimal?)(g.LoaiGiaoDich == "THU" ? g.SoTien : -g.SoTien)) ?? 0m;
+
+        if (netWallet <= 0m)
+            return;
+
+        var firstUid = Math.Min(room.NguoiTaoId, member.NguoiDungId);
+        var secondUid = Math.Max(room.NguoiTaoId, member.NguoiDungId);
+        var firstWallet = await walletService.LockOrCreateWalletAsync(firstUid, now);
+        var secondWallet = await walletService.LockOrCreateWalletAsync(secondUid, now);
+
+        var hostWallet = room.NguoiTaoId == firstUid ? firstWallet : secondWallet;
+        var memberWallet = member.NguoiDungId == firstUid ? firstWallet : secondWallet;
+
+        if (hostWallet.TrangThai != "HOAT_DONG" || memberWallet.TrangThai != "HOAT_DONG")
+        {
+            if (strictBalance)
+                throw new BusinessException("Ví chủ phòng hoặc thành viên đang bị khóa, không thể hoàn đóng góp.");
+            return;
+        }
+        if (hostWallet.SoDuKhaDung < netWallet)
+        {
+            if (strictBalance)
+                throw new InsufficientWalletBalanceException(hostWallet.SoDuKhaDung, netWallet);
+            return;
+        }
+
+        var hostOut = WalletService.CreateLedgerEntry(
+            hostWallet,
+            "CHI_TRA",
+            netWallet,
+            outKey,
+            $"{reasonNote} (Thành viên #{member.NguoiDungId})",
+            now);
+        var memberIn = WalletService.CreateLedgerEntry(
+            memberWallet,
+            "HOAN",
+            netWallet,
+            inKey,
+            reasonNote,
+            now);
+
+        db.GiaoDichVis.AddRange(hostOut, memberIn);
+        await db.SaveChangesAsync();
+
+        db.DongGopPhongs.Add(new DongGopPhong
+        {
+            ThanhVienPhongId = member.Id,
+            NguoiGhiNhanId = actorUserId,
+            NguoiDoiChieuId = actorUserId,
+            NgayDoiChieu = now,
+            SoTien = netWallet,
+            LoaiGiaoDich = "HOAN",
+            PhuongThuc = "VI",
+            TrangThai = "THANH_CONG",
+            MaThamChieu = idempotencyKey.Length <= 100 ? idempotencyKey : idempotencyKey[..100],
+            NgayGiaoDich = now,
+            GhiChu = reasonNote,
+            GiaoDichViId = hostOut.Id,
+            GiaoDichViNhanId = memberIn.Id
+        });
+        await db.SaveChangesAsync();
+    }
+
     public async Task SubmitResultAsync(long actorId, SubmitResultForm form)
     {
         var score = form.Score?.Trim() ?? "";
@@ -1540,6 +1683,12 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         var room = await LockRoomInTxAsync(form.RoomId);
         var now = await ServerNowAsync();
 
+        if (room.NguoiTaoId == adminId
+            || await db.ThanhVienPhongs.AnyAsync(m => m.PhongGhepId == room.Id && m.NguoiDungId == adminId && m.TrangThaiThamGia == "DA_THAM_GIA"))
+        {
+            throw new BusinessException("Quản trị viên không thể tự phân xử tranh chấp của phòng mà mình tạo hoặc tham gia.");
+        }
+
         var result = await db.KetQuaTranDaus.SingleOrDefaultAsync(k => k.PhongGhepId == form.RoomId)
             ?? throw new BusinessException("Không tìm thấy kết quả tranh chấp.");
 
@@ -1553,6 +1702,12 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
             result.GhiChuXuLy = adminNote;
             result.NgayCapNhat = now;
             room.TrangThai = "DA_HUY";
+            await RefundAllMembersWalletInLockedTxAsync(
+                room,
+                adminId,
+                now,
+                $"VOID:{room.Id}",
+                $"Hoàn đóng góp Ví do hủy kết quả trận {room.MaPhong}");
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return;
