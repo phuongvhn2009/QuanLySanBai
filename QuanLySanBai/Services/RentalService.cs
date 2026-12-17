@@ -289,15 +289,13 @@ public class RentalService(
         long? actorUserId,
         DateTime now)
     {
-        var activeSlot = order.ChiTietDatSans
-            .Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
-            .OrderByDescending(c => c.Id)
-            .FirstOrDefault()
+        var span = OrderFinance.ActiveSlotSpan(order.ChiTietDatSans)
             ?? throw new BusinessException("Đơn không còn khung giờ sử dụng hợp lệ để gắn dịch vụ.");
 
-        var slotStart = VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau);
-        var slotEnd = VietnamTime.End(activeSlot.NgaySuDung, activeSlot.GioKetThuc);
-        var slotHours = ComputeSlotHours(activeSlot.GioBatDau, activeSlot.GioKetThuc);
+        var activeSlot = span.First;
+        var slotStart = VietnamTime.Start(activeSlot.NgaySuDung, span.Start);
+        var slotEnd = VietnamTime.End(span.Last.NgaySuDung, span.End);
+        var slotHours = ComputeSlotHours(span.Start, span.End);
 
         var serviceIds = grouped.Select(x => x.ServiceId).ToList();
         var catalog = await db.DichVus
@@ -323,7 +321,7 @@ public class RentalService(
                 var usedInWindow = existingRentalMap.GetValueOrDefault(svc.Id, 0);
                 var remaining = Math.Max(0, svc.SoLuongTonKho.Value - usedInWindow);
                 if (req.Quantity > remaining)
-                    throw new BusinessException($"'{svc.TenDichVu}' chỉ còn {remaining} {svc.DonViTinh} khả dụng trong khung giờ {VietnamTime.FormatSlot(activeSlot.GioBatDau, activeSlot.GioKetThuc)}.");
+                    throw new BusinessException($"'{svc.TenDichVu}' chỉ còn {remaining} {svc.DonViTinh} khả dụng trong khung giờ {VietnamTime.FormatSlot(span.Start, span.End)}.");
             }
 
             var appliedHours = svc.HinhThucTinh == "THEO_GIO" ? slotHours : 1.00m;

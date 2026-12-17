@@ -14,7 +14,7 @@
         ? await Db.YeuCauRutTiens.AsNoTracking().CountAsync(w => w.TrangThai == "CHO_DUYET")
         : 0;
     var adminPendingDisputes = signedIn && admin
-        ? await Db.KetQuaTranDaus.AsNoTracking().CountAsync(k => k.TrangThaiXacNhan == "TRANH_CHAP")
+        ? await Db.KetQuaTranDaus.AsNoTracking().CountAsync(k => k.TrangThaiXacNhan == "TRANH_CHAP" && k.NguoiXuLyTranhChapId == null)
         : 0;
     var adminTotalPending = adminPendingFacilities + adminPendingPayouts + adminPendingDisputes;
     var approvedFacilities = signedIn && !admin

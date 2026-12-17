@@ -26,11 +26,19 @@ public class RescheduleService(
             ?? throw new BusinessException("Không tìm thấy đơn đặt sân.");
 
         var isOwner = order.NguoiDungId == actorUserId;
-        if (!isOwner && !await access.HasPermission(actorUserId, order.CoSoId, "DOI_HUY_DON"))
+        if (!isOwner && !await access.HasOperationalPermission(actorUserId, order.CoSoId, "DOI_HUY_DON"))
             throw new FacilityAccessException();
 
-        var currentSlot = order.ChiTietDatSans.SingleOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
-            ?? throw new BusinessException("Đơn không còn khung giờ có thể đổi.");
+        var currentSlots = OrderFinance.ActiveSlotsOrdered(order.ChiTietDatSans);
+        if (currentSlots.Count == 0)
+            throw new BusinessException("Đơn không còn khung giờ có thể đổi.");
+
+        var currentSlot = currentSlots[0];
+        var currentLastSlot = currentSlots[^1];
+        var slotCount = currentSlots.Count;
+        var currentSlotIds = currentSlots.Select(c => c.Id).ToHashSet();
+        var currentKhungGioIds = currentSlots.Select(c => c.KhungGioId).ToHashSet();
+        var oldTotalPrice = currentSlots.Sum(c => c.GiaThue);
 
         var now = await ServerNowAsync();
         var today = DateOnly.FromDateTime(now);
@@ -59,7 +67,7 @@ public class RescheduleService(
         var tier = OrderFinance.MatchFeeTier(currentSlot.ChinhSachHuyDoi, hoursBeforeStart);
 
         var feePercent = tier?.TiLePhiDoi ?? 0m;
-        var feeAmount = decimal.Round(currentSlot.GiaThue * feePercent / 100m, 2);
+        var feeAmount = decimal.Round(oldTotalPrice * feePercent / 100m, 2);
 
         var options = new List<RescheduleSlotOption>();
         if (allowChange)
@@ -85,6 +93,7 @@ public class RescheduleService(
                 var bookings = await db.ChiTietDatSans.AsNoTracking()
                     .Include(c => c.DonDatSan)
                     .Where(c => c.San.CoSoId == order.CoSoId && c.NgaySuDung == selectedDate &&
+                        !currentSlotIds.Contains(c.Id) &&
                         (c.TrangThaiSlot == "DA_XAC_NHAN" || c.TrangThaiSlot == "DA_CHECK_IN" || c.TrangThaiSlot == "HOAN_THANH" || c.TrangThaiSlot == "VANG_MAT" ||
                         (c.TrangThaiSlot == "GIU_CHO" && c.DonDatSan.ThoiGianHetHanGiuCho > now)))
                     .ToListAsync();
@@ -99,18 +108,38 @@ public class RescheduleService(
 
                 foreach (var court in courts)
                 {
-                    foreach (var slot in slots)
+                    for (int i = 0; i <= slots.Count - slotCount; i++)
                     {
-                        if (court.Id == currentSlot.SanId && slot.Id == currentSlot.KhungGioId && selectedDate == currentSlot.NgaySuDung)
+                        var run = slots.GetRange(i, slotCount);
+                        bool contiguous = true;
+                        for (int j = 0; j < run.Count - 1; j++)
+                        {
+                            if (VietnamTime.End(selectedDate, run[j].GioKetThuc) != VietnamTime.Start(selectedDate, run[j + 1].GioBatDau))
+                            {
+                                contiguous = false;
+                                break;
+                            }
+                        }
+                        if (!contiguous) continue;
+
+                        if (court.Id == currentSlot.SanId
+                            && selectedDate == currentSlot.NgaySuDung
+                            && run.Select(s => s.Id).ToHashSet().SetEquals(currentKhungGioIds))
                             continue;
 
-                        var start = VietnamTime.Start(selectedDate, slot.GioBatDau);
-                        var end = VietnamTime.End(selectedDate, slot.GioKetThuc);
-                        if (start <= now || slot.GioBatDau < openTime || end > closeTime)
+                        var start = VietnamTime.Start(selectedDate, run[0].GioBatDau);
+                        var end = VietnamTime.End(selectedDate, run[^1].GioKetThuc);
+                        if (start <= now || run[0].GioBatDau < openTime || end > closeTime)
                             continue;
 
-                        var price = prices.SingleOrDefault(p => p.SanId == court.Id && p.KhungGioId == slot.Id);
-                        if (price is null) continue;
+                        var runPrices = new List<BangGium>(slotCount);
+                        foreach (var s in run)
+                        {
+                            var p = prices.SingleOrDefault(x => x.SanId == court.Id && x.KhungGioId == s.Id);
+                            if (p is null) break;
+                            runPrices.Add(p);
+                        }
+                        if (runPrices.Count != slotCount) continue;
 
                         var conflict = bookings.Any(b => b.SanId == court.Id && VietnamTime.Start(selectedDate, b.GioBatDau) < end && start < VietnamTime.End(selectedDate, b.GioKetThuc))
                             || locks.Any(l => l.SanId == court.Id && l.BatDauLuc < end && start < l.KetThucLuc);
@@ -120,11 +149,12 @@ public class RescheduleService(
                         {
                             CourtId = court.Id,
                             CourtName = court.TenSan,
-                            SlotId = slot.Id,
-                            Start = slot.GioBatDau,
-                            End = slot.GioKetThuc,
-                            NewPrice = price.GiaThue,
-                            NewDeposit = price.TienCocToiThieu
+                            SlotId = run[0].Id,
+                            SlotIds = run.Select(s => s.Id).ToList(),
+                            Start = run[0].GioBatDau,
+                            End = run[^1].GioKetThuc,
+                            NewPrice = runPrices.Sum(p => p.GiaThue),
+                            NewDeposit = runPrices.Sum(p => p.TienCocToiThieu)
                         });
                     }
                 }
@@ -142,6 +172,7 @@ public class RescheduleService(
         {
             Order = order,
             CurrentSlot = currentSlot,
+            CurrentSlots = currentSlots,
             SelectedDate = selectedDate,
             AvailableSlots = options,
             ChangeFeePercent = feePercent,
@@ -184,7 +215,7 @@ public class RescheduleService(
         if (!isOwner)
         {
             if (!await db.NguoiDungs.AsNoTracking().AnyAsync(u => u.Id == actorUserId && u.TrangThai) ||
-                !await access.HasPermission(actorUserId, order.CoSoId, "DOI_HUY_DON"))
+                !await access.HasOperationalPermission(actorUserId, order.CoSoId, "DOI_HUY_DON"))
                 throw new FacilityAccessException();
         }
         else
@@ -206,28 +237,48 @@ public class RescheduleService(
         if (order.TrangThai == "CHO_THANH_TOAN" && (!order.ThoiGianHetHanGiuCho.HasValue || order.ThoiGianHetHanGiuCho.Value <= now))
             throw new BusinessException("Đơn đã hết hạn giữ chỗ, không thể đổi lịch.");
 
-        var oldSlot = order.ChiTietDatSans.SingleOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
-            ?? throw new BusinessException("Đơn không còn khung giờ hợp lệ để đổi.");
+        var oldSlots = OrderFinance.ActiveSlotsOrdered(order.ChiTietDatSans);
+        if (oldSlots.Count == 0)
+            throw new BusinessException("Đơn không còn khung giờ hợp lệ để đổi.");
 
+        var oldSlot = oldSlots[0];
         if (!oldSlot.ChinhSachHuyDoi.ChoPhepDoiLich)
             throw new BusinessException("Chính sách của đơn không cho phép đổi lịch.");
 
         if (VietnamTime.Start(oldSlot.NgaySuDung, oldSlot.GioBatDau) <= now)
             throw new BusinessException("Đã đến giờ sử dụng, không thể đổi lịch.");
 
-        if (form.NewCourtId == oldSlot.SanId && form.NewSlotId == oldSlot.KhungGioId && form.NewDate == oldSlot.NgaySuDung)
-            throw new BusinessException("Vui lòng chọn khung giờ hoặc sân khác với lịch hiện tại.");
+        var newSlotIds = (form.NewSlotIds is { Count: > 0 } ? form.NewSlotIds : (form.NewSlotId > 0 ? [form.NewSlotId] : []))
+            .Where(x => x > 0)
+            .Distinct()
+            .ToList();
+        if (newSlotIds.Count != oldSlots.Count)
+            throw new BusinessException($"Vui lòng chọn đúng {oldSlots.Count} khung giờ liên tiếp để đổi lịch.");
 
         var newCourt = await db.Sans.Include(s => s.LoaiSan).ThenInclude(t => t.MonTheThao)
             .SingleOrDefaultAsync(s => s.Id == form.NewCourtId && s.CoSoId == order.CoSoId && s.DangHoatDong && !s.DangBaoTri && s.LoaiSan.MonTheThao.TrangThai)
             ?? throw new BusinessException("Sân mới không khả dụng hoặc không thuộc cơ sở.");
 
-        var newSlotDef = await db.KhungGioMacDinhs
-            .SingleOrDefaultAsync(k => k.Id == form.NewSlotId && k.CoSoId == order.CoSoId)
-            ?? throw new BusinessException("Khung giờ mới không hợp lệ.");
+        var newSlotDefs = await db.KhungGioMacDinhs
+            .Where(k => k.CoSoId == order.CoSoId && newSlotIds.Contains(k.Id))
+            .OrderBy(k => k.GioBatDau)
+            .ToListAsync();
+        if (newSlotDefs.Count != newSlotIds.Count)
+            throw new BusinessException("Khung giờ mới không hợp lệ.");
 
-        var newStart = VietnamTime.Start(form.NewDate, newSlotDef.GioBatDau);
-        var newEnd = VietnamTime.End(form.NewDate, newSlotDef.GioKetThuc);
+        for (int i = 0; i < newSlotDefs.Count - 1; i++)
+        {
+            if (VietnamTime.End(form.NewDate, newSlotDefs[i].GioKetThuc) != VietnamTime.Start(form.NewDate, newSlotDefs[i + 1].GioBatDau))
+                throw new BusinessException("Các khung giờ mới phải liền kề nhau.");
+        }
+
+        if (form.NewCourtId == oldSlot.SanId
+            && form.NewDate == oldSlot.NgaySuDung
+            && newSlotDefs.Select(s => s.Id).ToHashSet().SetEquals(oldSlots.Select(s => s.KhungGioId)))
+            throw new BusinessException("Vui lòng chọn khung giờ hoặc sân khác với lịch hiện tại.");
+
+        var newStart = VietnamTime.Start(form.NewDate, newSlotDefs[0].GioBatDau);
+        var newEnd = VietnamTime.End(form.NewDate, newSlotDefs[^1].GioKetThuc);
         if (newStart <= now)
             throw new BusinessException("Không thể đổi sang thời điểm trong quá khứ.");
 
@@ -237,16 +288,20 @@ public class RescheduleService(
             throw new BusinessException("Cơ sở nghỉ vào ngày đã chọn.");
         var openTime = hours?.GioMoCua ?? order.CoSo.GioMoCua;
         var closeTime = VietnamTime.End(form.NewDate, hours?.GioDongCua ?? order.CoSo.GioDongCua);
-        if (newSlotDef.GioBatDau < openTime || newEnd > closeTime)
+        if (newSlotDefs[0].GioBatDau < openTime || newEnd > closeTime)
             throw new BusinessException("Khung giờ mới nằm ngoài giờ hoạt động của cơ sở.");
 
-        var newPrice = await db.BangGia.SingleOrDefaultAsync(p =>
-            p.SanId == newCourt.Id && p.KhungGioId == newSlotDef.Id && p.ThuTrongTuan == weekday && p.DangApDung &&
+        var allNewPrices = await db.BangGia.Where(p =>
+            p.SanId == newCourt.Id && newSlotIds.Contains(p.KhungGioId) && p.ThuTrongTuan == weekday && p.DangApDung &&
             p.NgayHieuLucTu <= form.NewDate && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= form.NewDate))
-            ?? throw new BusinessException("Chưa có bảng giá cho khung giờ mới.");
+            .ToListAsync();
+        var priceBySlot = allNewPrices.ToDictionary(p => p.KhungGioId);
+        if (priceBySlot.Count != newSlotDefs.Count)
+            throw new BusinessException("Chưa có bảng giá cho khung giờ mới.");
 
+        var oldSlotIdsSet = oldSlots.Select(s => s.Id).ToHashSet();
         var sameDayBookings = await db.ChiTietDatSans.Include(c => c.DonDatSan)
-            .Where(c => c.Id != oldSlot.Id && c.SanId == newCourt.Id && c.NgaySuDung == form.NewDate &&
+            .Where(c => !oldSlotIdsSet.Contains(c.Id) && c.SanId == newCourt.Id && c.NgaySuDung == form.NewDate &&
                 (c.TrangThaiSlot == "DA_XAC_NHAN" || c.TrangThaiSlot == "DA_CHECK_IN" || c.TrangThaiSlot == "HOAN_THANH" || c.TrangThaiSlot == "VANG_MAT" ||
                 (c.TrangThaiSlot == "GIU_CHO" && c.DonDatSan.ThoiGianHetHanGiuCho > now)))
             .ToListAsync();
@@ -264,12 +319,16 @@ public class RescheduleService(
             .FirstOrDefaultAsync();
         var policyIdForNewSlot = activePolicy?.Id ?? oldSlot.ChinhSachHuyDoiId;
 
+        var oldTotalPrice = oldSlots.Sum(s => s.GiaThue);
+        var newTotalSan = newSlotDefs.Sum(s => priceBySlot[s.Id].GiaThue);
+        var newTotalDeposit = newSlotDefs.Sum(s => priceBySlot[s.Id].TienCocToiThieu);
+
         var hoursBeforeOld = Math.Max(0m, decimal.Round((decimal)(VietnamTime.Start(oldSlot.NgaySuDung, oldSlot.GioBatDau) - now).TotalHours, 2));
         var tier = OrderFinance.MatchFeeTier(oldSlot.ChinhSachHuyDoi, hoursBeforeOld);
 
         var feePercent = tier?.TiLePhiDoi ?? 0m;
-        var changeFee = decimal.Round(oldSlot.GiaThue * feePercent / 100m, 2);
-        var priceDiff = newPrice.GiaThue - oldSlot.GiaThue;
+        var changeFee = decimal.Round(oldTotalPrice * feePercent / 100m, 2);
+        var priceDiff = newTotalSan - oldTotalPrice;
 
         var successPayments = order.ThanhToanDons.Where(p => p.TrangThai == "THANH_CONG").OrderBy(p => p.Id).ToList();
         var paid = OrderFinance.ComputeRefundablePaid(order.ThanhToanDons);
@@ -277,38 +336,48 @@ public class RescheduleService(
         oldCourtId = oldSlot.SanId;
         var oldSlotStatus = oldSlot.TrangThaiSlot;
 
-        // Swap slots atomically
-        oldSlot.TrangThaiSlot = "DA_DOI";
-        oldSlot.NgayCapNhat = now;
-
-        var newDetail = new ChiTietDatSan
+        // Mark all old slots DA_DOI first so shifting contiguous windows passes usp_KhoaVaKiemTraLich
+        foreach (var os in oldSlots)
         {
-            DonDatSanId = order.Id,
-            SanId = newCourt.Id,
-            NgaySuDung = form.NewDate,
-            GioBatDau = newSlotDef.GioBatDau,
-            GioKetThuc = newSlotDef.GioKetThuc,
-            GiaThue = newPrice.GiaThue,
-            TrangThaiSlot = oldSlotStatus,
-            KhungGioId = newSlotDef.Id,
-            BangGiaId = newPrice.Id,
-            ChiTietThayTheChoId = oldSlot.Id,
-            ChinhSachHuyDoiId = policyIdForNewSlot,
-            NgayTao = now,
-            NgayCapNhat = now
-        };
-        db.ChiTietDatSans.Add(newDetail);
+            os.TrangThaiSlot = "DA_DOI";
+            os.NgayCapNhat = now;
+        }
         await db.SaveChangesAsync();
 
-        var newTotalSan = newPrice.GiaThue;
-        if (order.LichSuDungVoucher is { TrangThai: "DA_AP_DUNG" or "DANG_GIU", Voucher: { } appliedVoucher } voucherUsage)
+        var newDetails = new List<ChiTietDatSan>(newSlotDefs.Count);
+        for (int i = 0; i < newSlotDefs.Count; i++)
+        {
+            var sDef = newSlotDefs[i];
+            var p = priceBySlot[sDef.Id];
+            var detail = new ChiTietDatSan
+            {
+                DonDatSanId = order.Id,
+                SanId = newCourt.Id,
+                NgaySuDung = form.NewDate,
+                GioBatDau = sDef.GioBatDau,
+                GioKetThuc = sDef.GioKetThuc,
+                GiaThue = p.GiaThue,
+                TrangThaiSlot = oldSlotStatus,
+                KhungGioId = sDef.Id,
+                BangGiaId = p.Id,
+                ChiTietThayTheChoId = oldSlots[i].Id,
+                ChinhSachHuyDoiId = policyIdForNewSlot,
+                NgayTao = now,
+                NgayCapNhat = now
+            };
+            newDetails.Add(detail);
+            db.ChiTietDatSans.Add(detail);
+        }
+        await db.SaveChangesAsync();
+
+        if (order.LichSuDungVoucher is { TrangThai: "DA_AP_DUNG" or "GIU_CHO", Voucher: { } appliedVoucher } voucherUsage)
         {
             if (appliedVoucher.ChiApDungGioThapDiem
                 && appliedVoucher.GioThapDiemTu.HasValue
                 && appliedVoucher.GioThapDiemDen.HasValue)
             {
                 var offEnd = VietnamTime.End(form.NewDate, appliedVoucher.GioThapDiemDen.Value);
-                if (newSlotDef.GioBatDau < appliedVoucher.GioThapDiemTu.Value || newEnd > offEnd)
+                if (newSlotDefs[0].GioBatDau < appliedVoucher.GioThapDiemTu.Value || newEnd > offEnd)
                     throw new BusinessException("Khung giờ mới không nằm trong khung giờ thấp điểm của voucher đã áp dụng.");
             }
             var newVoucherEligible = Math.Max(0m, newTotalSan + order.TongTienDichVu);
@@ -324,33 +393,39 @@ public class RescheduleService(
         var newTotalDue = newBaseDue + order.TongTienCocDo;
         order.TongTienSan = newTotalSan;
         order.TongPhiPhat = newTotalPhiPhat;
-        order.TienCocYeuCau = Math.Min(newBaseDue, Math.Max(order.TienCocYeuCau, newPrice.TienCocToiThieu));
+        order.TienCocYeuCau = Math.Min(newBaseDue, Math.Max(order.TienCocYeuCau, newTotalDeposit));
         order.NgayCapNhat = now;
 
-        var rescheduleReq = new YeuCauDoiLich
+        YeuCauDoiLich? primaryRescheduleReq = null;
+        for (int i = 0; i < oldSlots.Count; i++)
         {
-            ChiTietDatSanCuId = oldSlot.Id,
-            SanMoiId = newCourt.Id,
-            NgaySuDungMoi = form.NewDate,
-            GioBatDauMoi = newSlotDef.GioBatDau,
-            GioKetThucMoi = newSlotDef.GioKetThuc,
-            PhiDoiLich = changeFee,
-            ChenhLechGia = priceDiff,
-            TrangThai = "DA_DUYET",
-            LyDo = form.Reason?.Trim(),
-            NgayTao = now,
-            NguoiYeuCauId = actorUserId,
-            NguoiXuLyId = actorUserId,
-            KhungGioMoiId = newSlotDef.Id,
-            ChiTietDatSanMoiId = newDetail.Id,
-            NgayXuLy = now
-        };
-        db.YeuCauDoiLiches.Add(rescheduleReq);
+            var req = new YeuCauDoiLich
+            {
+                ChiTietDatSanCuId = oldSlots[i].Id,
+                SanMoiId = newCourt.Id,
+                NgaySuDungMoi = form.NewDate,
+                GioBatDauMoi = newSlotDefs[i].GioBatDau,
+                GioKetThucMoi = newSlotDefs[i].GioKetThuc,
+                PhiDoiLich = i == 0 ? changeFee : 0m,
+                ChenhLechGia = i == 0 ? priceDiff : 0m,
+                TrangThai = "DA_DUYET",
+                LyDo = form.Reason?.Trim(),
+                NgayTao = now,
+                NguoiYeuCauId = actorUserId,
+                NguoiXuLyId = actorUserId,
+                KhungGioMoiId = newSlotDefs[i].Id,
+                ChiTietDatSanMoiId = newDetails[i].Id,
+                NgayXuLy = now
+            };
+            db.YeuCauDoiLiches.Add(req);
+            primaryRescheduleReq ??= req;
+        }
         await db.SaveChangesAsync();
+        var rescheduleReq = primaryRescheduleReq!;
         rescheduleReqId = rescheduleReq.Id;
         orderCode = order.MaDatSan;
-        oldSummary = $"{oldSlot.San.TenSan} ({oldSlot.NgaySuDung:dd/MM/yyyy} {VietnamTime.FormatSlot(oldSlot.GioBatDau, oldSlot.GioKetThuc)})";
-        newSummary = $"{newCourt.TenSan} ({form.NewDate:dd/MM/yyyy} {VietnamTime.FormatSlot(newSlotDef.GioBatDau, newSlotDef.GioKetThuc)})";
+        oldSummary = $"{oldSlot.San.TenSan} ({oldSlot.NgaySuDung:dd/MM/yyyy} {OrderFinance.FormatSlotSpan(oldSlot.GioBatDau, oldSlots[^1].GioKetThuc, oldSlots.Count)})";
+        newSummary = $"{newCourt.TenSan} ({form.NewDate:dd/MM/yyyy} {OrderFinance.FormatSlotSpan(newSlotDefs[0].GioBatDau, newSlotDefs[^1].GioKetThuc, newSlotDefs.Count)})";
 
         // Handle financial difference
         var collectedNow = 0m;
@@ -473,8 +548,11 @@ public class RescheduleService(
             order.TrangThai = "DA_XAC_NHAN";
             order.ThoiGianHetHanGiuCho = null;
             order.NgayCapNhat = now;
-            newDetail.TrangThaiSlot = "DA_XAC_NHAN";
-            newDetail.NgayCapNhat = now;
+            foreach (var nd in newDetails)
+            {
+                nd.TrangThaiSlot = "DA_XAC_NHAN";
+                nd.NgayCapNhat = now;
+            }
         }
 
         await db.SaveChangesAsync();

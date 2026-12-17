@@ -23,10 +23,21 @@ public class ThanhToanController(
     public async Task<IActionResult> TaoQr(CreateQrForm form)
     {
         if (!ModelState.IsValid || form.OrderId <= 0)
-            throw new BusinessException("Yêu cầu tạo mã QR không hợp lệ.");
+        {
+            TempData["ErrorMessage"] = "Yêu cầu tạo mã QR không hợp lệ.";
+            return form.OrderId > 0 ? RedirectToAction(nameof(Index), new { id = form.OrderId }) : RedirectToAction("Index", "Bookings");
+        }
 
-        var gatewayTxId = await paymentService.CreateBookingQr(Actor, form.OrderId, form.Purpose);
-        return RedirectToAction(nameof(Qr), new { id = gatewayTxId });
+        try
+        {
+            var gatewayTxId = await paymentService.CreateBookingQr(Actor, form.OrderId, form.Purpose);
+            return RedirectToAction(nameof(Qr), new { id = gatewayTxId });
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Index), new { id = form.OrderId });
+        }
     }
 
     [HttpGet]
@@ -53,39 +64,72 @@ public class ThanhToanController(
     public async Task<IActionResult> ThanhToanVi(PayWalletForm form)
     {
         if (!ModelState.IsValid || form.OrderId <= 0)
-            throw new BusinessException("Thông tin thanh toán ví không hợp lệ.");
-
-        var result = await paymentService.PayWithWalletOrQrAsync(Actor, form);
-        if (result.PaymentId.HasValue)
         {
-            TempData["SuccessMessage"] = "Thanh toán bằng ví thành công.";
-            return RedirectToAction(nameof(HoaDon), new { id = result.PaymentId.Value });
+            TempData["ErrorMessage"] = "Thông tin thanh toán ví không hợp lệ.";
+            return form.OrderId > 0 ? RedirectToAction(nameof(Index), new { id = form.OrderId }) : RedirectToAction("Index", "Bookings");
         }
 
-        TempData["InfoMessage"] = result.InfoMessage;
-        return RedirectToAction(nameof(Qr), new { id = result.GatewayTxId!.Value });
+        try
+        {
+            var result = await paymentService.PayWithWalletOrQrAsync(Actor, form);
+            if (result.PaymentId.HasValue)
+            {
+                TempData["SuccessMessage"] = "Thanh toán bằng ví thành công.";
+                return RedirectToAction(nameof(HoaDon), new { id = result.PaymentId.Value });
+            }
+
+            TempData["InfoMessage"] = result.InfoMessage;
+            return RedirectToAction(nameof(Qr), new { id = result.GatewayTxId!.Value });
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Index), new { id = form.OrderId });
+        }
     }
 
     [HttpPost]
     public async Task<IActionResult> TienMat(ThanhToanTienMatVM form)
     {
         if (!ModelState.IsValid || form.OrderId <= 0)
-            throw new BusinessException("Vui lòng nhập đầy đủ số tiền thu và tiền khách đưa hợp lệ.");
+        {
+            TempData["ErrorMessage"] = "Vui lòng nhập đầy đủ số tiền thu và tiền khách đưa hợp lệ.";
+            return form.OrderId > 0 ? RedirectToAction(nameof(Index), new { id = form.OrderId }) : RedirectToAction("Index", "Bookings");
+        }
 
-        var paymentId = await paymentService.CollectCash(Actor, form);
-        TempData["SuccessMessage"] = "Thu tiền mặt thành công.";
-        return RedirectToAction(nameof(HoaDon), new { id = paymentId });
+        try
+        {
+            var paymentId = await paymentService.CollectCash(Actor, form);
+            TempData["SuccessMessage"] = "Thu tiền mặt thành công.";
+            return RedirectToAction(nameof(HoaDon), new { id = paymentId });
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Index), new { id = form.OrderId });
+        }
     }
 
     [HttpPost]
     public async Task<IActionResult> XacNhanMienPhi(long orderId)
     {
         if (orderId <= 0)
-            throw new BusinessException("Mã đơn không hợp lệ.");
+        {
+            TempData["ErrorMessage"] = "Mã đơn không hợp lệ.";
+            return RedirectToAction("Index", "Bookings");
+        }
 
-        await paymentService.ConfirmZeroTotalOrderAsync(Actor, orderId);
-        TempData["SuccessMessage"] = "Đơn 0 đ đã được xác nhận thành công!";
-        return RedirectToAction("Details", "Bookings", new { id = orderId });
+        try
+        {
+            await paymentService.ConfirmZeroTotalOrderAsync(Actor, orderId);
+            TempData["SuccessMessage"] = "Đơn 0 đ đã được xác nhận thành công!";
+            return RedirectToAction("Details", "Bookings", new { id = orderId });
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Index), new { id = orderId });
+        }
     }
 
     [HttpGet]

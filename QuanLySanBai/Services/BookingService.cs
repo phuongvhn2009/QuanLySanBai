@@ -9,6 +9,7 @@ namespace QuanLySanBai.Services;
 
 public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> options, RealtimeUpdates? updates = null, INotificationService? notifications = null, IRentalService? rentals = null, IVoucherService? vouchers = null, ILogger<BookingService>? logger = null, MatchmakingService? matchmaking = null)
 {
+    public const int MaxSlotsPerOrder = 4;
     public IQueryable<San> PublicCourts => db.Sans.AsNoTracking().Where(s=>s.DangHoatDong && s.CoSo.DangHoatDong && s.CoSo.TrangThaiDuyet=="DA_DUYET" && s.LoaiSan.MonTheThao.TrangThai);
     public async Task<CourtCalendar?> Calendar(long courtId, DateOnly date)
     {
@@ -168,26 +169,38 @@ public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> opt
     {
         if(db.Database.CurrentTransaction!=null || System.Transactions.Transaction.Current!=null) throw new BusinessException("Đặt sân phải chạy ngoài transaction bao ngoài.");
         var user=await db.NguoiDungs.AsNoTracking().SingleOrDefaultAsync(u=>u.Id==actor && u.TrangThai) ?? throw new FacilityAccessException();
-        if(form.Date==default || form.CourtId<=0 || form.SlotId<=0) throw new BusinessException("Chọn sân, ngày và khung giờ hợp lệ.");
+        var requestedSlotIds = form.SlotIds is { Count: > 0 }
+            ? form.SlotIds.Where(x => x > 0).Distinct().ToList()
+            : (form.SlotId > 0 ? [form.SlotId] : []);
+        if(form.Date==default || form.CourtId<=0 || requestedSlotIds.Count==0) throw new BusinessException("Chọn sân, ngày và khung giờ hợp lệ.");
+        if(requestedSlotIds.Count > MaxSlotsPerOrder) throw new BusinessException($"Mỗi đơn chỉ hỗ trợ gộp tối đa {MaxSlotsPerOrder} khung giờ liền kề.");
         if(!await PublicCourts.AnyAsync(s=>s.Id==form.CourtId,ct)) throw new BusinessException("Sân hoặc môn thể thao hiện không được công khai nhận đặt.");
-        // The stored procedure rechecks price, account, hours, policy and collisions under its lock.
+        // The stored procedure / locked transaction rechecks price, account, hours, policy and collisions under its lock.
         await db.Database.OpenConnectionAsync(ct);
         try
         {
-            await using var command=db.Database.GetDbConnection().CreateCommand(); command.CommandText="dbo.usp_DatSanMotKhung"; command.CommandType=CommandType.StoredProcedure;
-            command.Parameters.Add(new SqlParameter("@san_id",SqlDbType.BigInt) { Value=form.CourtId });
-            command.Parameters.Add(new SqlParameter("@khung_gio_id",SqlDbType.Int) { Value=form.SlotId });
-            command.Parameters.Add(new SqlParameter("@ngay_su_dung",SqlDbType.Date) { Value=form.Date.ToDateTime(TimeOnly.MinValue) });
-            command.Parameters.Add(new SqlParameter("@ten_khach_hang",SqlDbType.NVarChar,100) { Value=user.HoVaTen });
-            command.Parameters.Add(new SqlParameter("@sdt_khach_hang",SqlDbType.NVarChar,20) { Value=user.SoDienThoai });
-            command.Parameters.Add(new SqlParameter("@nguoi_dung_id",SqlDbType.BigInt) { Value=actor });
-            command.Parameters.Add(new SqlParameter("@nguon_dat",SqlDbType.NVarChar,30) { Value="APP" });
-            command.Parameters.Add(new SqlParameter("@so_phut_giu_cho",SqlDbType.Int) { Value=options.Value.HoldMinutes });
-            command.Parameters.Add(new SqlParameter("@ghi_chu",SqlDbType.NVarChar,-1) { Value=(object?)form.Note ?? DBNull.Value });
-            await using var reader=await command.ExecuteReaderAsync(ct);
-            if(!await reader.ReadAsync(ct)) throw new BusinessException("Không nhận được kết quả đặt sân. Hãy kiểm tra Đơn của tôi trước khi thử lại.");
-            var id=reader.GetInt64(reader.GetOrdinal("don_dat_san_id"));
-            await reader.DisposeAsync();
+            long id;
+            if (requestedSlotIds.Count == 1)
+            {
+                await using var command=db.Database.GetDbConnection().CreateCommand(); command.CommandText="dbo.usp_DatSanMotKhung"; command.CommandType=CommandType.StoredProcedure;
+                command.Parameters.Add(new SqlParameter("@san_id",SqlDbType.BigInt) { Value=form.CourtId });
+                command.Parameters.Add(new SqlParameter("@khung_gio_id",SqlDbType.Int) { Value=requestedSlotIds[0] });
+                command.Parameters.Add(new SqlParameter("@ngay_su_dung",SqlDbType.Date) { Value=form.Date.ToDateTime(TimeOnly.MinValue) });
+                command.Parameters.Add(new SqlParameter("@ten_khach_hang",SqlDbType.NVarChar,100) { Value=user.HoVaTen });
+                command.Parameters.Add(new SqlParameter("@sdt_khach_hang",SqlDbType.NVarChar,20) { Value=user.SoDienThoai });
+                command.Parameters.Add(new SqlParameter("@nguoi_dung_id",SqlDbType.BigInt) { Value=actor });
+                command.Parameters.Add(new SqlParameter("@nguon_dat",SqlDbType.NVarChar,30) { Value="APP" });
+                command.Parameters.Add(new SqlParameter("@so_phut_giu_cho",SqlDbType.Int) { Value=options.Value.HoldMinutes });
+                command.Parameters.Add(new SqlParameter("@ghi_chu",SqlDbType.NVarChar,-1) { Value=(object?)form.Note ?? DBNull.Value });
+                await using var reader=await command.ExecuteReaderAsync(ct);
+                if(!await reader.ReadAsync(ct)) throw new BusinessException("Không nhận được kết quả đặt sân. Hãy kiểm tra Đơn của tôi trước khi thử lại.");
+                id=reader.GetInt64(reader.GetOrdinal("don_dat_san_id"));
+                await reader.DisposeAsync();
+            }
+            else
+            {
+                id = await CreateMultiSlotOrderAsync(actor, user, form.CourtId, form.Date, requestedSlotIds, form.Note, ct);
+            }
 
             var selectedServices = form.Services?.Where(s => s.ServiceId > 0 && s.Quantity > 0).ToList();
             var hasServices = selectedServices is { Count: > 0 } && rentals is not null;
@@ -248,20 +261,23 @@ public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> opt
                     {
                         d.MaDatSan,
                         d.ThoiGianHetHanGiuCho,
-                        Slot = d.ChiTietDatSans.Select(c => new
-                        {
-                            TenSan = c.San.TenSan,
-                            c.NgaySuDung,
-                            c.GioBatDau,
-                            c.GioKetThuc
-                        }).FirstOrDefault()
+                        Slots = d.ChiTietDatSans
+                            .OrderBy(c => c.NgaySuDung)
+                            .ThenBy(c => c.GioBatDau)
+                            .Select(c => new
+                            {
+                                TenSan = c.San.TenSan,
+                                c.NgaySuDung,
+                                c.GioBatDau,
+                                c.GioKetThuc
+                            }).ToList()
                     })
                     .SingleOrDefaultAsync(ct);
                 if (created is not null)
                 {
-                    var slotInfo = created.Slot is null
+                    var slotInfo = created.Slots.Count == 0
                         ? ""
-                        : $"{created.Slot.TenSan} ({created.Slot.NgaySuDung:dd/MM/yyyy} {VietnamTime.FormatSlot(created.Slot.GioBatDau, created.Slot.GioKetThuc)}) ";
+                        : $"{created.Slots[0].TenSan} ({created.Slots[0].NgaySuDung:dd/MM/yyyy} {OrderFinance.FormatSlotSpan(created.Slots[0].GioBatDau, created.Slots[^1].GioKetThuc, created.Slots.Count)}) ";
                     var holdText = created.ThoiGianHetHanGiuCho.HasValue
                         ? $" Vui lòng thanh toán trước {created.ThoiGianHetHanGiuCho.Value:HH:mm dd/MM/yyyy}."
                         : "";
@@ -279,6 +295,156 @@ public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> opt
             return id;
         }
         finally { await db.Database.CloseConnectionAsync(); }
+    }
+
+    private async Task<long> CreateMultiSlotOrderAsync(
+        long actor,
+        NguoiDung userSnapshot,
+        long courtId,
+        DateOnly date,
+        List<int> requestedSlotIds,
+        string? note,
+        CancellationToken ct)
+    {
+        if (db.ChangeTracker.HasChanges())
+            db.ChangeTracker.Clear();
+
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'QLSB:LICH_SAN',@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=10000; IF @r<0 THROW 51305,N'Đang có người thao tác lịch, hãy thử lại.',1;",
+            ct);
+
+        var now = await ServerNow();
+        var today = DateOnly.FromDateTime(now);
+
+        var freshUser = await db.NguoiDungs.AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Id == actor && u.TrangThai && !u.BiKhoaDatSan && (u.KhoaDatSanDen == null || u.KhoaDatSanDen <= now), ct)
+            ?? throw new BusinessException("Người dùng không tồn tại hoặc đang bị khóa đặt sân.");
+
+        var court = await db.Sans.AsNoTracking()
+            .Include(s => s.CoSo)
+            .Include(s => s.LoaiSan).ThenInclude(t => t.MonTheThao)
+            .SingleOrDefaultAsync(s => s.Id == courtId
+                && s.DangHoatDong && !s.DangBaoTri
+                && s.CoSo.DangHoatDong && s.CoSo.TrangThaiDuyet == "DA_DUYET"
+                && s.LoaiSan.MonTheThao.TrangThai, ct)
+            ?? throw new BusinessException("Sân/khung không hợp lệ, cơ sở chưa duyệt hoặc sân ngừng hoạt động.");
+
+        var slots = await db.KhungGioMacDinhs.AsNoTracking()
+            .Where(k => k.CoSoId == court.CoSoId && requestedSlotIds.Contains(k.Id))
+            .OrderBy(k => k.GioBatDau)
+            .ToListAsync(ct);
+        if (slots.Count != requestedSlotIds.Count)
+            throw new BusinessException("Một hoặc nhiều khung giờ không hợp lệ.");
+
+        for (int i = 0; i < slots.Count - 1; i++)
+        {
+            if (VietnamTime.End(date, slots[i].GioKetThuc) != VietnamTime.Start(date, slots[i + 1].GioBatDau))
+                throw new BusinessException("Các khung giờ trong cùng một đơn phải liền kề nhau.");
+        }
+
+        var firstStart = VietnamTime.Start(date, slots[0].GioBatDau);
+        var lastEnd = VietnamTime.End(date, slots[^1].GioKetThuc);
+        if (firstStart <= now)
+            throw new BusinessException("Buổi đặt phải bắt đầu trong tương lai.");
+
+        var weekday = VietnamTime.Weekday(date);
+        var hours = await db.LichHoatDongCoSos.AsNoTracking()
+            .SingleOrDefaultAsync(h => h.CoSoId == court.CoSoId && h.ThuTrongTuan == weekday, ct);
+        if (hours?.NghiCaNgay == true)
+            throw new BusinessException("Khung giờ nằm ngoài lịch mở cửa.");
+
+        var openTime = hours?.GioMoCua ?? court.CoSo.GioMoCua;
+        var closeTime = VietnamTime.End(date, hours?.GioDongCua ?? court.CoSo.GioDongCua);
+        if (slots[0].GioBatDau < openTime || lastEnd > closeTime)
+            throw new BusinessException("Khung giờ nằm ngoài lịch mở cửa.");
+
+        var prices = await db.BangGia.AsNoTracking()
+            .Where(p => p.SanId == court.Id
+                && requestedSlotIds.Contains(p.KhungGioId)
+                && p.ThuTrongTuan == weekday
+                && p.DangApDung
+                && p.NgayHieuLucTu <= date
+                && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date))
+            .ToListAsync(ct);
+        var priceBySlot = prices.ToDictionary(p => p.KhungGioId);
+        if (priceBySlot.Count != slots.Count)
+            throw new BusinessException("Chưa cấu hình giá cho tất cả các khung giờ đã chọn.");
+
+        var policy = await db.ChinhSachHuyDois.AsNoTracking()
+            .Include(p => p.MucPhiHuyDois)
+            .Where(p => p.CoSoId == court.CoSoId && p.NgayHieuLucTu <= today && (p.NgayHieuLucDen == null || today <= p.NgayHieuLucDen))
+            .OrderByDescending(p => p.NgayHieuLucTu)
+            .FirstOrDefaultAsync(ct)
+            ?? throw new BusinessException("Chưa có chính sách đổi/hủy hiện hành.");
+        FacilityService.ValidateFees(policy.MucPhiHuyDois.Select(f => new FeeForm
+        {
+            From = f.SoGioTuTruocTran,
+            Until = f.SoGioDenTruocTran,
+            CancelPercent = f.TiLePhiHuy,
+            ChangePercent = f.TiLePhiDoi
+        }).ToList());
+
+        var sameDayBookings = await db.ChiTietDatSans.AsNoTracking()
+            .Include(c => c.DonDatSan)
+            .Where(c => c.SanId == court.Id && c.NgaySuDung == date &&
+                (c.TrangThaiSlot == "DA_XAC_NHAN" || c.TrangThaiSlot == "DA_CHECK_IN" || c.TrangThaiSlot == "HOAN_THANH" || c.TrangThaiSlot == "VANG_MAT" ||
+                (c.TrangThaiSlot == "GIU_CHO" && c.DonDatSan.ThoiGianHetHanGiuCho > now)))
+            .ToListAsync(ct);
+        if (sameDayBookings.Any(b => VietnamTime.Start(date, b.GioBatDau) < lastEnd && firstStart < VietnamTime.End(date, b.GioKetThuc)))
+            throw new BusinessException("Một hoặc nhiều khung giờ đã có người đặt.");
+
+        if (await db.LichKhoaSans.AsNoTracking().AnyAsync(l => l.SanId == court.Id && l.TrangThai == "DANG_AP_DUNG" && l.BatDauLuc < lastEnd && firstStart < l.KetThucLuc, ct))
+            throw new BusinessException("Lịch đặt giao với lịch khóa/bảo trì sân.");
+
+        var totalPrice = slots.Sum(s => priceBySlot[s.Id].GiaThue);
+        var totalDeposit = Math.Min(totalPrice, slots.Sum(s => priceBySlot[s.Id].TienCocToiThieu));
+
+        var order = new DonDatSan
+        {
+            MaDatSan = Guid.NewGuid().ToString("N")[..30].ToUpperInvariant(),
+            NguoiDungId = actor,
+            CoSoId = court.CoSoId,
+            NguonDat = "APP",
+            TrangThai = "CHO_THANH_TOAN",
+            MaQrCheckin = Guid.NewGuid().ToString("D").ToUpperInvariant(),
+            ThoiGianHetHanGiuCho = now.AddMinutes(options.Value.HoldMinutes),
+            GhiChu = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            TenKhachHang = freshUser.HoVaTen ?? userSnapshot.HoVaTen,
+            SdtKhachHang = freshUser.SoDienThoai ?? userSnapshot.SoDienThoai,
+            TongTienSan = totalPrice,
+            TongTienDichVu = 0m,
+            TongPhiPhat = 0m,
+            TienGiamGia = 0m,
+            TienCocYeuCau = totalDeposit,
+            NgayTao = now,
+            NgayCapNhat = now
+        };
+        db.DonDatSans.Add(order);
+        await db.SaveChangesAsync(ct);
+
+        foreach (var s in slots)
+        {
+            var price = priceBySlot[s.Id];
+            db.ChiTietDatSans.Add(new ChiTietDatSan
+            {
+                DonDatSanId = order.Id,
+                SanId = court.Id,
+                NgaySuDung = date,
+                GioBatDau = s.GioBatDau,
+                GioKetThuc = s.GioKetThuc,
+                GiaThue = price.GiaThue,
+                TrangThaiSlot = "GIU_CHO",
+                KhungGioId = s.Id,
+                BangGiaId = price.Id,
+                ChinhSachHuyDoiId = policy.Id,
+                NgayTao = now,
+                NgayCapNhat = now
+            });
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return order.Id;
     }
     public async Task Expire(CancellationToken ct=default)
     {
@@ -341,15 +507,17 @@ public class BookingService(QuanLySanBaiContext db, IOptions<BookingOptions> opt
                     continue;
                 }
 
-                var overdueSlots = order.ChiTietDatSans
-                    .Where(c => c.TrangThaiSlot == "DA_XAC_NHAN" && VietnamTime.End(c.NgaySuDung, c.GioKetThuc) <= now)
+                var confirmedSlots = order.ChiTietDatSans
+                    .Where(c => c.TrangThaiSlot == "DA_XAC_NHAN")
                     .ToList();
 
-                if (overdueSlots.Count == 0)
+                if (confirmedSlots.Count == 0 || !confirmedSlots.All(c => VietnamTime.End(c.NgaySuDung, c.GioKetThuc) <= now))
                 {
                     await tx.RollbackAsync(CancellationToken.None);
                     continue;
                 }
+
+                var overdueSlots = confirmedSlots;
 
                 foreach (var s in overdueSlots)
                 {

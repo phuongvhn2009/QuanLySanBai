@@ -49,10 +49,10 @@
         <div class="d-none mb-2" data-qr-video-wrap>
             <video playsinline muted class="border rounded bg-dark w-100" style="max-width:360px;max-height:280px;object-fit:cover;"></video>
         </div>
-        <form asp-action="ScanCheckIn" method="post" class="d-flex gap-2 flex-wrap align-items-center">
+        <form asp-action="ScanCheckIn" method="post" class="d-flex gap-2 flex-wrap flex-sm-nowrap align-items-center">
             <input name="facilityId" value="@Model.FacilityId" type="hidden" />
             <input name="code" data-qr-input class="form-control form-control-sm sb-qr-input" placeholder="Mã QR Check-in hoặc mã đặt sân..." required maxlength="255" />
-            <button class="btn btn-primary btn-sm px-3">Check-in</button>
+            <button class="btn btn-primary btn-sm px-3 text-nowrap flex-shrink-0">Check-in</button>
         </form>
         <p class="small text-muted mt-2 mb-0" data-qr-status></p>
     </div>
@@ -272,7 +272,7 @@ else
                             </td>
                             <td data-label="Sân / giờ">
                                 <div>
-                                    @foreach (var c in d.ChiTietDatSans.Where(x => x.TrangThaiSlot != "DA_DOI"))
+                                    @foreach (var c in d.ChiTietDatSans.Where(x => x.TrangThaiSlot != "DA_DOI").OrderBy(x => x.NgaySuDung).ThenBy(x => x.GioBatDau))
                                     {
                                         <p class="mb-0 small">@c.San.TenSan · <strong>@c.NgaySuDung.ToString("dd/MM/yyyy")</strong> · @c.GioBatDau.ToString("HH:mm")–@(c.GioKetThuc == TimeOnly.MinValue ? "24:00" : c.GioKetThuc.ToString("HH:mm"))</p>
                                     }

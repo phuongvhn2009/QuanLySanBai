@@ -498,6 +498,160 @@ public static class ExtendedRegressionChecks
             Check(rebookId > 0, "NoShow: Unlocked customer can immediately book again");
         }
 
+        // =========================================================================
+        // 7. Contiguous Multi-Slot Booking, Hourly Service, Reschedule & Check-in/Complete
+        // =========================================================================
+        long multiFacility = 0, multiCourt = 0, hourlySvcId = 0;
+        int slot18Id = 0, slot19Id = 0, slot20Id = 0, slot21Id = 0;
+        await using (var db = new QuanLySanBaiContext(options))
+        {
+            var facSvc = new FacilityService(db);
+            multiFacility = await facSvc.SaveFacility(owner, new FacilityForm
+            {
+                Name = "Cơ sở Multi-Slot",
+                Address = "Hà Nội",
+                Open = new TimeOnly(6, 0),
+                Close = TimeOnly.MinValue
+            });
+            await sql($"UPDATE dbo.Co_So SET trang_thai_duyet = N'DA_DUYET' WHERE id = {multiFacility}");
+            db.ChangeTracker.Clear();
+
+            var typeId = await db.LoaiSans.Select(t => t.Id).FirstAsync();
+            await facSvc.SaveCourt(owner, new CourtForm { FacilityId = multiFacility, Name = "Sân Multi 1", TypeId = typeId });
+            multiCourt = await db.Sans.Where(s => s.CoSoId == multiFacility).Select(s => s.Id).SingleAsync();
+
+            await facSvc.AddSlot(owner, new SlotForm { FacilityId = multiFacility, Start = new TimeOnly(18, 0), End = new TimeOnly(19, 0) });
+            await facSvc.AddSlot(owner, new SlotForm { FacilityId = multiFacility, Start = new TimeOnly(19, 0), End = new TimeOnly(20, 0) });
+            await facSvc.AddSlot(owner, new SlotForm { FacilityId = multiFacility, Start = new TimeOnly(20, 0), End = new TimeOnly(21, 0) });
+            await facSvc.AddSlot(owner, new SlotForm { FacilityId = multiFacility, Start = new TimeOnly(21, 0), End = new TimeOnly(22, 0) });
+            slot18Id = await db.KhungGioMacDinhs.Where(k => k.CoSoId == multiFacility && k.GioBatDau == new TimeOnly(18, 0)).Select(k => k.Id).SingleAsync();
+            slot19Id = await db.KhungGioMacDinhs.Where(k => k.CoSoId == multiFacility && k.GioBatDau == new TimeOnly(19, 0)).Select(k => k.Id).SingleAsync();
+            slot20Id = await db.KhungGioMacDinhs.Where(k => k.CoSoId == multiFacility && k.GioBatDau == new TimeOnly(20, 0)).Select(k => k.Id).SingleAsync();
+            slot21Id = await db.KhungGioMacDinhs.Where(k => k.CoSoId == multiFacility && k.GioBatDau == new TimeOnly(21, 0)).Select(k => k.Id).SingleAsync();
+
+            for (int day = 1; day <= 7; day++)
+            {
+                await facSvc.AddPrice(owner, new PriceForm { FacilityId = multiFacility, CourtId = multiCourt, SlotId = slot18Id, Weekday = day, Price = 123456.78m, Deposit = 50000.25m, From = today.AddDays(-30) });
+                foreach (var sid in new[] { slot19Id, slot20Id, slot21Id })
+                    await facSvc.AddPrice(owner, new PriceForm { FacilityId = multiFacility, CourtId = multiCourt, SlotId = sid, Weekday = day, Price = 100000m, Deposit = 40000m, From = today.AddDays(-30) });
+            }
+
+            await facSvc.AddPolicy(owner, new PolicyForm
+            {
+                FacilityId = multiFacility,
+                Name = "Chính sách Multi-Slot",
+                AllowChange = true,
+                From = today,
+                Fees = [new() { From = 0, Until = 24, CancelPercent = 50, ChangePercent = 20 }, new() { From = 24, CancelPercent = 0, ChangePercent = 0 }]
+            });
+
+            var rentalSvc = new RentalService(db, new AccessService(db), new WalletService(db, new VietQrService(sepayOpts), TimeProvider.System, sepayOpts));
+            hourlySvcId = await rentalSvc.SaveServiceAsync(owner, new FacilityServiceForm
+            {
+                FacilityId = multiFacility,
+                TenDichVu = "Đèn chiếu sáng / HLV theo giờ",
+                LoaiDichVu = "DICH_VU",
+                HinhThucTinh = "THEO_GIO",
+                DonGia = 20000m,
+                DonViTinh = "Giờ",
+                ConHang = true,
+                DangKinhDoanh = true
+            });
+        }
+
+        var multiDate = today.AddDays(95);
+        long multiOrderId = 0;
+        await using (var db = new QuanLySanBaiContext(options))
+        {
+            var walletSvc = new WalletService(db, new VietQrService(sepayOpts), TimeProvider.System, sepayOpts);
+            var rentalSvc = new RentalService(db, new AccessService(db), walletSvc);
+            var bookingSvc = new BookingService(db, bookingOpts, rentals: rentalSvc);
+
+            await Reject(() => bookingSvc.Book(customer, new BookingForm
+            {
+                CourtId = multiCourt,
+                Date = multiDate,
+                SlotIds = [slot18Id, slot20Id]
+            }), "MultiSlot: Non-contiguous slots rejected");
+
+            multiOrderId = await bookingSvc.Book(customer, new BookingForm
+            {
+                CourtId = multiCourt,
+                Date = multiDate,
+                SlotIds = [slot18Id, slot19Id],
+                Services = [new OrderServiceSelection { ServiceId = hourlySvcId, Quantity = 1 }]
+            });
+
+            var order = await db.DonDatSans.Include(d => d.ChiTietDatSans).AsNoTracking().SingleAsync(d => d.Id == multiOrderId);
+            Check(order.ChiTietDatSans.Count == 2
+                && order.TongTienSan == 223456.78m
+                && order.TongTienDichVu == 40000m
+                && order.TienCocYeuCau == 90000.25m,
+                "MultiSlot: Contiguous 2-slot booking stores 2 details, combined totals, and 2h hourly service");
+
+            var reschedSvc = new RescheduleService(db, new AccessService(db), walletSvc);
+            var opts = await reschedSvc.GetRescheduleOptions(customer, multiOrderId, multiDate);
+            var shiftedRun = opts.AvailableSlots.FirstOrDefault(o => o.SlotIds.SequenceEqual([slot19Id, slot20Id]));
+            Check(shiftedRun is not null, "MultiSlot: Reschedule options surface overlapping contiguous 2-slot run");
+
+            await reschedSvc.ExecuteReschedule(customer, new RescheduleForm
+            {
+                OrderId = multiOrderId,
+                Version = Convert.ToBase64String(order.RowVersion),
+                NewCourtId = multiCourt,
+                NewSlotId = slot19Id,
+                NewSlotIds = [slot19Id, slot20Id],
+                NewDate = multiDate,
+                PayExtraByWallet = true
+            });
+
+            var afterResched = await db.DonDatSans.Include(d => d.ChiTietDatSans).AsNoTracking().SingleAsync(d => d.Id == multiOrderId);
+            var activeResched = OrderFinance.ActiveSlotsOrdered(afterResched.ChiTietDatSans);
+            Check(activeResched.Count == 2 && activeResched[0].KhungGioId == slot19Id && activeResched[1].KhungGioId == slot20Id && afterResched.TongTienSan == 200000m,
+                "MultiSlot: Overlapping contiguous 2-slot reschedule succeeds atomically");
+
+            await walletSvc.PayBookingWithWallet(customer, new PayWalletForm
+            {
+                OrderId = multiOrderId,
+                Purpose = "BO_SUNG",
+                Key = "Q03-MULTI-PAY-" + multiOrderId,
+                Version = Convert.ToBase64String(afterResched.RowVersion)
+            });
+
+            var confirmed = await db.DonDatSans.Include(d => d.ChiTietDatSans).AsNoTracking().SingleAsync(d => d.Id == multiOrderId);
+            Check(confirmed.TrangThai == "DA_XAC_NHAN" && confirmed.ChiTietDatSans.Count(c => c.TrangThaiSlot == "DA_XAC_NHAN") == 2,
+                "MultiSlot: Full payment confirms all contiguous slots");
+        }
+
+        await using (var db = new QuanLySanBaiContext(options))
+        {
+            var checkInClock = new FixedTimeProvider(multiDate.ToDateTime(new TimeOnly(19, 5)));
+            var opSvc = new OperationService(db, new AccessService(db), checkInClock, opOpts);
+            var ord = await db.DonDatSans.AsNoTracking().SingleAsync(d => d.Id == multiOrderId);
+            await opSvc.CheckIn(owner, new OrderActionForm { Id = multiOrderId, Code = ord.MaQrCheckin, Version = Convert.ToBase64String(ord.RowVersion) });
+
+            var afterCheckIn = await db.DonDatSans.Include(d => d.ChiTietDatSans).AsNoTracking().SingleAsync(d => d.Id == multiOrderId);
+            Check(afterCheckIn.TrangThai == "DANG_SU_DUNG" && afterCheckIn.ChiTietDatSans.Count(c => c.TrangThaiSlot == "DA_CHECK_IN") == 2,
+                "MultiSlot: Single QR check-in marks all active slots DA_CHECK_IN");
+        }
+
+        await using (var db = new QuanLySanBaiContext(options))
+        {
+            var midClock = new FixedTimeProvider(multiDate.ToDateTime(new TimeOnly(20, 10)));
+            var opMid = new OperationService(db, new AccessService(db), midClock, opOpts);
+            var ord = await db.DonDatSans.AsNoTracking().SingleAsync(d => d.Id == multiOrderId);
+            await Reject(() => opMid.Complete(owner, new OrderActionForm { Id = multiOrderId, Version = Convert.ToBase64String(ord.RowVersion) }),
+                "MultiSlot: Cannot complete order before last contiguous slot ends");
+
+            var endClock = new FixedTimeProvider(multiDate.ToDateTime(new TimeOnly(21, 10)));
+            var opEnd = new OperationService(db, new AccessService(db), endClock, opOpts);
+            await opEnd.Complete(owner, new OrderActionForm { Id = multiOrderId, Version = Convert.ToBase64String(ord.RowVersion) });
+
+            var completed = await db.DonDatSans.Include(d => d.ChiTietDatSans).AsNoTracking().SingleAsync(d => d.Id == multiOrderId);
+            Check(completed.TrangThai == "HOAN_THANH" && completed.ChiTietDatSans.Count(c => c.TrangThaiSlot == "HOAN_THANH") == 2,
+                "MultiSlot: Complete after last slot finishes transitions all slots to HOAN_THANH");
+        }
+
         return count;
     }
 }

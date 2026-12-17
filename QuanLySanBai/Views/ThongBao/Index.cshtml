@@ -138,7 +138,10 @@
                                             <span class="small fw-bold text-danger sb-feed-new-lbl">Mới</span>
                                         }
                                     </div>
-                                    <span class="small text-muted" title="@item.ThoiGianHienThi">@item.ThoiGianTuongDoi · @item.NgayTao.ToString("dd/MM/yyyy HH:mm")</span>
+                                    @{
+                                        var isSameDateText = string.Equals(item.ThoiGianTuongDoi, item.ThoiGianHienThi, StringComparison.Ordinal) || item.ThoiGianTuongDoi.Contains('/');
+                                    }
+                                    <span class="small text-muted" title="@item.ThoiGianHienThi">@(isSameDateText ? item.ThoiGianHienThi : $"{item.ThoiGianTuongDoi} · {item.NgayTao:HH:mm}")</span>
                                 </div>
                                 <h2 class="h6 fw-bold mt-0 mb-1 text-break">@item.TieuDe</h2>
                                 <p class="mb-2 text-muted small text-break">@item.NoiDung</p>
@@ -183,9 +186,17 @@
                     </li>
                     @for (int p = 1; p <= Model.TotalPages; p++)
                     {
-                        <li class="page-item @(p == Model.Page ? "active" : "")">
-                            <a class="page-link" href="@BuildUrl(p, Model.Filter, Model.Loai)">@p</a>
-                        </li>
+                        var showPage = Model.TotalPages <= 7 || p == 1 || p == Model.TotalPages || Math.Abs(p - Model.Page) <= 1;
+                        if (showPage)
+                        {
+                            <li class="page-item @(p == Model.Page ? "active" : "")">
+                                <a class="page-link" href="@BuildUrl(p, Model.Filter, Model.Loai)">@p</a>
+                            </li>
+                        }
+                        else if (p == 2 && Model.Page > 3 || p == Model.TotalPages - 1 && Model.Page < Model.TotalPages - 2)
+                        {
+                            <li class="page-item disabled"><span class="page-link">…</span></li>
+                        }
                     }
                     <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
                         <a class="page-link" href="@BuildUrl(Model.Page + 1, Model.Filter, Model.Loai)">Sau</a>

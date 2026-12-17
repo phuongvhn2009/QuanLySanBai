@@ -280,47 +280,72 @@ public class CourtsController(QuanLySanBaiContext db, BookingService service) : 
         return View(calendar);
     }
 
+    private async Task<List<Models.Entities.KhungGioMacDinh>?> ResolveSlotsAsync(long coSoId, int? slotId, string? slotIds)
+    {
+        var ids = new List<int>();
+        if (!string.IsNullOrWhiteSpace(slotIds))
+        {
+            foreach (var part in slotIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (int.TryParse(part, out var parsed) && parsed > 0 && !ids.Contains(parsed))
+                    ids.Add(parsed);
+            }
+        }
+        if (ids.Count == 0 && slotId is > 0)
+            ids.Add(slotId.Value);
+        if (ids.Count == 0 || ids.Count > BookingService.MaxSlotsPerOrder)
+            return null;
+
+        var slots = await db.KhungGioMacDinhs.AsNoTracking()
+            .Where(k => k.CoSoId == coSoId && ids.Contains(k.Id))
+            .OrderBy(k => k.GioBatDau)
+            .ToListAsync();
+        return slots.Count == ids.Count ? slots : null;
+    }
+
     [HttpGet]
-    public async Task<IActionResult> AvailableServices([FromServices] IRentalService rentals, long courtId, DateOnly date, int slotId)
+    public async Task<IActionResult> AvailableServices([FromServices] IRentalService rentals, long courtId, DateOnly date, int? slotId = null, string? slotIds = null)
     {
         var court = await service.PublicCourts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == courtId);
         if (court is null) return NotFound();
-        var slot = await db.KhungGioMacDinhs.AsNoTracking().SingleOrDefaultAsync(k => k.Id == slotId && k.CoSoId == court.CoSoId);
-        if (slot is null) return BadRequest();
-        var items = await rentals.GetAvailableForSlotAsync(court.CoSoId, date, slot.GioBatDau, slot.GioKetThuc);
+        var slots = await ResolveSlotsAsync(court.CoSoId, slotId, slotIds);
+        if (slots is null) return BadRequest();
+        var items = await rentals.GetAvailableForSlotAsync(court.CoSoId, date, slots[0].GioBatDau, slots[^1].GioKetThuc);
         return Json(items);
     }
 
     [HttpGet]
-    public async Task<IActionResult> AvailableVouchers([FromServices] IVoucherService vouchers, long courtId, DateOnly date, int slotId, decimal serviceAmount = 0m)
+    public async Task<IActionResult> AvailableVouchers([FromServices] IVoucherService vouchers, long courtId, DateOnly date, int? slotId = null, string? slotIds = null, decimal serviceAmount = 0m)
     {
         var court = await service.PublicCourts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == courtId);
         if (court is null) return NotFound();
-        var slot = await db.KhungGioMacDinhs.AsNoTracking().SingleOrDefaultAsync(k => k.Id == slotId && k.CoSoId == court.CoSoId);
-        if (slot is null) return BadRequest();
+        var slots = await ResolveSlotsAsync(court.CoSoId, slotId, slotIds);
+        if (slots is null) return BadRequest();
         var weekday = VietnamTime.Weekday(date);
-        var price = await db.BangGia.AsNoTracking().SingleOrDefaultAsync(p =>
-            p.SanId == courtId && p.KhungGioId == slotId && p.ThuTrongTuan == weekday && p.DangApDung &&
-            p.NgayHieuLucTu <= date && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date));
-        var eligible = Math.Max(0m, (price?.GiaThue ?? 0m) + Math.Max(0m, serviceAmount));
+        var ids = slots.Select(s => s.Id).ToList();
+        var prices = await db.BangGia.AsNoTracking().Where(p =>
+            p.SanId == courtId && ids.Contains(p.KhungGioId) && p.ThuTrongTuan == weekday && p.DangApDung &&
+            p.NgayHieuLucTu <= date && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date)).ToListAsync();
+        var eligible = Math.Max(0m, prices.Sum(p => p.GiaThue) + Math.Max(0m, serviceAmount));
         var uid = User.Identity?.IsAuthenticated == true ? AccessService.UserId(User) : 0;
-        var list = await vouchers.GetAvailableForBookingAsync(uid, court.CoSoId, eligible, slot.GioBatDau, slot.GioKetThuc);
+        var list = await vouchers.GetAvailableForBookingAsync(uid, court.CoSoId, eligible, slots[0].GioBatDau, slots[^1].GioKetThuc);
         return Json(list);
     }
 
     [HttpPost]
-    public async Task<IActionResult> PreviewVoucher([FromServices] IVoucherService vouchers, long courtId, DateOnly date, int slotId, string? code, decimal serviceAmount = 0m, decimal rentalDeposit = 0m)
+    public async Task<IActionResult> PreviewVoucher([FromServices] IVoucherService vouchers, long courtId, DateOnly date, int? slotId = null, string? slotIds = null, string? code = null, decimal serviceAmount = 0m, decimal rentalDeposit = 0m)
     {
         var court = await service.PublicCourts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == courtId);
         if (court is null) return NotFound();
-        var slot = await db.KhungGioMacDinhs.AsNoTracking().SingleOrDefaultAsync(k => k.Id == slotId && k.CoSoId == court.CoSoId);
-        if (slot is null) return BadRequest();
+        var slots = await ResolveSlotsAsync(court.CoSoId, slotId, slotIds);
+        if (slots is null) return BadRequest();
         var weekday = VietnamTime.Weekday(date);
-        var price = await db.BangGia.AsNoTracking().SingleOrDefaultAsync(p =>
-            p.SanId == courtId && p.KhungGioId == slotId && p.ThuTrongTuan == weekday && p.DangApDung &&
-            p.NgayHieuLucTu <= date && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date));
-        var courtAmount = price?.GiaThue ?? 0m;
-        var courtDeposit = price?.TienCocToiThieu ?? 0m;
+        var ids = slots.Select(s => s.Id).ToList();
+        var prices = await db.BangGia.AsNoTracking().Where(p =>
+            p.SanId == courtId && ids.Contains(p.KhungGioId) && p.ThuTrongTuan == weekday && p.DangApDung &&
+            p.NgayHieuLucTu <= date && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date)).ToListAsync();
+        var courtAmount = prices.Sum(p => p.GiaThue);
+        var courtDeposit = prices.Sum(p => p.TienCocToiThieu);
         var uid = User.Identity?.IsAuthenticated == true ? AccessService.UserId(User) : 0;
         var res = await vouchers.ValidateVoucherAsync(
             uid,
@@ -330,8 +355,8 @@ public class CourtsController(QuanLySanBaiContext db, BookingService service) : 
             Math.Max(0m, serviceAmount),
             courtDeposit,
             Math.Max(0m, rentalDeposit),
-            slot.GioBatDau,
-            slot.GioKetThuc);
+            slots[0].GioBatDau,
+            slots[^1].GioKetThuc);
         return Json(res);
     }
 }

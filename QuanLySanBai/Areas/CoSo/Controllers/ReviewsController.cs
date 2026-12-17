@@ -46,8 +46,15 @@ public class ReviewsController(
     [HttpPost]
     public async Task<IActionResult> Reply(long reviewId, string replyContent, long? facilityId = null, string? replyFilter = null)
     {
-        await reviews.ReplyReviewAsync(reviewId, replyContent, Actor);
-        TempData["SuccessMessage"] = "Đã gửi phản hồi chính thức tới khách hàng.";
+        try
+        {
+            await reviews.ReplyReviewAsync(reviewId, replyContent, Actor);
+            TempData["SuccessMessage"] = "Đã gửi phản hồi chính thức tới khách hàng.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Index), new { facilityId, replyFilter });
     }
 }

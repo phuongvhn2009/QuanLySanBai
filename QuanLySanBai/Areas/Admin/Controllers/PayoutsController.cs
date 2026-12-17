@@ -35,8 +35,15 @@ public class PayoutsController(QuanLySanBaiContext db, WalletService walletServi
     [HttpPost]
     public async Task<IActionResult> Process(ProcessWithdrawalForm form)
     {
-        await walletService.ProcessWithdrawal(AccessService.UserId(User), form);
-        TempData["SuccessMessage"] = form.Approve ? "Đã duyệt chuyển khoản rút tiền." : "Đã từ chối yêu cầu rút tiền và giải tỏa số dư.";
+        try
+        {
+            await walletService.ProcessWithdrawal(AccessService.UserId(User), form);
+            TempData["SuccessMessage"] = form.Approve ? "Đã duyệt chuyển khoản rút tiền." : "Đã từ chối yêu cầu rút tiền và giải tỏa số dư.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Index));
     }
 }

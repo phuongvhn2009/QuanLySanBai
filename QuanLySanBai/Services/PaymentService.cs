@@ -46,8 +46,8 @@ public class PaymentService(
             walletBalance = wallet.SoDuKhaDung;
         }
 
-        var slot = order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
-            ?? order.ChiTietDatSans.FirstOrDefault();
+        var span = OrderFinance.ActiveSlotSpan(order.ChiTietDatSans);
+        var slot = span?.First;
 
         return new TaoThanhToanVM
         {
@@ -56,8 +56,8 @@ public class PaymentService(
             TenCoSo = order.CoSo.TenCoSo,
             TenSan = slot?.San.TenSan ?? "",
             NgaySuDung = slot?.NgaySuDung ?? default,
-            GioBatDau = slot?.GioBatDau ?? default,
-            GioKetThuc = slot?.GioKetThuc ?? default,
+            GioBatDau = span?.Start ?? default,
+            GioKetThuc = span?.End ?? default,
             TrangThaiDon = order.TrangThai,
             TongTienSan = order.TongTienSan,
             TongTienDichVu = order.TongTienDichVu,
@@ -72,7 +72,7 @@ public class PaymentService(
             IsStaff = canCollect,
             CanCollectCash = canCollect,
             SePayConfigured = vietQr.IsConfigured,
-            IsNoShow = slot?.TrangThaiSlot == "VANG_MAT",
+            IsNoShow = order.ChiTietDatSans.Any(c => c.TrangThaiSlot == "VANG_MAT"),
             Version = Convert.ToBase64String(order.RowVersion),
             ThoiGianHetHanGiuCho = order.ThoiGianHetHanGiuCho,
             ServerNow = now
@@ -193,8 +193,8 @@ public class PaymentService(
             warning = "Chưa cấu hình SePay:AccountNumber / SePay:BankCode trong cấu hình hệ thống.";
 
         var order = gw.DonDatSan;
-        var activeSlot = order?.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
-            ?? order?.ChiTietDatSans.FirstOrDefault();
+        var span = order is not null ? OrderFinance.ActiveSlotSpan(order.ChiTietDatSans) : null;
+        var activeSlot = span?.First;
         var orderPaid = order is not null ? await OrderFinance.NetPaidAsync(db, order.Id) : 0m;
 
         return new ThanhToanQrVM
@@ -222,8 +222,8 @@ public class PaymentService(
             TenSan = activeSlot?.San?.TenSan,
             TenLoaiSan = activeSlot?.San?.LoaiSan?.TenLoai,
             NgaySuDung = activeSlot?.NgaySuDung,
-            GioBatDau = activeSlot?.GioBatDau,
-            GioKetThuc = activeSlot?.GioKetThuc,
+            GioBatDau = span?.Start,
+            GioKetThuc = span?.End,
             TongTienPhaiTra = order?.TongTienPhaiTra ?? gw.SoTien,
             TongTienDichVu = order?.TongTienDichVu ?? 0m,
             TienCocYeuCau = order?.TienCocYeuCau ?? 0m,
@@ -290,7 +290,7 @@ public class PaymentService(
 
         if (order.TrangThai == "CHO_THANH_TOAN")
         {
-            if (activeSlots.Count != 1 || activeSlots.Any(c => c.TrangThaiSlot != "GIU_CHO"))
+            if (activeSlots.Count == 0 || activeSlots.Any(c => c.TrangThaiSlot != "GIU_CHO"))
                 throw new BusinessException("Đơn không còn ở trạng thái giữ chỗ.");
             if (order.ThoiGianHetHanGiuCho is null || order.ThoiGianHetHanGiuCho <= now)
                 throw new BusinessException("Đã hết hạn giữ chỗ; không được nhận tiền/xác nhận đơn này.");
@@ -419,7 +419,7 @@ public class PaymentService(
             throw new BusinessException("Đơn vẫn còn số tiền cần thanh toán, chưa thể xác nhận 0 đ.");
 
         var activeSlots = order.ChiTietDatSans.Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")).ToList();
-        if (activeSlots.Count != 1 || activeSlots.Any(c => c.TrangThaiSlot != "GIU_CHO"))
+        if (activeSlots.Count == 0 || activeSlots.Any(c => c.TrangThaiSlot != "GIU_CHO"))
             throw new BusinessException("Đơn không còn khung giờ giữ chỗ hợp lệ.");
 
         order.TrangThai = "DA_XAC_NHAN";
@@ -483,8 +483,8 @@ public class PaymentService(
 
         var totalPaid = await OrderFinance.NetPaidAsync(db, order.Id);
 
-        var slot = order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
-            ?? order.ChiTietDatSans.FirstOrDefault();
+        var span = OrderFinance.ActiveSlotSpan(order.ChiTietDatSans);
+        var slot = span?.First;
 
         return new KetQuaThanhToanVM
         {
@@ -499,8 +499,8 @@ public class PaymentService(
             SdtKhachHang = order.SdtKhachHang,
             TenSan = slot?.San.TenSan ?? "",
             NgaySuDung = slot?.NgaySuDung ?? default,
-            GioBatDau = slot?.GioBatDau ?? default,
-            GioKetThuc = slot?.GioKetThuc ?? default,
+            GioBatDau = span?.Start ?? default,
+            GioKetThuc = span?.End ?? default,
             PhuongThuc = payment.PhuongThuc,
             MucDich = payment.MucDich,
             TongTienSan = order.TongTienSan,

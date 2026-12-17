@@ -143,6 +143,7 @@ public class AdminDashboardVM
 
     public int ActiveVouchers { get; set; }
     public int TotalVouchers { get; set; }
+    public int OpenDisputes { get; set; }
 
     public List<AdminPendingFacilityItem> PendingFacilityQueue { get; set; } = [];
     public List<AdminPendingWithdrawalItem> PendingWithdrawalQueue { get; set; } = [];

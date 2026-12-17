@@ -98,26 +98,47 @@ public class LichCoDinhController(
     [HttpPost]
     public async Task<IActionResult> GenerateMissing(string maNhom)
     {
-        var result = await recurring.GenerateMissingSessionsAsync(Actor, maNhom, isStaffMode: false);
-        TempData["SuccessMessage"] = result.CreatedCount > 0
-            ? $"Đã sinh bổ sung {result.CreatedCount} buổi còn thiếu (bỏ qua {result.SkippedExistingCount} buổi đã tồn tại)."
-            : $"Không có buổi mới cần sinh (đã tồn tại {result.SkippedExistingCount}, xung đột {result.SkippedConflictCount}).";
+        try
+        {
+            var result = await recurring.GenerateMissingSessionsAsync(Actor, maNhom, isStaffMode: false);
+            TempData["SuccessMessage"] = result.CreatedCount > 0
+                ? $"Đã sinh bổ sung {result.CreatedCount} buổi còn thiếu (bỏ qua {result.SkippedExistingCount} buổi đã tồn tại)."
+                : $"Không có buổi mới cần sinh (đã tồn tại {result.SkippedExistingCount}, xung đột {result.SkippedConflictCount}).";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Details), new { maNhom });
     }
 
     [HttpPost]
     public async Task<IActionResult> PayDepositSeries(string maNhom)
     {
-        var (paidCount, totalPaid) = await recurring.PaySeriesDepositByWalletAsync(Actor, maNhom);
-        TempData["SuccessMessage"] = $"Đã thanh toán cọc {totalPaid:N0} đ bằng Ví và xác nhận đồng loạt {paidCount} buổi trong chuỗi #{maNhom}.";
+        try
+        {
+            var (paidCount, totalPaid) = await recurring.PaySeriesDepositByWalletAsync(Actor, maNhom);
+            TempData["SuccessMessage"] = $"Đã thanh toán cọc {totalPaid:N0} đ bằng Ví và xác nhận đồng loạt {paidCount} buổi trong chuỗi #{maNhom}.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Details), new { maNhom });
     }
 
     [HttpPost]
     public async Task<IActionResult> CancelSeries(string maNhom, string reason)
     {
-        var (count, totalRefund, totalPenalty) = await recurring.CancelSeriesAsync(Actor, maNhom, reason, isStaffMode: false);
-        TempData["SuccessMessage"] = $"Đã hủy {count} buổi trong chuỗi {maNhom}. Hoàn về ví: {totalRefund:N0} đ · Phí phạt: {totalPenalty:N0} đ.";
+        try
+        {
+            var (count, totalRefund, totalPenalty) = await recurring.CancelSeriesAsync(Actor, maNhom, reason, isStaffMode: false);
+            TempData["SuccessMessage"] = $"Đã hủy {count} buổi trong chuỗi {maNhom}. Hoàn về ví: {totalRefund:N0} đ · Phí phạt: {totalPenalty:N0} đ.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Details), new { maNhom });
     }
 

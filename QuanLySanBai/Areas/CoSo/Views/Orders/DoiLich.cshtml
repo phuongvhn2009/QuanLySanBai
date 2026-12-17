@@ -12,8 +12,8 @@
 
 <div class="card p-3 mb-4">
     <h2 class="h5">Lịch hiện tại</h2>
-    <p class="mb-1"><strong>@Model.CurrentSlot.San.TenSan</strong> · Ngày <strong>@Model.CurrentSlot.NgaySuDung.ToString("dd/MM/yyyy")</strong> · @Model.CurrentSlot.GioBatDau.ToString("HH:mm")–@(Model.CurrentSlot.GioKetThuc == TimeOnly.MinValue ? "24:00" : Model.CurrentSlot.GioKetThuc.ToString("HH:mm"))</p>
-    <p class="mb-0 text-muted small">Khách: @Model.Order.TenKhachHang (@Model.Order.SdtKhachHang) · Giá cũ: @Model.CurrentSlot.GiaThue.ToString("N0") đ · Đã thu: @Model.PaidAmount.ToString("N0") đ · Phí đổi lịch (@Model.ChangeFeePercent.ToString("0.##")%): <strong>@Model.ChangeFeeAmount.ToString("N0") đ</strong></p>
+    <p class="mb-1"><strong>@Model.CurrentSlot.San.TenSan</strong> · Ngày <strong>@Model.CurrentSlot.NgaySuDung.ToString("dd/MM/yyyy")</strong> · @QuanLySanBai.Services.OrderFinance.FormatSlotSpan(Model.CurrentStart, Model.CurrentEnd, Model.CurrentSlots.Count)</p>
+    <p class="mb-0 text-muted small">Khách: @Model.Order.TenKhachHang (@Model.Order.SdtKhachHang) · Giá cũ: @Model.CurrentTotalPrice.ToString("N0") đ · Đã thu: @Model.PaidAmount.ToString("N0") đ · Phí đổi lịch (@Model.ChangeFeePercent.ToString("0.##")%): <strong>@Model.ChangeFeeAmount.ToString("N0") đ</strong></p>
 </div>
 
 @if (!Model.AllowChange)
@@ -41,6 +41,10 @@ else
     }
     else
     {
+        <div class="card p-3 mb-3">
+            <label class="form-label small fw-semibold mb-1" for="staffReschedReason">Lý do đổi lịch (tùy chọn)</label>
+            <input id="staffReschedReason" type="text" maxlength="500" class="form-control form-control-sm" placeholder="VD: Khách báo đổi giờ chơi, điều phối sân..." />
+        </div>
         <div class="table-responsive">
             <table class="table align-middle table-mobile-cards">
                 <thead>
@@ -55,7 +59,7 @@ else
                 <tbody>
                     @foreach (var opt in Model.AvailableSlots)
                     {
-                        var priceDiff = opt.NewPrice - Model.CurrentSlot.GiaThue;
+                        var priceDiff = opt.NewPrice - Model.CurrentTotalPrice;
                         var newBaseDue = Math.Max(0m, opt.NewPrice + Model.Order.TongTienDichVu + Model.Order.TongPhiPhat + Model.ChangeFeeAmount - Model.Order.TienGiamGia);
                         var newTotalDue = newBaseDue + Model.Order.TongTienCocDo;
                         var effectiveSlotDeposit = Math.Min(newBaseDue, Math.Max(Model.Order.TienCocYeuCau, opt.NewDeposit));
@@ -92,8 +96,13 @@ else
                                     <input type="hidden" name="Version" value="@version" />
                                     <input type="hidden" name="NewCourtId" value="@opt.CourtId" />
                                     <input type="hidden" name="NewSlotId" value="@opt.SlotId" />
+                                    @foreach (var sid in opt.SlotIds)
+                                    {
+                                        <input type="hidden" name="NewSlotIds" value="@sid" />
+                                    }
                                     <input type="hidden" name="NewDate" value="@Model.SelectedDate.ToString("yyyy-MM-dd")" />
                                     <input type="hidden" name="PayExtraByWallet" value="false" />
+                                    <input type="hidden" name="Reason" value="" class="js-staff-resched-reason" />
                                     <button type="submit" class="btn btn-sm btn-primary text-nowrap">Chọn đổi lịch</button>
                                 </form>
                             </td>
@@ -103,5 +112,18 @@ else
             </table>
         </div>
         <p class="text-muted small mb-0">Nếu đổi lịch phát sinh thêm tiền cần thu, nhân viên tiến hành thu bổ sung trên màn hình chi tiết đơn hoặc màn hình Thanh toán sau khi đổi lịch.</p>
+        <script>
+            (() => {
+                const reasonInput = document.getElementById('staffReschedReason');
+                if (!reasonInput) return;
+                const sync = () => {
+                    document.querySelectorAll('.js-staff-resched-reason').forEach(el => {
+                        el.value = reasonInput.value;
+                    });
+                };
+                reasonInput.addEventListener('input', sync);
+                document.querySelectorAll('form').forEach(f => f.addEventListener('submit', sync));
+            })();
+        </script>
     }
 }

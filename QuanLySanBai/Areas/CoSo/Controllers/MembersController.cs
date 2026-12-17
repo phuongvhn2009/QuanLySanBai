@@ -22,6 +22,7 @@ public class MembersController(QuanLySanBaiContext db, AccessService access, Rea
         if (!await access.CanManage(AccessService.UserId(User), coSoId)) return Forbid();
         var user = await db.NguoiDungs.SingleOrDefaultAsync(u => u.SoDienThoai == phone && u.TrangThai);
         if (user is null) { TempData["ErrorMessage"] = "Không tìm thấy tài khoản đang hoạt động."; return RedirectToAction(nameof(Index), new { coSoId }); }
+        if (await db.NguoiDungVaiTros.AnyAsync(r => r.NguoiDungId == user.Id && r.VaiTro.MaVaiTro == "ADMIN")) { TempData["ErrorMessage"] = "Không thể thêm tài khoản Quản trị viên làm nhân viên cơ sở."; return RedirectToAction(nameof(Index), new { coSoId }); }
         if (await db.ThanhVienCoSos.AnyAsync(m => m.CoSoId == coSoId && m.NguoiDungId == user.Id)) { TempData["ErrorMessage"] = "Tài khoản đã là thành viên."; return RedirectToAction(nameof(Index), new { coSoId }); }
         db.ThanhVienCoSos.Add(new ThanhVienCoSo { CoSoId = coSoId, NguoiDungId = user.Id, VaiTroNoiBo = "NHAN_VIEN", TrangThaiHoatDong = true, NgayThamGia = VietnamTime.Now });
         try { await db.SaveChangesAsync(); if(updates is not null) await updates.Permissions(user.Id); }

@@ -110,25 +110,25 @@
                     <div class="small fw-bold text-uppercase text-muted mb-1">Mẫu gợi ý nhanh</div>
                     <div class="row g-1">
                         <div class="col-6">
-                            <button type="button" class="sb-vc-choice-btn w-100" data-vc-template="lowpeak20">
+                            <button type="button" class="sb-vc-choice-btn w-100 h-100" data-vc-template="lowpeak20">
                                 <span class="fw-bold small d-block">Thấp điểm 20%</span>
                                 <span class="small text-muted">05:00–16:00 · Tối đa 50k</span>
                             </button>
                         </div>
                         <div class="col-6">
-                            <button type="button" class="sb-vc-choice-btn w-100" data-vc-template="flat50k">
+                            <button type="button" class="sb-vc-choice-btn w-100 h-100" data-vc-template="flat50k">
                                 <span class="fw-bold small d-block">Giảm thẳng 50k</span>
                                 <span class="small text-muted">Đơn tối thiểu 200k</span>
                             </button>
                         </div>
                         <div class="col-6">
-                            <button type="button" class="sb-vc-choice-btn w-100" data-vc-template="newuser30k">
+                            <button type="button" class="sb-vc-choice-btn w-100 h-100" data-vc-template="newuser30k">
                                 <span class="fw-bold small d-block">Khách mới 30k</span>
                                 <span class="small text-muted">Đơn từ 80k · Mọi khung giờ</span>
                             </button>
                         </div>
                         <div class="col-6">
-                            <button type="button" class="sb-vc-choice-btn w-100" data-vc-template="weekend15">
+                            <button type="button" class="sb-vc-choice-btn w-100 h-100" data-vc-template="weekend15">
                                 <span class="fw-bold small d-block">Flash Sale 15%</span>
                                 <span class="small text-muted">Tối đa 80k · Đơn từ 150k</span>
                             </button>
@@ -138,17 +138,17 @@
             }
 
             <div class="row g-2 mb-3">
-                <div class="col-12 col-sm-5">
+                <div class="col-12 col-sm-6">
                     <label class="form-label small fw-semibold mb-1" for="cvCode">Mã voucher</label>
                     <div class="input-group input-group-sm">
                         <input id="cvCode" name="MaVoucher" value="@form.MaVoucher" class="form-control text-uppercase font-monospace fw-bold" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_-]{3,30}" title="3–30 ký tự gồm chữ, số, '-' hoặc '_'" placeholder="VD: SAN50K" />
                         @if (form.Id == 0)
                         {
-                            <button type="button" class="btn btn-outline-secondary" id="cvGenCodeBtn" title="Tạo mã ngẫu nhiên">Tạo mã</button>
+                            <button type="button" class="btn btn-outline-secondary text-nowrap" id="cvGenCodeBtn" title="Tạo mã ngẫu nhiên">Tạo mã</button>
                         }
                     </div>
                 </div>
-                <div class="col-12 col-sm-7">
+                <div class="col-12 col-sm-6">
                     <label class="form-label small fw-semibold mb-1" for="cvTitle">Tiêu đề hiển thị</label>
                     <input id="cvTitle" name="TieuDe" value="@form.TieuDe" class="form-control form-control-sm" required minlength="3" maxlength="150" placeholder="VD: Giảm 50k giờ thấp điểm" />
                 </div>

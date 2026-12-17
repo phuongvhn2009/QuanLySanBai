@@ -84,8 +84,8 @@ public class HomeController(QuanLySanBaiContext db, AccessService access) : Cont
                 var collectedRows = await db.ThanhToanDons.AsNoTracking()
                     .Where(t => allowedRevIds.Contains(t.DonDatSan.CoSoId)
                         && t.TrangThai == "THANH_CONG"
-                        && t.NgayThanhToan >= monthStart
-                        && t.NgayThanhToan < tomorrowStart)
+                        && (t.NgayThanhToan ?? t.NgayTao) >= monthStart
+                        && (t.NgayThanhToan ?? t.NgayTao) < tomorrowStart)
                     .GroupBy(t => t.DonDatSan.CoSoId)
                     .Select(g => new { CoSoId = g.Key, Total = g.Sum(x => (decimal?)x.SoTien) ?? 0m })
                     .ToListAsync();
@@ -101,7 +101,7 @@ public class HomeController(QuanLySanBaiContext db, AccessService access) : Cont
                     .Select(g => new { CoSoId = g.Key, Total = g.Sum(x => (decimal?)x.SoTien) ?? 0m })
                     .ToListAsync();
                 foreach (var rr in refundedRows)
-                    stats[rr.CoSoId].MonthlyRevenue = Math.Max(0m, stats[rr.CoSoId].MonthlyRevenue - rr.Total);
+                    stats[rr.CoSoId].MonthlyRevenue -= rr.Total;
             }
         }
         ViewBag.Stats = stats;

@@ -97,7 +97,7 @@
                         <button type="button" class="sb-wallet-tab" data-action-tab="withdraw">Rút tiền ngân hàng</button>
                     }
                 </div>
-                <span class="small text-muted">Cập nhật tự động qua SePay</span>
+                <span id="walletActionHint" class="small text-muted">Cập nhật tự động qua SePay</span>
             </div>
 
             <div id="walletPanelDeposit">
@@ -619,12 +619,14 @@
             const actionTabs = document.querySelectorAll('#walletActionTabs [data-action-tab]');
             const panelDeposit = document.getElementById('walletPanelDeposit');
             const panelWithdraw = document.getElementById('walletPanelWithdraw');
+            const actionHint = document.getElementById('walletActionHint');
             const actionKey = 'sb_wallet_action_tab';
             function setActionTab(tab) {
                 if (tab === 'withdraw' && !panelWithdraw) tab = 'deposit';
                 actionTabs.forEach(b => b.classList.toggle('active', b.dataset.actionTab === tab));
                 panelDeposit?.classList.toggle('d-none', tab !== 'deposit');
                 panelWithdraw?.classList.toggle('d-none', tab !== 'withdraw');
+                if (actionHint) actionHint.textContent = tab === 'withdraw' ? 'Admin duyệt & chuyển khoản' : 'Cập nhật tự động qua SePay';
                 localStorage.setItem(actionKey, tab);
             }
             actionTabs.forEach(btn => btn.addEventListener('click', () => setActionTab(btn.dataset.actionTab)));

@@ -48,10 +48,9 @@ else
     <div class="d-flex flex-column gap-3">
         @foreach (var d in Model)
         {
-            var activeSlot = d.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
-                ?? d.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot != "DA_DOI")
-                ?? d.ChiTietDatSans.FirstOrDefault();
-            var isNoShow = activeSlot?.TrangThaiSlot == "VANG_MAT";
+            var span = OrderFinance.ActiveSlotSpan(d.ChiTietDatSans);
+            var activeSlot = span?.First;
+            var isNoShow = d.ChiTietDatSans.Any(c => c.TrangThaiSlot == "VANG_MAT");
             var paid = OrderFinance.ComputeNetPaid(d.ThanhToanDons);
             var totalDue = OrderFinance.GrandTotalDue(d);
             var remaining = Math.Max(0m, totalDue - paid);
@@ -83,7 +82,7 @@ else
                             {
                                 <div class="small fw-semibold">@(d.CoSo?.TenCoSo) &bull; @activeSlot.San.TenSan</div>
                                 <div class="small text-muted">
-                                    @activeSlot.NgaySuDung.ToString("dd/MM/yyyy") &bull; @activeSlot.GioBatDau.ToString("HH:mm")–@(activeSlot.GioKetThuc == TimeOnly.MinValue ? "24:00" : activeSlot.GioKetThuc.ToString("HH:mm"))
+                                    @activeSlot.NgaySuDung.ToString("dd/MM/yyyy") &bull; @OrderFinance.FormatSlotSpan(span!.Value.Start, span.Value.End, span.Value.Count)
                                 </div>
                             }
                         </div>

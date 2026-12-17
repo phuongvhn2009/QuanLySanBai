@@ -466,14 +466,18 @@ public class VoucherService(
 
     private async Task<decimal> ResolveBaseCourtDepositAsync(DonDatSan order)
     {
-        var activeSlot = order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
-            ?? order.ChiTietDatSans.FirstOrDefault();
-        if (activeSlot is null)
+        var activeSlots = OrderFinance.ActiveSlotsOrdered(order.ChiTietDatSans);
+        if (activeSlots.Count == 0)
+            activeSlots = order.ChiTietDatSans.ToList();
+        if (activeSlots.Count == 0)
             return order.TienCocYeuCau;
 
-        var bangGia = await db.BangGia.AsNoTracking()
-            .SingleOrDefaultAsync(b => b.Id == activeSlot.BangGiaId);
-        return bangGia?.TienCocToiThieu ?? order.TienCocYeuCau;
+        var priceIds = activeSlots.Select(c => c.BangGiaId).Distinct().ToList();
+        var priceMap = await db.BangGia.AsNoTracking()
+            .Where(b => priceIds.Contains(b.Id))
+            .ToDictionaryAsync(b => b.Id, b => b.TienCocToiThieu);
+
+        return activeSlots.Sum(s => priceMap.TryGetValue(s.BangGiaId, out var dep) ? dep : 0m);
     }
 
     private async Task<VoucherApplyResult> ApplyLockedVoucherToOrderAsync(
@@ -485,9 +489,7 @@ public class VoucherService(
     {
         await LazyCleanupExpiredHoldsInTxAsync(voucher, now);
 
-        var activeSlot = order.ChiTietDatSans
-            .FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
-            ?? order.ChiTietDatSans.FirstOrDefault();
+        var span = OrderFinance.ActiveSlotSpan(order.ChiTietDatSans);
 
         var eligible = Math.Max(0m, order.TongTienSan + order.TongTienDichVu);
 
@@ -501,8 +503,8 @@ public class VoucherService(
             voucher,
             order.CoSoId,
             eligible,
-            activeSlot?.GioBatDau,
-            activeSlot?.GioKetThuc,
+            span?.Start,
+            span?.End,
             now,
             occupiedCount,
             userUsedCount);
@@ -642,14 +644,14 @@ public class VoucherService(
         var userUsedCount = await db.LichSuDungVouchers
             .CountAsync(x => x.VoucherId == voucher.Id && x.NguoiDungId == order.NguoiDungId.Value && (x.TrangThai == "DA_AP_DUNG" || x.TrangThai == "GIU_CHO"));
 
-        var activeSlot = order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"));
+        var span = OrderFinance.ActiveSlotSpan(order.ChiTietDatSans);
         var eligible = Math.Max(0m, order.TongTienSan + order.TongTienDichVu);
         var err = CheckEligibilityRules(
             voucher,
             order.CoSoId,
             eligible,
-            activeSlot?.GioBatDau,
-            activeSlot?.GioKetThuc,
+            span?.Start,
+            span?.End,
             now,
             occupiedCount,
             userUsedCount);

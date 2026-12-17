@@ -17,7 +17,8 @@
     var serverNow = (DateTime)(ViewBag.ServerNow ?? VietnamTime.Now);
     var isHoldExpired = d.TrangThai == "CHO_THANH_TOAN" && (!d.ThoiGianHetHanGiuCho.HasValue || d.ThoiGianHetHanGiuCho.Value <= serverNow);
     var hasPendingOrPaid = d.ThanhToanDons.Any(p => p.TrangThai is "THANH_CONG" or "DANG_XU_LY");
-    var activeSlot = d.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"));
+    var activeSlots = OrderFinance.ActiveSlotsOrdered(d.ChiTietDatSans);
+    var activeSlot = activeSlots.FirstOrDefault();
     var canCancelByTime = activeSlot is not null && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > serverNow;
     var canAddService = (bool)(ViewBag.CanAddService ?? false);
     var canReschedule = (bool)(ViewBag.CanReschedule ?? false);
@@ -36,7 +37,7 @@
         <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
             <span class="eyebrow">Chi tiết hóa đơn &amp; Tác nghiệp</span>
             <span class="sb-pill @statusPill">@OrderLabels.Status(d.TrangThai)</span>
-            @if (activeSlot?.TrangThaiSlot == "VANG_MAT")
+            @if (activeSlots.Any(c => c.TrangThaiSlot == "VANG_MAT"))
             {
                 <span class="sb-pill sb-pill-danger">Vắng mặt (Quá giờ chưa check-in)</span>
             }
@@ -129,7 +130,7 @@
             }
 
             <div class="d-flex flex-column gap-2">
-                @foreach (var c in d.ChiTietDatSans.OrderByDescending(x => x.TrangThaiSlot != "DA_DOI"))
+                @foreach (var c in d.ChiTietDatSans.OrderByDescending(x => x.TrangThaiSlot != "DA_DOI").ThenBy(x => x.NgaySuDung).ThenBy(x => x.GioBatDau))
                 {
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2 px-3 rounded-3 bg-light border">
                         <div class="small fw-semibold text-break">

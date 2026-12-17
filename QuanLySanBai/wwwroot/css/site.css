@@ -798,6 +798,7 @@ form .btn { margin-top: .25rem; }
 .slot-card h2 { font-family: var(--sb-font-display); font-size: 1.25rem; font-weight: 600; letter-spacing: -.015em; }
 .slot-card.is-open { border-color: var(--sb-success); }
 .slot-card.is-open:hover { box-shadow: 0 4px 12px rgba(22, 99, 66, .08); }
+.slot-card.is-selected { border-color: var(--sb-navy); background: var(--sb-navy-soft); box-shadow: 0 0 0 2px var(--sb-navy); }
 .slot-card.is-mine { border-color: var(--sb-navy); background: var(--sb-navy-soft); }
 .slot-card.is-disabled { background: var(--sb-surface-soft); opacity: .75; }
 
@@ -1413,6 +1414,9 @@ form .btn { margin-top: .25rem; }
     min-height: 44px;
     text-transform: uppercase;
     font-weight: 600;
+}
+.sb-voucher-input-row input::placeholder {
+    text-transform: none;
 }
 .sb-voucher-input-row .btn {
     min-height: 44px;
@@ -2953,4 +2957,35 @@ a.sb-sched-cell:hover {
 .sb-page-btn.is-disabled {
     opacity: .45;
     pointer-events: none;
+}
+@media (max-width: 575.98px) {
+    .sb-kpi-card {
+        padding: .85rem .9rem;
+        gap: .65rem;
+    }
+    .sb-kpi-card > div:last-child {
+        min-width: 0;
+    }
+    .sb-kpi-icon {
+        width: 36px;
+        height: 36px;
+        flex-shrink: 0;
+    }
+    .sb-kpi-value {
+        font-size: 1rem;
+        white-space: normal;
+        word-break: break-word;
+    }
+}
+.sb-multi-slot-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1035;
+    background: var(--sb-navy, #161617);
+    color: #fff;
+    padding: .85rem 0;
+    border-top: 1px solid rgba(255, 255, 255, .14);
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, .22);
 }

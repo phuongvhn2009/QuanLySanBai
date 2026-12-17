@@ -23,10 +23,17 @@ public class ReviewsController(IReviewService reviews) : Controller
     [HttpPost]
     public async Task<IActionResult> ToggleHide(long reviewId, bool hide, string? visibilityFilter = null, int? star = null, string? keyword = null)
     {
-        await reviews.ToggleHideReviewAsync(reviewId, hide, Actor);
-        TempData["SuccessMessage"] = hide
-            ? "Đã ẩn đánh giá vi phạm và tính lại điểm trung bình cơ sở."
-            : "Đã khôi phục hiển thị đánh giá và cập nhật lại điểm trung bình.";
+        try
+        {
+            await reviews.ToggleHideReviewAsync(reviewId, hide, Actor);
+            TempData["SuccessMessage"] = hide
+                ? "Đã ẩn đánh giá vi phạm và tính lại điểm trung bình cơ sở."
+                : "Đã khôi phục hiển thị đánh giá và cập nhật lại điểm trung bình.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Index), new { visibilityFilter, star, keyword });
     }
 }

@@ -5,7 +5,11 @@ using QuanLySanBai.ViewModels;
 
 namespace QuanLySanBai.Services;
 
-public class MatchmakingService(QuanLySanBaiContext db, WalletService walletService, TimeProvider clock)
+public class MatchmakingService(
+    QuanLySanBaiContext db,
+    WalletService walletService,
+    TimeProvider clock,
+    INotificationService? notifications = null)
 {
     public static readonly string[] AllowedSelfLevels = ["Mới chơi", "Phong trào", "Khá", "Bán chuyên", "Chuyên nghiệp"];
 
@@ -1339,6 +1343,33 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         return refundRecord.Id;
     }
 
+    internal async Task CancelOpenRoomsForSlotsInTxAsync(
+        List<long> slotIds,
+        long actorUserId,
+        DateTime now,
+        string keyPrefix,
+        string reasonNote)
+    {
+        if (slotIds.Count == 0)
+            return;
+
+        var openRooms = await db.PhongGhepTrans
+            .Where(r => slotIds.Contains(r.ChiTietDatSanId) && (r.TrangThai == "DANG_TUYEN" || r.TrangThai == "DU_NGUOI"))
+            .ToListAsync();
+
+        foreach (var room in openRooms)
+        {
+            await RefundAllMembersWalletInLockedTxAsync(
+                room,
+                actorUserId,
+                now,
+                $"{keyPrefix}:{room.Id}",
+                reasonNote,
+                strictBalance: false);
+            room.TrangThai = "DA_HUY";
+        }
+    }
+
     internal async Task RefundAllMembersWalletInLockedTxAsync(
         PhongGhepTran room,
         long actorUserId,
@@ -1695,6 +1726,11 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         if (result.TrangThaiXacNhan != "TRANH_CHAP" || result.NguoiXuLyTranhChapId.HasValue)
             throw new BusinessException("Tranh chấp này đã được xử lý trước đó.");
 
+        var activeMembers = await db.ThanhVienPhongs.AsNoTracking()
+            .Where(m => m.PhongGhepId == form.RoomId && m.TrangThaiThamGia == "DA_THAM_GIA")
+            .ToListAsync();
+        var notifyUserIds = activeMembers.Select(m => m.NguoiDungId).Append(room.NguoiTaoId).Distinct().ToList();
+
         if (form.Action == "VOID")
         {
             result.NguoiXuLyTranhChapId = adminId;
@@ -1707,9 +1743,25 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
                 adminId,
                 now,
                 $"VOID:{room.Id}",
-                $"Hoàn đóng góp Ví do hủy kết quả trận {room.MaPhong}");
+                $"Hoàn đóng góp Ví do hủy kết quả trận {room.MaPhong}",
+                strictBalance: false);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            if (notifications is not null)
+            {
+                foreach (var uid in notifyUserIds)
+                {
+                    await notifications.TaoThongBaoAsync(
+                        uid,
+                        $"Admin đã hủy kết quả trận {room.MaPhong}",
+                        $"Tranh chấp phòng {room.TieuDe} đã được Admin phân xử hủy trận (không tính Elo). Ghi chú: {adminNote}",
+                        NotificationTypes.HuyDon,
+                        $"/Matchmaking/Details/{room.Id}",
+                        $"NOTIF:DISPUTE_RESOLVED:{room.Id}:{uid}",
+                        room.Id,
+                        "PHONG_GHEP_TRAN");
+                }
+            }
             return;
         }
 
@@ -1719,10 +1771,6 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         var winner = form.WinningTeam ?? result.SoDoiThang;
         if (winner is not (0 or 1 or 2))
             throw new BusinessException("Vui lòng chọn kết quả đội thắng (0 = Hòa, 1 = Đội 1, 2 = Đội 2).");
-
-        var activeMembers = await db.ThanhVienPhongs.AsNoTracking()
-            .Where(m => m.PhongGhepId == form.RoomId && m.TrangThaiThamGia == "DA_THAM_GIA")
-            .ToListAsync();
 
         var rep1 = result.NguoiXacNhanDoi1Id ?? activeMembers.FirstOrDefault(m => m.SoDoi == 1)?.NguoiDungId;
         var rep2 = result.NguoiXacNhanDoi2Id ?? activeMembers.FirstOrDefault(m => m.SoDoi == 2)?.NguoiDungId;
@@ -1745,6 +1793,23 @@ public class MatchmakingService(QuanLySanBaiContext db, WalletService walletServ
         await db.SaveChangesAsync();
         await ApplyEloOnceInTxAsync(room, result, activeMembers, now);
         await tx.CommitAsync();
+
+        if (notifications is not null)
+        {
+            var winnerLabel = WinnerLabel(winner.Value);
+            foreach (var uid in notifyUserIds)
+            {
+                await notifications.TaoThongBaoAsync(
+                    uid,
+                    $"Admin đã chốt kết quả trận {room.MaPhong}",
+                    $"Tranh chấp phòng {room.TieuDe} đã được Admin chốt tỉ số {score} ({winnerLabel}) và cập nhật Elo. Ghi chú: {adminNote}",
+                    NotificationTypes.HoanTat,
+                    $"/Matchmaking/Details/{room.Id}",
+                    $"NOTIF:DISPUTE_RESOLVED:{room.Id}:{uid}",
+                    room.Id,
+                    "PHONG_GHEP_TRAN");
+            }
+        }
     }
 
     private async Task ApplyEloOnceInTxAsync(PhongGhepTran room, KetQuaTranDau result, List<ThanhVienPhong> activeMembers, DateTime now)

@@ -30,7 +30,7 @@
                 <input id="svcName" name="TenDichVu" value="@form.TenDichVu" class="form-control form-control-sm" required maxlength="100" placeholder="VD: Vợt Yonex Pro / Nước suối" />
             </div>
 
-            <div class="row g-2 mb-2">
+            <div class="row g-2 mb-2 align-items-end">
                 <div class="col-6">
                     <label class="form-label small fw-semibold" for="svcType">Loại</label>
                     <select id="svcType" name="LoaiDichVu" class="form-select form-select-sm">
@@ -47,7 +47,7 @@
                 </div>
             </div>
 
-            <div class="row g-2 mb-2">
+            <div class="row g-2 mb-2 align-items-end">
                 <div class="col-6">
                     <label class="form-label small fw-semibold" for="svcPrice">Đơn giá (đ)</label>
                     <input id="svcPrice" name="DonGia" type="number" step="0.01" min="0" value="@form.DonGia.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" required />
@@ -58,7 +58,7 @@
                 </div>
             </div>
 
-            <div class="row g-2 mb-2">
+            <div class="row g-2 mb-2 align-items-end">
                 <div class="col-6">
                     <label class="form-label small fw-semibold" for="svcStock">Tồn kho tối đa (theo khung giờ)</label>
                     <input id="svcStock" name="SoLuongTonKho" type="number" min="0" value="@form.SoLuongTonKho" class="form-control form-control-sm" placeholder="Trống = không giới hạn" />

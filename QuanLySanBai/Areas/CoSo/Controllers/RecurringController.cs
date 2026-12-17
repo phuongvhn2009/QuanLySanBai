@@ -107,18 +107,32 @@ public class RecurringController(
     [HttpPost]
     public async Task<IActionResult> GenerateMissing(string maNhom)
     {
-        var result = await recurring.GenerateMissingSessionsAsync(Actor, maNhom, isStaffMode: true);
-        TempData["SuccessMessage"] = result.CreatedCount > 0
-            ? $"Đã sinh bổ sung {result.CreatedCount} buổi còn thiếu (bỏ qua {result.SkippedExistingCount} buổi đã tồn tại)."
-            : $"Không có buổi mới cần sinh (đã tồn tại {result.SkippedExistingCount}, xung đột {result.SkippedConflictCount}).";
+        try
+        {
+            var result = await recurring.GenerateMissingSessionsAsync(Actor, maNhom, isStaffMode: true);
+            TempData["SuccessMessage"] = result.CreatedCount > 0
+                ? $"Đã sinh bổ sung {result.CreatedCount} buổi còn thiếu (bỏ qua {result.SkippedExistingCount} buổi đã tồn tại)."
+                : $"Không có buổi mới cần sinh (đã tồn tại {result.SkippedExistingCount}, xung đột {result.SkippedConflictCount}).";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Details), new { maNhom });
     }
 
     [HttpPost]
     public async Task<IActionResult> CancelSeries(string maNhom, string reason)
     {
-        var (count, totalRefund, totalPenalty) = await recurring.CancelSeriesAsync(Actor, maNhom, reason, isStaffMode: true);
-        TempData["SuccessMessage"] = $"Đã hủy {count} buổi trong chuỗi {maNhom}. Tổng hoàn: {totalRefund:N0} đ · Phí phạt: {totalPenalty:N0} đ.";
+        try
+        {
+            var (count, totalRefund, totalPenalty) = await recurring.CancelSeriesAsync(Actor, maNhom, reason, isStaffMode: true);
+            TempData["SuccessMessage"] = $"Đã hủy {count} buổi trong chuỗi {maNhom}. Tổng hoàn: {totalRefund:N0} đ · Phí phạt: {totalPenalty:N0} đ.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Details), new { maNhom });
     }
 

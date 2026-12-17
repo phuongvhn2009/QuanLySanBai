@@ -247,4 +247,39 @@
             <a class="btn btn-outline-primary mt-auto" href="/Admin/Vouchers">Quản lý voucher</a>
         </article>
     </div>
+    <div class="col-md-6 col-lg-4">
+        <article class="card sb-card-interactive h-100 p-4 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="sb-pill sb-pill-success w-fit">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
+                    Đối soát
+                </div>
+                <span class="small text-muted fw-semibold">@Model.ApprovedFacilities cơ sở</span>
+            </div>
+            <h2 class="h5 mt-0">Báo cáo &amp; Đối soát</h2>
+            <p class="text-muted small">Theo dõi doanh thu, cấu hình hoa hồng từng cơ sở, chốt kỳ đối soát và điều chỉnh hoàn tiền.</p>
+            <a class="btn btn-outline-primary mt-auto" href="/Admin/Reports">Mở báo cáo &amp; đối soát</a>
+        </article>
+    </div>
+    <div class="col-md-6 col-lg-4">
+        <article class="card sb-card-interactive h-100 p-4 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="sb-pill @(Model.OpenDisputes > 0 ? "sb-pill-danger" : "sb-pill-neutral") w-fit">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+                    Ghép trận
+                </div>
+                @if (Model.OpenDisputes > 0)
+                {
+                    <span class="sb-pill sb-pill-danger">@Model.OpenDisputes chờ xử lý</span>
+                }
+                else
+                {
+                    <span class="small text-muted fw-semibold">Không có tranh chấp</span>
+                }
+            </div>
+            <h2 class="h5 mt-0">Tranh chấp ghép trận</h2>
+            <p class="text-muted small">Xem lý do khiếu nại tỉ số giữa hai đội, chốt kết quả tính Elo hoặc hủy trận hoàn ví.</p>
+            <a class="btn @(Model.OpenDisputes > 0 ? "btn-danger" : "btn-outline-primary") mt-auto" href="/Admin/Disputes">Phân xử tranh chấp</a>
+        </article>
+    </div>
 </div>

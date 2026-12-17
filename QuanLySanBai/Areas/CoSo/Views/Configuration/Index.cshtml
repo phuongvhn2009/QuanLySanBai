@@ -5,8 +5,9 @@
     ViewData["Title"] = Model.IsOwner ? "Cấu hình cơ sở" : "Quản lý bảng giá";
     var today = VietnamTime.Today.ToString("yyyy-MM-dd");
     var todayDate = VietnamTime.Today;
-    var reqTab = ViewBag.RequestedTab as string;
-    var activeTab = Model.IsOwner && reqTab is "hours" or "courts" or "prices"
+    var reqTab = (ViewBag.RequestedTab as string)?.Trim().ToLowerInvariant();
+    if (reqTab == "price") reqTab = "prices";
+    var activeTab = Model.IsOwner && reqTab is "hours" or "courts" or "prices" or "policies" or "locks"
         ? reqTab
         : (!Model.IsOwner || Model.ReadinessWarnings.Any(w => w.Contains("bảng giá")) ? "prices" : "courts");
     var activeCourtsCount = Model.Courts.Count(s => s.DangHoatDong && !s.DangBaoTri);
@@ -120,12 +121,12 @@
     @if (Model.IsOwner)
     {
         <li class="nav-item" role="presentation">
-            <button class="nav-link" id="tab-policies-btn" data-bs-toggle="pill" data-bs-target="#tab-policies" type="button" role="tab">
+            <button class="nav-link @(activeTab == "policies" ? "active" : "")" id="tab-policies-btn" data-bs-toggle="pill" data-bs-target="#tab-policies" type="button" role="tab">
                 Chính sách hủy/đổi (@Model.Policies.Count)
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link" id="tab-locks-btn" data-bs-toggle="pill" data-bs-target="#tab-locks" type="button" role="tab">
+            <button class="nav-link @(activeTab == "locks" ? "active" : "")" id="tab-locks-btn" data-bs-toggle="pill" data-bs-target="#tab-locks" type="button" role="tab">
                 Khóa sân (@activeLocksCount)
             </button>
         </li>
@@ -802,7 +803,7 @@
     @if (Model.IsOwner)
     {
         <!-- TAB 4: CHÍNH SÁCH HỦY/ĐỔI -->
-        <div class="tab-pane fade" id="tab-policies" role="tabpanel">
+        <div class="tab-pane fade @(activeTab == "policies" ? "show active" : "")" id="tab-policies" role="tabpanel">
             <div class="card p-3 p-sm-4">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <div>
@@ -875,7 +876,7 @@
         </div>
 
         <!-- TAB 5: KHÓA SÂN -->
-        <div class="tab-pane fade" id="tab-locks" role="tabpanel">
+        <div class="tab-pane fade @(activeTab == "locks" ? "show active" : "")" id="tab-locks" role="tabpanel">
             <div class="card p-3 p-sm-4 mb-4">
                 <h2 class="h5 mb-1">Khóa sân đột xuất / Bảo trì</h2>
                 <p class="small text-muted mb-3">Dùng khi sân bảo trì ngắn hạn, giải đấu riêng hoặc mưa hỏng mặt sân (không ghi đè đơn đã đặt).</p>

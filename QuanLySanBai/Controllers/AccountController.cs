@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -66,7 +67,14 @@ public class AccountController(QuanLySanBaiContext db, IPasswordHasher<NguoiDung
         var id = AccessService.UserId(User);
         Normalize(model);
         ModelState.Clear();
-        TryValidateModel(model);
+        var validationResults = new List<ValidationResult>();
+        Validator.TryValidateObject(model, new ValidationContext(model), validationResults, validateAllProperties: true);
+        foreach (var vr in validationResults)
+        {
+            var members = vr.MemberNames.Any() ? vr.MemberNames : [""];
+            foreach (var member in members)
+                ModelState.AddModelError(member, vr.ErrorMessage ?? "Dữ liệu không hợp lệ.");
+        }
         await CheckDuplicates(model, id);
         if (!ModelState.IsValid) return View(model);
         var user = await db.NguoiDungs.FindAsync(id);

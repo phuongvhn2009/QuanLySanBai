@@ -24,7 +24,7 @@
     }
 </div>
 
-@if (!Model.IsStaff)
+@if (!Model.IsStaff && !Model.IsNoShow)
 {
     <div class="booking-stepper" aria-label="Các bước đặt sân">
         <span class="booking-step is-done">✓ 1. Chọn khung giờ</span>

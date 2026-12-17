@@ -3,9 +3,10 @@
 @{
     var voucher = ViewBag.Voucher as QuanLySanBai.Models.Entities.Voucher;
     ViewData["Title"] = $"Lịch sử voucher {voucher?.MaVoucher}";
-    var holdingCount = Model.Count(r => r.TrangThai == "GIU_CHO");
-    var appliedCount = Model.Count(r => r.TrangThai == "DA_AP_DUNG");
-    var totalSubsidy = Model.Where(r => r.TrangThai == "DA_AP_DUNG").Sum(r => r.SoTienGiamThucTe);
+    var holdingCount = ViewBag.HoldingCount is int hc ? hc : Model.Count(r => r.TrangThai == "GIU_CHO");
+    var appliedCount = ViewBag.AppliedCount is int ac ? ac : Model.Count(r => r.TrangThai == "DA_AP_DUNG");
+    var totalSubsidy = ViewBag.TotalSubsidy is decimal ts ? ts : Model.Where(r => r.TrangThai == "DA_AP_DUNG").Sum(r => r.SoTienGiamThucTe);
+    var totalUsageCount = ViewBag.TotalUsageCount is int tc ? tc : Model.Count;
 }
 
 <div class="page-heading mb-4">
@@ -61,7 +62,7 @@
 <div class="card p-3 p-md-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2 class="h5 m-0">Chi tiết giao dịch áp dụng</h2>
-        <span class="small text-muted">@Model.Count bản ghi</span>
+        <span class="small text-muted">@(totalUsageCount > Model.Count ? $"{Model.Count} / {totalUsageCount} bản ghi gần nhất" : $"{Model.Count} bản ghi")</span>
     </div>
 
     @if (Model.Count == 0)

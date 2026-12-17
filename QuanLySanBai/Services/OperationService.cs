@@ -7,7 +7,7 @@ using QuanLySanBai.Models.Entities;
 using QuanLySanBai.ViewModels;
 namespace QuanLySanBai.Services;
 
-public class OperationService(QuanLySanBaiContext db,AccessService access,TimeProvider clock,IOptions<OperationOptions> options,RealtimeUpdates? updates=null,INotificationService? notifications=null,ILogger<OperationService>? logger=null,IRentalService? rentals=null,IVoucherService? vouchers=null)
+public class OperationService(QuanLySanBaiContext db,AccessService access,TimeProvider clock,IOptions<OperationOptions> options,RealtimeUpdates? updates=null,INotificationService? notifications=null,ILogger<OperationService>? logger=null,IRentalService? rentals=null,IVoucherService? vouchers=null,MatchmakingService? matchmaking=null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime.AddHours(7);
     private Task<DateTime> CurrentNowAsync() =>
@@ -33,13 +33,13 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
     }
     private Task<decimal> Paid(long id) => OrderFinance.NetPaidAsync(db, id);
     private static List<ChiTietDatSan> ActiveSlots(DonDatSan d) =>
-        d.ChiTietDatSans.Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")).ToList();
+        OrderFinance.ActiveSlotsOrdered(d.ChiTietDatSans);
     private static void Transition(DonDatSan d,string order,string slot,DateTime now)
     { d.TrangThai=order;d.NgayCapNhat=now;foreach(var c in ActiveSlots(d)){c.TrangThaiSlot=slot;c.NgayCapNhat=now;} }
     private async Task ConfirmPending(DonDatSan d,decimal paid,DateTime now)
     {
         var active = ActiveSlots(d);
-        if(d.TrangThai!="CHO_THANH_TOAN" || active.Count!=1 || active.Any(c=>c.TrangThaiSlot!="GIU_CHO")) throw new BusinessException("Đơn không còn ở trạng thái giữ chỗ.");
+        if(d.TrangThai!="CHO_THANH_TOAN" || active.Count==0 || active.Any(c=>c.TrangThaiSlot!="GIU_CHO")) throw new BusinessException("Đơn không còn ở trạng thái giữ chỗ.");
         if(d.ThoiGianHetHanGiuCho is null || d.ThoiGianHetHanGiuCho<=now) throw new BusinessException("Đã hết hạn giữ chỗ; không được nhận tiền/xác nhận đơn này.");
         var requiredDeposit = OrderFinance.RequiredDeposit(d);
         if(paid<requiredDeposit) throw new BusinessException("Lần thu đầu phải đạt mức cọc yêu cầu (bao gồm cọc đồ thuê nếu có) để xác nhận đơn.");
@@ -154,18 +154,19 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
     {
         var trimmed = code?.Trim();
         var active = ActiveSlots(d);
-        if (d.TrangThai != "DA_XAC_NHAN" || active.Count != 1 || active.Any(c => c.TrangThaiSlot != "DA_XAC_NHAN"))
+        if (d.TrangThai != "DA_XAC_NHAN" || active.Count == 0 || active.Any(c => c.TrangThaiSlot != "DA_XAC_NHAN"))
             throw new BusinessException("Chỉ check-in đơn đã xác nhận và chưa check-in.");
         if (string.IsNullOrWhiteSpace(trimmed) || !(string.Equals(trimmed, d.MaDatSan, StringComparison.Ordinal) || string.Equals(trimmed, d.MaQrCheckin, StringComparison.Ordinal)))
             throw new BusinessException("Mã đặt sân/QR không đúng đơn.");
-        var c = active.Single();
-        if (now < VietnamTime.Start(c.NgaySuDung, c.GioBatDau).AddMinutes(-options.Value.CheckInEarlyMinutes) || now >= VietnamTime.End(c.NgaySuDung, c.GioKetThuc))
+        var first = active[0];
+        var last = active[^1];
+        if (now < VietnamTime.Start(first.NgaySuDung, first.GioBatDau).AddMinutes(-options.Value.CheckInEarlyMinutes) || now >= VietnamTime.End(last.NgaySuDung, last.GioKetThuc))
             throw new BusinessException($"Ngoài thời gian được check-in (mở từ {options.Value.CheckInEarlyMinutes} phút trước giờ chơi đến hết giờ chơi).");
         var method = string.Equals(trimmed, d.MaQrCheckin, StringComparison.Ordinal) ? "QR" : "THU_CONG";
-        db.LichSuCheckIns.Add(new LichSuCheckIn { ChiTietDatSanId = c.Id, NhanVienCheckinId = actor, ThoiGianCheckin = now, PhuongThuc = method });
+        db.LichSuCheckIns.Add(new LichSuCheckIn { ChiTietDatSanId = first.Id, NhanVienCheckinId = actor, ThoiGianCheckin = now, PhuongThuc = method });
         Transition(d, "DANG_SU_DUNG", "DA_CHECK_IN", now);
         rentals?.MarkRentalsHandedOverInTx(d, now);
-        var slotSummary = $"{c.San?.TenSan ?? "Sân"} ({c.NgaySuDung:dd/MM/yyyy} {VietnamTime.FormatSlot(c.GioBatDau, c.GioKetThuc)})";
+        var slotSummary = $"{first.San?.TenSan ?? "Sân"} ({first.NgaySuDung:dd/MM/yyyy} {OrderFinance.FormatSlotSpan(first.GioBatDau, last.GioKetThuc, active.Count)})";
         return (d.MaDatSan, slotSummary, OrderLabels.CheckInMethod(method));
     }
     public async Task CheckIn(long actor,OrderActionForm f)
@@ -245,7 +246,7 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         {
             var d=await Load(f.Id);await Require(actor,d.CoSoId,"CHECK_IN");Version(d,f.Version);
             var active=ActiveSlots(d);
-            if(d.TrangThai!="DANG_SU_DUNG" || active.Count!=1 || active.Any(c=>c.TrangThaiSlot!="DA_CHECK_IN")) throw new BusinessException("Đơn chưa check-in hoặc đã kết thúc.");
+            if(d.TrangThai!="DANG_SU_DUNG" || active.Count==0 || active.Any(c=>c.TrangThaiSlot!="DA_CHECK_IN")) throw new BusinessException("Đơn chưa check-in hoặc đã kết thúc.");
             var now = await CurrentNowAsync();
             if(active.Any(c=>VietnamTime.End(c.NgaySuDung,c.GioKetThuc)>now)) throw new BusinessException("Chưa đến giờ kết thúc buổi.");
             if(await Paid(d.Id)<OrderFinance.GrandTotalDue(d)) throw new BusinessException("Chưa thu đủ tiền (bao gồm dịch vụ và cọc đồ thuê nếu có).");
@@ -254,8 +255,9 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             orderId = d.Id;
             customerId = d.NguoiDungId;
             orderCode = d.MaDatSan;
-            var s = active[0];
-            slotSummary = $"{s.San?.TenSan ?? "Sân"} ({s.NgaySuDung:dd/MM/yyyy} {VietnamTime.FormatSlot(s.GioBatDau, s.GioKetThuc)})";
+            var first = active[0];
+            var last = active[^1];
+            slotSummary = $"{first.San?.TenSan ?? "Sân"} ({first.NgaySuDung:dd/MM/yyyy} {OrderFinance.FormatSlotSpan(first.GioBatDau, last.GioKetThuc, active.Count)})";
         });
         if (updates is not null)
             await updates.PaymentChanged(orderId, customerId);
@@ -309,6 +311,16 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             courts=active.Select(c=>c.SanId).Distinct().ToList();
             orderId = d.Id;
             customerId = d.NguoiDungId;
+            var activeSlotIds = active.Select(c => c.Id).ToList();
+            if (matchmaking is not null)
+            {
+                await matchmaking.CancelOpenRoomsForSlotsInTxAsync(activeSlotIds, actor, now, $"ORDER_CANCEL:{d.Id}", $"Hoàn đóng góp Ví do đơn đặt sân {d.MaDatSan} bị hủy");
+            }
+            else if (activeSlotIds.Count > 0)
+            {
+                var openRooms = await db.PhongGhepTrans.Where(r => activeSlotIds.Contains(r.ChiTietDatSanId) && (r.TrangThai == "DANG_TUYEN" || r.TrangThai == "DU_NGUOI")).ToListAsync();
+                foreach (var room in openRooms) room.TrangThai = "DA_HUY";
+            }
             if (vouchers is not null && active.All(c => now < VietnamTime.Start(c.NgaySuDung, c.GioBatDau)))
                 await vouchers.ReleaseVoucherInTxAsync(d.Id, now);
             Transition(d,"DA_HUY","DA_HUY",now);d.TongTienSan=0;d.TongTienDichVu=0;d.TongTienCocDo=0;d.TienCocDoDaThu=0;d.TrangThaiCocDo="KHONG_CO";d.TongPhiPhat=0;d.TienGiamGia=0;d.TienCocYeuCau=0;

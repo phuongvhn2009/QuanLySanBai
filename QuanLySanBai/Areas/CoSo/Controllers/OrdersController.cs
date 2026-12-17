@@ -97,7 +97,9 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
             .ToListAsync();
         ViewBag.Refunds = refundsList;
 
-        var activeSlot = model.Order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"));
+        var activeSlots = OrderFinance.ActiveSlotsOrdered(model.Order.ChiTietDatSans);
+        var activeSlot = activeSlots.FirstOrDefault();
+        var lastActiveSlot = activeSlots.LastOrDefault();
         var now = VietnamTime.Now;
         ViewBag.ServerNow = now;
         var access = new AccessService(db);
@@ -114,13 +116,13 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
             && activeSlot.ChinhSachHuyDoi?.ChoPhepDoiLich == true
             && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > now
             && await access.HasOperationalPermission(Actor, model.Order.CoSoId, "DOI_HUY_DON");
-        if (activeSlot is not null)
+        if (activeSlot is not null && lastActiveSlot is not null)
         {
-            ViewBag.AvailableServices = await rentals.GetAvailableForSlotAsync(model.Order.CoSoId, activeSlot.NgaySuDung, activeSlot.GioBatDau, activeSlot.GioKetThuc, excludeOrderId: null);
+            ViewBag.AvailableServices = await rentals.GetAvailableForSlotAsync(model.Order.CoSoId, activeSlot.NgaySuDung, activeSlot.GioBatDau, lastActiveSlot.GioKetThuc, excludeOrderId: null);
             if (model.Order.NguoiDungId.HasValue && model.Order.TrangThai == "CHO_THANH_TOAN")
             {
                 var eligible = Math.Max(0m, model.Order.TongTienSan + model.Order.TongTienDichVu);
-                ViewBag.AvailableVouchers = await vouchers.GetAvailableForBookingAsync(model.Order.NguoiDungId.Value, model.Order.CoSoId, eligible, activeSlot.GioBatDau, activeSlot.GioKetThuc);
+                ViewBag.AvailableVouchers = await vouchers.GetAvailableForBookingAsync(model.Order.NguoiDungId.Value, model.Order.CoSoId, eligible, activeSlot.GioBatDau, lastActiveSlot.GioKetThuc);
             }
         }
         ViewBag.RentalDetails = await db.ChiTietDichVuDons.AsNoTracking()
@@ -225,7 +227,7 @@ public class OrdersController(QuanLySanBaiContext db,OperationService service) :
     {
         if (f.OrderId <= 0)
             return RedirectToAction("Index", "Home", new { area = "CoSo" });
-        if (!ModelState.IsValid || f.NewCourtId <= 0 || f.NewSlotId <= 0)
+        if (!ModelState.IsValid || f.NewCourtId <= 0 || (f.NewSlotId <= 0 && f.NewSlotIds.Count == 0))
         {
             TempData["ErrorMessage"] = "Thông tin đổi lịch không hợp lệ.";
             return RedirectToAction(nameof(DoiLich), new { id = f.OrderId, date = f.NewDate });

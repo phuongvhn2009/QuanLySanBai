@@ -479,8 +479,11 @@ public class ReconciliationService(
         if (form.NgayHetHieuLuc.HasValue && form.NgayApDung > form.NgayHetHieuLuc.Value)
             throw new BusinessException("Ngày áp dụng phải nhỏ hơn hoặc bằng ngày hết hiệu lực.");
 
-        if (!await db.CoSos.AsNoTracking().AnyAsync(c => c.Id == form.CoSoId && c.TrangThaiDuyet == "DA_DUYET"))
-            throw new BusinessException("Cơ sở không tồn tại hoặc chưa được duyệt.");
+        var coSo = await db.CoSos.AsNoTracking()
+            .SingleOrDefaultAsync(c => c.Id == form.CoSoId && c.TrangThaiDuyet == "DA_DUYET")
+            ?? throw new BusinessException("Cơ sở không tồn tại hoặc chưa được duyệt.");
+        if (coSo.ChuSoHuuId == adminId)
+            throw new BusinessException("Không thể tự cấu hình hoa hồng cho cơ sở do chính bạn sở hữu.");
 
         if (db.ChangeTracker.HasChanges())
             db.ChangeTracker.Clear();
@@ -741,13 +744,6 @@ public class ReconciliationService(
             .ThenByDescending(c => c.Id)
             .ToListAsync();
 
-        var priorClosedPeriods = await db.KyDoiSoats.AsNoTracking()
-            .Where(k => k.CoSoId == period.CoSoId
-                && k.Id != period.Id
-                && (k.TrangThai == "DA_CHOT" || k.TrangThai == "DA_THANH_TOAN"))
-            .Select(k => new { k.NgayBatDau, k.NgayKetThuc })
-            .ToListAsync();
-
         var settledOrderIds = await db.ChiTietDoiSoatDons.AsNoTracking()
             .Where(l => l.KyDoiSoatId != period.Id)
             .Select(l => l.DonDatSanId)
@@ -775,9 +771,8 @@ public class ReconciliationService(
 
             var effDate = ResolveOrderEffectiveDate(d);
             var inPeriod = effDate >= period.NgayBatDau && effDate <= period.NgayKetThuc;
-            var missedFromPriorClosed = effDate < period.NgayBatDau
-                && priorClosedPeriods.Any(k => k.NgayBatDau <= effDate && effDate <= k.NgayKetThuc);
-            if (!inPeriod && !missedFromPriorClosed)
+            var missedPrior = effDate < period.NgayBatDau;
+            if (!inPeriod && !missedPrior)
                 continue;
 
             var hasPendingRefund = d.ThanhToanDons
@@ -813,7 +808,8 @@ public class ReconciliationService(
                 + rentalWalletRefunded);
 
             var troGiaSan = (d.TrangThai != "DA_HUY"
-                && d.LichSuDungVoucher is { TrangThai: "DA_AP_DUNG", Voucher.BenChiuGiam: "SAN" })
+                && d.LichSuDungVoucher is { TrangThai: "DA_AP_DUNG" } vUsage
+                && (d.BenChiuGiamSnapshot ?? vUsage.Voucher?.BenChiuGiam) == "SAN")
                 ? d.LichSuDungVoucher.SoTienGiamThucTe
                 : 0m;
 

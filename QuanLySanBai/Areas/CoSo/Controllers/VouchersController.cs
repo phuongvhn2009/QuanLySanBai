@@ -63,9 +63,21 @@ public class VouchersController(QuanLySanBaiContext db, IVoucherService vouchers
     [HttpPost]
     public async Task<IActionResult> Save(VoucherForm input)
     {
-        await vouchers.SaveVoucherAsync(Actor, input, isAdminArea: false);
-        TempData["SuccessMessage"] = input.Id > 0 ? "Đã cập nhật voucher cơ sở." : "Đã phát hành voucher cơ sở mới.";
-        return RedirectToAction(nameof(Index), new { facilityId = input.FacilityId });
+        try
+        {
+            await vouchers.SaveVoucherAsync(Actor, input, isAdminArea: false);
+            TempData["SuccessMessage"] = input.Id > 0 ? "Đã cập nhật voucher cơ sở." : "Đã phát hành voucher cơ sở mới.";
+            return RedirectToAction(nameof(Index), new { facilityId = input.FacilityId });
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            var fid = input.FacilityId ?? 0;
+            var items = await vouchers.ListForFacilityAsync(Actor, fid);
+            ViewBag.Facility = await db.CoSos.AsNoTracking().SingleOrDefaultAsync(c => c.Id == fid);
+            ViewBag.FormModel = input;
+            return View(nameof(Index), items);
+        }
     }
 
     [HttpPost]
@@ -97,6 +109,11 @@ public class VouchersController(QuanLySanBaiContext db, IVoucherService vouchers
         if (facility is null || voucher is null || voucher.LoaiPhatHanh != "CO_SO" || voucher.CoSoId != facilityId)
             return NotFound();
         var rows = await vouchers.GetUsageHistoryAsync(Actor, voucherId, isAdminArea: false);
+        var statsQuery = db.LichSuDungVouchers.AsNoTracking().Where(x => x.VoucherId == voucherId);
+        ViewBag.TotalUsageCount = await statsQuery.CountAsync();
+        ViewBag.HoldingCount = await statsQuery.CountAsync(x => x.TrangThai == "GIU_CHO");
+        ViewBag.AppliedCount = await statsQuery.CountAsync(x => x.TrangThai == "DA_AP_DUNG");
+        ViewBag.TotalSubsidy = await statsQuery.Where(x => x.TrangThai == "DA_AP_DUNG").SumAsync(x => (decimal?)x.SoTienGiamThucTe) ?? 0m;
         ViewBag.Facility = facility;
         ViewBag.Voucher = voucher;
         return View(rows);

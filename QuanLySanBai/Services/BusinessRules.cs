@@ -167,6 +167,32 @@ public static class OrderFinance
 
         return null;
     }
+
+    public static List<ChiTietDatSan> ActiveSlotsOrdered(IEnumerable<ChiTietDatSan> slots) =>
+        slots.Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
+            .OrderBy(c => c.NgaySuDung)
+            .ThenBy(c => c.GioBatDau)
+            .ToList();
+
+    public static (ChiTietDatSan First, ChiTietDatSan Last, TimeOnly Start, TimeOnly End, int Count)? ActiveSlotSpan(IEnumerable<ChiTietDatSan> slots)
+    {
+        var list = ActiveSlotsOrdered(slots);
+        if (list.Count == 0)
+        {
+            list = slots.Where(c => c.TrangThaiSlot != "DA_DOI")
+                .OrderBy(c => c.NgaySuDung)
+                .ThenBy(c => c.GioBatDau)
+                .ToList();
+        }
+        if (list.Count == 0)
+            list = slots.OrderBy(c => c.NgaySuDung).ThenBy(c => c.GioBatDau).ToList();
+        if (list.Count == 0)
+            return null;
+        return (list[0], list[^1], list[0].GioBatDau, list[^1].GioKetThuc, list.Count);
+    }
+
+    public static string FormatSlotSpan(TimeOnly start, TimeOnly end, int count) =>
+        count > 1 ? $"{VietnamTime.FormatSlot(start, end)} ({count} khung)" : VietnamTime.FormatSlot(start, end);
 }
 
 public static class QrCodeHelper

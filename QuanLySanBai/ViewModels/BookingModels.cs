@@ -5,6 +5,7 @@ public class BookingForm
 {
     public long CourtId { get; set; }
     public int SlotId { get; set; }
+    public List<int> SlotIds { get; set; } = [];
     public DateOnly Date { get; set; }
     [StringLength(1000)] public string? Note { get; set; }
     [StringLength(30)] public string? PaymentChoice { get; set; }

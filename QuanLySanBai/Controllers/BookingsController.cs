@@ -65,7 +65,7 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
     {
         if (f.OrderId <= 0)
             return RedirectToAction(nameof(Index));
-        if (!ModelState.IsValid || f.NewCourtId <= 0 || f.NewSlotId <= 0)
+        if (!ModelState.IsValid || f.NewCourtId <= 0 || (f.NewSlotId <= 0 && f.NewSlotIds.Count == 0))
         {
             TempData["ErrorMessage"] = "Thông tin đổi lịch không hợp lệ.";
             return RedirectToAction(nameof(DoiLich), new { id = f.OrderId, date = f.NewDate });
@@ -210,11 +210,13 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
 
         var paid = OrderFinance.ComputeNetPaid(order.ThanhToanDons);
         var now = await service.ServerNow();
-        var activeSlot = order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"));
-        ViewBag.MatchRoom = activeSlot is null
+        var activeSlots = OrderFinance.ActiveSlotsOrdered(order.ChiTietDatSans);
+        var activeSlot = activeSlots.FirstOrDefault();
+        var activeSlotIds = activeSlots.Select(s => s.Id).ToList();
+        ViewBag.MatchRoom = activeSlotIds.Count == 0
             ? null
             : await db.PhongGhepTrans.AsNoTracking()
-                .Where(r => r.ChiTietDatSanId == activeSlot.Id && r.TrangThai != "DA_HUY")
+                .Where(r => activeSlotIds.Contains(r.ChiTietDatSanId) && r.TrangThai != "DA_HUY")
                 .OrderByDescending(r => r.Id)
                 .FirstOrDefaultAsync();
 
@@ -222,7 +224,7 @@ public class BookingsController(QuanLySanBaiContext db, BookingService service) 
         var canCancelByTime = activeSlot is not null && VietnamTime.Start(activeSlot.NgaySuDung, activeSlot.GioBatDau) > now;
         ViewBag.CanCancel = !order.ThanhToanDons.Any(p => p.TrangThai == "THANH_CONG" || p.TrangThai == "DANG_XU_LY") && canCancelByTime;
         ViewBag.ServerNow = now;
-        var isNoShow = activeSlot?.TrangThaiSlot == "VANG_MAT";
+        var isNoShow = activeSlots.Any(s => s.TrangThaiSlot == "VANG_MAT");
         ViewBag.IsNoShow = isNoShow;
         ViewBag.NoShowViolation = isNoShow
             ? await db.NhatKyViPhams.AsNoTracking()

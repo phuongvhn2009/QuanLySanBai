@@ -47,6 +47,8 @@ public class HomeController(QuanLySanBaiContext db) : Controller
             ActiveVouchers = await db.Vouchers.AsNoTracking()
                 .CountAsync(v => v.TrangThai && v.NgayBatDau <= now && v.NgayKetThuc >= now),
             TotalVouchers = await db.Vouchers.AsNoTracking().CountAsync(),
+            OpenDisputes = await db.KetQuaTranDaus.AsNoTracking()
+                .CountAsync(k => k.TrangThaiXacNhan == "TRANH_CHAP" && k.NguoiXuLyTranhChapId == null),
 
             PendingFacilityQueue = await db.CoSos.AsNoTracking()
                 .Where(c => c.TrangThaiDuyet == "CHO_DUYET")

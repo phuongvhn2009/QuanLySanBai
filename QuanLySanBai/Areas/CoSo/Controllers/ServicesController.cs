@@ -45,16 +45,34 @@ public class ServicesController(QuanLySanBaiContext db, IRentalService rentals) 
     [HttpPost]
     public async Task<IActionResult> Save(FacilityServiceForm input)
     {
-        await rentals.SaveServiceAsync(Actor, input);
-        TempData["SuccessMessage"] = input.Id > 0 ? "Đã cập nhật dịch vụ / đồ thuê." : "Đã thêm dịch vụ / đồ thuê mới.";
-        return RedirectToAction(nameof(Index), new { facilityId = input.FacilityId });
+        try
+        {
+            await rentals.SaveServiceAsync(Actor, input);
+            TempData["SuccessMessage"] = input.Id > 0 ? "Đã cập nhật dịch vụ / đồ thuê." : "Đã thêm dịch vụ / đồ thuê mới.";
+            return RedirectToAction(nameof(Index), new { facilityId = input.FacilityId });
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            var items = await rentals.ListCatalogForFacilityAsync(Actor, input.FacilityId);
+            ViewBag.Facility = await db.CoSos.AsNoTracking().SingleOrDefaultAsync(c => c.Id == input.FacilityId);
+            ViewBag.FormModel = input;
+            return View(nameof(Index), items);
+        }
     }
 
     [HttpPost]
     public async Task<IActionResult> ToggleActive(long facilityId, long serviceId, bool active)
     {
-        await rentals.ToggleServiceActiveAsync(Actor, serviceId, active);
-        TempData["SuccessMessage"] = active ? "Đã mở bán dịch vụ." : "Đã tạm ngừng dịch vụ.";
+        try
+        {
+            await rentals.ToggleServiceActiveAsync(Actor, serviceId, active);
+            TempData["SuccessMessage"] = active ? "Đã mở bán dịch vụ." : "Đã tạm ngừng dịch vụ.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
         return RedirectToAction(nameof(Index), new { facilityId });
     }
 }

@@ -908,6 +908,9 @@ public class RecurringBookingService(
         var wallet = await walletService.GetOrCreateWallet(first.NguoiDungId);
         var cancelPreview = await PreviewCancelSeriesAsync(actorUserId, maNhom, isStaffMode);
 
+        var canGenerateMissing = !isStaffMode || await access.HasOperationalPermission(actorUserId, first.San.CoSoId, "TAO_DON");
+        var canCancelSeries = !isStaffMode || await access.HasOperationalPermission(actorUserId, first.San.CoSoId, "DOI_HUY_DON");
+
         return new RecurringSeriesDetailsVM
         {
             Summary = new RecurringSeriesSummaryVM
@@ -929,6 +932,8 @@ public class RecurringBookingService(
                 NgayTao = first.NgayTao
             },
             IsStaffView = isStaffMode,
+            CanGenerateMissing = canGenerateMissing,
+            CanCancelSeries = canCancelSeries,
             WalletBalance = wallet.SoDuKhaDung,
             PendingDepositOrderCount = pendingDepositCount,
             PendingDepositTotal = pendingDepositTotal,

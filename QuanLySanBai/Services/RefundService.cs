@@ -12,7 +12,8 @@ public class RefundService(
     TimeProvider clock,
     RealtimeUpdates? updates = null,
     INotificationService? notifications = null,
-    IVoucherService? vouchers = null)
+    IVoucherService? vouchers = null,
+    MatchmakingService? matchmaking = null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime.AddHours(7);
 
@@ -32,7 +33,7 @@ public class RefundService(
         if (!isOwner && !await access.HasOperationalPermission(actorUserId, order.CoSoId, "DOI_HUY_DON"))
             throw new FacilityAccessException();
 
-        var activeSlot = order.ChiTietDatSans.FirstOrDefault(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY"))
+        var activeSlot = OrderFinance.ActiveSlotsOrdered(order.ChiTietDatSans).FirstOrDefault()
             ?? throw new BusinessException("Đơn không còn khung giờ hoạt động để hủy.");
 
         var now = await ServerNowAsync();
@@ -104,7 +105,7 @@ public class RefundService(
         if (order.TrangThai is not ("CHO_THANH_TOAN" or "DA_XAC_NHAN"))
             throw new BusinessException("Chỉ có thể hủy đơn đang chờ thanh toán hoặc đã xác nhận.");
 
-        var activeSlots = order.ChiTietDatSans.Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")).ToList();
+        var activeSlots = OrderFinance.ActiveSlotsOrdered(order.ChiTietDatSans);
         if (activeSlots.Count == 0)
             throw new BusinessException("Đơn không còn khung giờ hiệu lực.");
 
@@ -149,7 +150,7 @@ public class RefundService(
         string reason,
         DateTime now)
     {
-        var activeSlots = order.ChiTietDatSans.Where(c => c.TrangThaiSlot is not ("DA_DOI" or "DA_HUY")).ToList();
+        var activeSlots = OrderFinance.ActiveSlotsOrdered(order.ChiTietDatSans);
         if (activeSlots.Count == 0)
             throw new BusinessException("Đơn không còn khung giờ hiệu lực.");
 
@@ -187,6 +188,21 @@ public class RefundService(
             NgayHuy = now
         };
         db.LichSuHuySans.Add(cancelLog);
+        foreach (var extraSlot in activeSlots.Skip(1))
+        {
+            db.LichSuHuySans.Add(new LichSuHuySan
+            {
+                ChiTietDatSanId = extraSlot.Id,
+                NguoiYeuCauId = actorUserId,
+                NguoiXuLyId = actorUserId,
+                SoGioTruocTran = hoursBeforeStart,
+                SoTienDaPhanBo = 0m,
+                PhiPhatHuy = 0m,
+                SoTienDuKienHoan = 0m,
+                LyDoHuy = reason,
+                NgayHuy = now
+            });
+        }
         await db.SaveChangesAsync();
 
         if (refundAmount > 0 && successPayments.Count > 0)
@@ -277,6 +293,24 @@ public class RefundService(
         }
 
         var affectedCourts = activeSlots.Select(c => c.SanId).Distinct().ToList();
+        var activeSlotIds = activeSlots.Select(c => c.Id).ToList();
+        if (matchmaking is not null)
+        {
+            await matchmaking.CancelOpenRoomsForSlotsInTxAsync(
+                activeSlotIds,
+                actorUserId,
+                now,
+                $"ORDER_CANCEL:{order.Id}",
+                $"Hoàn đóng góp Ví do đơn đặt sân {order.MaDatSan} bị hủy");
+        }
+        else if (activeSlotIds.Count > 0)
+        {
+            var openRooms = await db.PhongGhepTrans
+                .Where(r => activeSlotIds.Contains(r.ChiTietDatSanId) && (r.TrangThai == "DANG_TUYEN" || r.TrangThai == "DU_NGUOI"))
+                .ToListAsync();
+            foreach (var room in openRooms)
+                room.TrangThai = "DA_HUY";
+        }
         foreach (var s in activeSlots)
         {
             s.TrangThaiSlot = "DA_HUY";

@@ -259,6 +259,7 @@ public class RescheduleSlotOption
     public long CourtId { get; set; }
     public string CourtName { get; set; } = "";
     public int SlotId { get; set; }
+    public List<int> SlotIds { get; set; } = [];
     public TimeOnly Start { get; set; }
     public TimeOnly End { get; set; }
     public decimal NewPrice { get; set; }
@@ -269,6 +270,10 @@ public class ReschedulePreviewVM
 {
     public DonDatSan Order { get; set; } = null!;
     public ChiTietDatSan CurrentSlot { get; set; } = null!;
+    public List<ChiTietDatSan> CurrentSlots { get; set; } = [];
+    public TimeOnly CurrentStart => CurrentSlots.Count > 0 ? CurrentSlots[0].GioBatDau : CurrentSlot.GioBatDau;
+    public TimeOnly CurrentEnd => CurrentSlots.Count > 0 ? CurrentSlots[^1].GioKetThuc : CurrentSlot.GioKetThuc;
+    public decimal CurrentTotalPrice => CurrentSlots.Count > 0 ? CurrentSlots.Sum(s => s.GiaThue) : CurrentSlot.GiaThue;
     public DateOnly SelectedDate { get; set; }
     public List<RescheduleSlotOption> AvailableSlots { get; set; } = [];
     public decimal ChangeFeePercent { get; set; }
@@ -285,6 +290,7 @@ public class RescheduleForm
     public string Version { get; set; } = "";
     public long NewCourtId { get; set; }
     public int NewSlotId { get; set; }
+    public List<int> NewSlotIds { get; set; } = [];
     public DateOnly NewDate { get; set; }
     [StringLength(500)] public string? Reason { get; set; }
     public bool PayExtraByWallet { get; set; } = true;

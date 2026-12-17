@@ -85,16 +85,16 @@
                 <span class="sb-status-chip-count">@rejectedCount</span>
             </a>
         </div>
-        <form method="get" class="d-flex gap-2 flex-wrap align-items-center">
+        <form method="get" class="d-flex gap-2 flex-wrap flex-sm-nowrap align-items-center">
             @if (!string.IsNullOrEmpty(statusFilter))
             {
                 <input type="hidden" name="status" value="@statusFilter" />
             }
-            <input name="search" value="@search" class="form-control form-control-sm" style="min-width:240px" placeholder="Tìm tên cơ sở, địa chỉ, SĐT chủ..." />
-            <button type="submit" class="btn btn-primary btn-sm">Tìm</button>
+            <input name="search" value="@search" class="form-control form-control-sm w-auto flex-grow-1" style="min-width:220px" placeholder="Tìm tên cơ sở, địa chỉ, SĐT chủ..." />
+            <button type="submit" class="btn btn-primary btn-sm text-nowrap flex-shrink-0">Tìm</button>
             @if (!string.IsNullOrWhiteSpace(search) || !string.IsNullOrEmpty(statusFilter))
             {
-                <a asp-action="Facilities" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+                <a asp-action="Facilities" class="btn btn-outline-secondary btn-sm text-nowrap flex-shrink-0">Đặt lại</a>
             }
         </form>
     </div>

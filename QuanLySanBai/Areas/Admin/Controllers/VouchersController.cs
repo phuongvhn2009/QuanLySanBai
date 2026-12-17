@@ -64,9 +64,20 @@ public class VouchersController(QuanLySanBaiContext db, IVoucherService vouchers
     [HttpPost]
     public async Task<IActionResult> Save(VoucherForm input)
     {
-        await vouchers.SaveVoucherAsync(Actor, input, isAdminArea: true);
-        TempData["SuccessMessage"] = input.Id > 0 ? "Đã cập nhật voucher hệ thống." : "Đã phát hành voucher mới.";
-        return RedirectToAction(nameof(Index));
+        try
+        {
+            await vouchers.SaveVoucherAsync(Actor, input, isAdminArea: true);
+            TempData["SuccessMessage"] = input.Id > 0 ? "Đã cập nhật voucher hệ thống." : "Đã phát hành voucher mới.";
+            return RedirectToAction(nameof(Index));
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            var items = await vouchers.ListForAdminAsync();
+            ViewBag.Facilities = await db.CoSos.AsNoTracking().Where(c => c.TrangThaiDuyet == "DA_DUYET").OrderBy(c => c.TenCoSo).ToListAsync();
+            ViewBag.FormModel = input;
+            return View(nameof(Index), items);
+        }
     }
 
     [HttpPost]
@@ -95,6 +106,11 @@ public class VouchersController(QuanLySanBaiContext db, IVoucherService vouchers
     {
         var voucher = await db.Vouchers.AsNoTracking().Include(v => v.CoSo).SingleOrDefaultAsync(v => v.Id == voucherId);
         var rows = await vouchers.GetUsageHistoryAsync(Actor, voucherId, isAdminArea: true);
+        var statsQuery = db.LichSuDungVouchers.AsNoTracking().Where(x => x.VoucherId == voucherId);
+        ViewBag.TotalUsageCount = await statsQuery.CountAsync();
+        ViewBag.HoldingCount = await statsQuery.CountAsync(x => x.TrangThai == "GIU_CHO");
+        ViewBag.AppliedCount = await statsQuery.CountAsync(x => x.TrangThai == "DA_AP_DUNG");
+        ViewBag.TotalSubsidy = await statsQuery.Where(x => x.TrangThai == "DA_AP_DUNG").SumAsync(x => (decimal?)x.SoTienGiamThucTe) ?? 0m;
         ViewBag.Voucher = voucher;
         return View(rows);
     }

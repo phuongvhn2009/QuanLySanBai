@@ -151,6 +151,8 @@ public class RecurringSeriesDetailsVM
 {
     public RecurringSeriesSummaryVM Summary { get; set; } = new();
     public bool IsStaffView { get; set; }
+    public bool CanGenerateMissing { get; set; } = true;
+    public bool CanCancelSeries { get; set; } = true;
     public decimal WalletBalance { get; set; }
     public int PendingDepositOrderCount { get; set; }
     public decimal PendingDepositTotal { get; set; }

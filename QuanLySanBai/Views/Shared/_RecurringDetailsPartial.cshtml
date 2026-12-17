@@ -30,7 +30,7 @@
             <strong>@s.TenCoSo · @s.TenSan</strong> · @daysText · @VietnamTime.FormatSlot(s.GioBatDau, s.GioKetThuc) · @s.NgayBatDau.ToString("dd/MM/yyyy") → @s.NgayKetThuc.ToString("dd/MM/yyyy")
         </p>
     </div>
-    @if (s.DangKichHoat)
+    @if (s.DangKichHoat && Model.CanGenerateMissing)
     {
         <form action="@($"{basePath}/GenerateMissing")" method="post" class="m-0">
             @Html.AntiForgeryToken()
@@ -213,7 +213,7 @@
                                             <a class="btn btn-primary btn-sm" href="/ThanhToan/Index/@item.OrderId">Thanh toán</a>
                                         }
                                     }
-                                    @if ((item.TrangThaiDon == "HET_HAN" || item.IsHoldExpired) && s.DangKichHoat)
+                                    @if ((item.TrangThaiDon == "HET_HAN" || item.IsHoldExpired) && s.DangKichHoat && Model.CanGenerateMissing)
                                     {
                                         <form action="@($"{basePath}/GenerateMissing")" method="post" class="m-0">
                                             @Html.AntiForgeryToken()
@@ -231,7 +231,7 @@
     }
 </div>
 
-@if (Model.CancelPreview.CancellableCount > 0)
+@if (Model.CancelPreview.CancellableCount > 0 && Model.CanCancelSeries)
 {
     <details class="card p-3 p-md-4 border-danger-subtle">
         <summary class="fw-bold text-danger" style="cursor:pointer;">

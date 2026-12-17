@@ -164,7 +164,7 @@
         var hasMine = mySlotOrders.TryGetValue(k.SlotId, out var mine);
         var cardClass = k.CanBook ? "is-open sb-card-interactive" : hasMine ? "is-mine" : "is-disabled";
         <div class="col-md-6">
-            <article class="slot-card @cardClass h-100 d-flex flex-column justify-content-between gap-2">
+            <article class="slot-card @cardClass h-100 d-flex flex-column justify-content-between gap-2" data-slot-card="@k.SlotId">
                 <div class="d-flex justify-content-between align-items-start gap-2">
                     <div>
                         <h2 class="h5 mt-0 mb-1">@timeRange</h2>
@@ -217,6 +217,10 @@
                                         class="btn btn-primary btn-sm w-100"
                                         data-open-booking
                                         data-slot-id="@k.SlotId"
+                                        data-start-min="@(k.Start.Hour * 60 + k.Start.Minute)"
+                                        data-end-min="@(k.End == TimeOnly.MinValue ? 1440 : k.End.Hour * 60 + k.End.Minute)"
+                                        data-start-label="@k.Start.ToString("HH:mm")"
+                                        data-end-label="@(k.End == TimeOnly.MinValue ? "24:00" : k.End.ToString("HH:mm"))"
                                         data-time="@timeRange"
                                         data-price="@((k.Price ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))"
                                         data-deposit="@((k.Deposit ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))">
@@ -256,12 +260,28 @@
 @if (User.Identity?.IsAuthenticated == true)
 {
     var bal = walletBalance ?? 0m;
+    <div id="sbMultiSlotBar" class="sb-multi-slot-bar d-none" role="region" aria-label="Khung giờ đã chọn">
+        <div class="container d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="min-w-0">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <strong id="sbMultiSlotRange" class="text-white"></strong>
+                    <span id="sbMultiSlotPrice" class="badge text-bg-light text-dark fw-bold"></span>
+                </div>
+                <div id="sbMultiSlotHint" class="small" style="color:rgba(255,255,255,.78)">Bấm thêm khung liền kề để gộp (tối đa 4 khung)</div>
+            </div>
+            <div class="d-flex gap-2 align-items-center ms-auto">
+                <button type="button" id="sbMultiSlotClearBtn" class="btn btn-outline-light btn-sm">Bỏ chọn</button>
+                <button type="button" id="sbMultiSlotContinueBtn" class="btn btn-primary btn-sm fw-semibold">Tiếp tục đặt sân →</button>
+            </div>
+        </div>
+    </div>
     <div class="modal fade" id="bookingModal" tabindex="-1" aria-labelledby="bookingModalTitle" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
             <form asp-controller="Bookings" asp-action="Create" method="post" id="bookingModalForm" class="modal-content"
                   data-wallet-balance="@bal.ToString(System.Globalization.CultureInfo.InvariantCulture)">
                     <input name="CourtId" value="@Model.Court.Id" type="hidden" />
                     <input name="SlotId" id="bmSlotId" value="" type="hidden" />
+                    <div id="bmSlotIdsInputs"></div>
                     <input name="Date" value="@Model.Date.ToString("yyyy-MM-dd")" type="hidden" />
                     <input name="PaymentChoice" id="bmPaymentChoice" value="QR_COC" type="hidden" />
                     <input name="VoucherCode" id="bmVoucherCode" value="" type="hidden" />
@@ -497,6 +517,15 @@
             const modal = new bootstrap.Modal(modalEl);
             const walletBal = Number(form.dataset.walletBalance || 0);
             const slotInput = document.getElementById('bmSlotId');
+            const slotIdsInputsEl = document.getElementById('bmSlotIdsInputs');
+            const multiBar = document.getElementById('sbMultiSlotBar');
+            const multiRangeEl = document.getElementById('sbMultiSlotRange');
+            const multiPriceEl = document.getElementById('sbMultiSlotPrice');
+            const multiHintEl = document.getElementById('sbMultiSlotHint');
+            const multiClearBtn = document.getElementById('sbMultiSlotClearBtn');
+            const multiContinueBtn = document.getElementById('sbMultiSlotContinueBtn');
+            const MAX_SLOTS = 4;
+            let selectedSlots = [];
             const choiceInput = document.getElementById('bmPaymentChoice');
             const scopeSection = document.getElementById('bmScopeSection');
             const methodHeading = document.getElementById('bmMethodHeading');
@@ -593,6 +622,7 @@
                 const courtIdVal = form.querySelector('input[name="CourtId"]')?.value || '';
                 const dateVal = form.querySelector('input[name="Date"]')?.value || '';
                 const sid = slotInput.value || '';
+                const sids = selectedSlots.map(s => s.slotId).join(',') || sid;
                 const csrfToken = form.querySelector('input[name="__RequestVerificationToken"]')?.value
                     || document.querySelector('meta[name="request-verification-token"]')?.content
                     || '';
@@ -601,6 +631,7 @@
                     courtId: courtIdVal,
                     date: dateVal,
                     slotId: sid,
+                    slotIds: sids,
                     code: clean,
                     serviceAmount: String(svcTotal),
                     rentalDeposit: String(rentalDepTotal)
@@ -695,9 +726,10 @@
                 const courtIdVal = form.querySelector('input[name="CourtId"]')?.value || '';
                 const dateVal = form.querySelector('input[name="Date"]')?.value || '';
                 const sid = slotInput.value || '';
-                if (!courtIdVal || !dateVal || !sid) return;
+                const sids = selectedSlots.map(s => s.slotId).join(',') || sid;
+                if (!courtIdVal || !dateVal || !sids) return;
                 try {
-                    const r = await fetch(`/Courts/AvailableVouchers?courtId=${encodeURIComponent(courtIdVal)}&date=${encodeURIComponent(dateVal)}&slotId=${encodeURIComponent(sid)}&serviceAmount=${encodeURIComponent(svcTotal)}`);
+                    const r = await fetch(`/Courts/AvailableVouchers?courtId=${encodeURIComponent(courtIdVal)}&date=${encodeURIComponent(dateVal)}&slotId=${encodeURIComponent(sid)}&slotIds=${encodeURIComponent(sids)}&serviceAmount=${encodeURIComponent(svcTotal)}`);
                     if (r.ok) {
                         const data = await r.json();
                         renderVoucherSuggestions(Array.isArray(data) ? data : []);
@@ -902,49 +934,150 @@
 
             form.addEventListener('change', refreshState);
 
+            function syncSlotSelectionUi(customHint) {
+                const selectedIdSet = new Set(selectedSlots.map(s => s.slotId));
+                document.querySelectorAll('[data-slot-card]').forEach(card => {
+                    card.classList.toggle('is-selected', selectedIdSet.has(card.dataset.slotCard));
+                });
+                document.querySelectorAll('[data-open-booking]').forEach(btn => {
+                    const isSel = selectedIdSet.has(btn.dataset.slotId);
+                    btn.classList.toggle('btn-success', isSel);
+                    btn.classList.toggle('btn-primary', !isSel);
+                    btn.textContent = isSel ? '✓ Đã chọn (bấm để bỏ)' : 'Chọn khung giờ này →';
+                });
+
+                if (selectedSlots.length === 0) {
+                    multiBar?.classList.add('d-none');
+                    return;
+                }
+
+                const first = selectedSlots[0];
+                const last = selectedSlots[selectedSlots.length - 1];
+                const totalPrice = selectedSlots.reduce((acc, s) => acc + s.price, 0);
+                const totalDep = Math.min(totalPrice, selectedSlots.reduce((acc, s) => acc + s.deposit, 0));
+                const rangeText = selectedSlots.length > 1
+                    ? `${first.startLabel}–${last.endLabel} (${selectedSlots.length} khung)`
+                    : first.time;
+                if (multiRangeEl) multiRangeEl.textContent = rangeText;
+                if (multiPriceEl) multiPriceEl.textContent = totalDep > 0 && totalDep < totalPrice
+                    ? `${fmt(totalPrice)} · Cọc ${fmt(totalDep)}`
+                    : fmt(totalPrice);
+                if (multiHintEl) {
+                    multiHintEl.textContent = customHint
+                        || (selectedSlots.length >= MAX_SLOTS
+                            ? `Đã chọn tối đa ${MAX_SLOTS} khung giờ liền kề.`
+                            : 'Bấm thêm khung liền kề để gộp cùng đơn, hoặc bấm Tiếp tục đặt sân.');
+                }
+                multiBar?.classList.remove('d-none');
+            }
+
+            function openBookingModalForSelection() {
+                if (selectedSlots.length === 0) return;
+                const first = selectedSlots[0];
+                const last = selectedSlots[selectedSlots.length - 1];
+                currentPrice = selectedSlots.reduce((acc, s) => acc + s.price, 0);
+                currentDeposit = Math.min(currentPrice, selectedSlots.reduce((acc, s) => acc + s.deposit, 0));
+                selectedQtys.clear();
+                availableServices = [];
+                appliedVoucher = null;
+                voucherHiddenInput.value = '';
+                voucherInput.value = '';
+                clearVoucherBtn.classList.add('d-none');
+                setVoucherFeedback('', false);
+                voucherSuggestionsEl.innerHTML = '';
+                voucherSuggestionsEl.classList.add('d-none');
+                renderServicesList();
+
+                slotInput.value = first.slotId;
+                if (slotIdsInputsEl) {
+                    slotIdsInputsEl.innerHTML = '';
+                    for (const s of selectedSlots) {
+                        const hid = document.createElement('input');
+                        hid.type = 'hidden';
+                        hid.name = 'SlotIds';
+                        hid.value = s.slotId;
+                        slotIdsInputsEl.appendChild(hid);
+                    }
+                }
+                const rangeText = selectedSlots.length > 1
+                    ? `${first.startLabel}–${last.endLabel} (${selectedSlots.length} khung)`
+                    : first.time;
+                document.getElementById('bmTime').textContent = rangeText;
+                document.getElementById('bmPriceText').textContent = fmt(currentPrice);
+
+                const cocRadio = form.querySelector('input[name="bmScope"][value="COC"]');
+                const fullRadio = form.querySelector('input[name="bmScope"][value="FULL"]');
+                if (currentDeposit > 0 && currentDeposit < currentPrice && cocRadio) cocRadio.checked = true;
+                else if (fullRadio) fullRadio.checked = true;
+
+                const qrRadio = form.querySelector('input[name="bmMethod"][value="QR"]');
+                if (qrRadio) qrRadio.checked = true;
+
+                refreshState();
+                modal.show();
+
+                const courtIdVal = form.querySelector('input[name="CourtId"]')?.value || '';
+                const dateVal = form.querySelector('input[name="Date"]')?.value || '';
+                const sids = selectedSlots.map(s => s.slotId).join(',');
+                if (courtIdVal && dateVal && sids) {
+                    fetch(`/Courts/AvailableServices?courtId=${encodeURIComponent(courtIdVal)}&date=${encodeURIComponent(dateVal)}&slotId=${encodeURIComponent(first.slotId)}&slotIds=${encodeURIComponent(sids)}`)
+                        .then(r => r.ok ? r.json() : [])
+                        .then(data => {
+                            availableServices = Array.isArray(data) ? data : [];
+                            renderServicesList();
+                            refreshState();
+                            loadAvailableVouchers();
+                        })
+                        .catch(() => { loadAvailableVouchers(); });
+                }
+            }
+
+            multiClearBtn?.addEventListener('click', () => {
+                selectedSlots = [];
+                syncSlotSelectionUi();
+            });
+            multiContinueBtn?.addEventListener('click', openBookingModalForSelection);
+
             document.querySelectorAll('[data-open-booking]').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    currentPrice = Number(btn.dataset.price || 0);
-                    currentDeposit = Number(btn.dataset.deposit || 0);
-                    selectedQtys.clear();
-                    availableServices = [];
-                    appliedVoucher = null;
-                    voucherHiddenInput.value = '';
-                    voucherInput.value = '';
-                    clearVoucherBtn.classList.add('d-none');
-                    setVoucherFeedback('', false);
-                    voucherSuggestionsEl.innerHTML = '';
-                    voucherSuggestionsEl.classList.add('d-none');
-                    renderServicesList();
+                    const item = {
+                        slotId: btn.dataset.slotId || '',
+                        startMin: Number(btn.dataset.startMin || 0),
+                        endMin: Number(btn.dataset.endMin || 0),
+                        startLabel: btn.dataset.startLabel || '',
+                        endLabel: btn.dataset.endLabel || '',
+                        time: btn.dataset.time || '',
+                        price: Number(btn.dataset.price || 0),
+                        deposit: Number(btn.dataset.deposit || 0)
+                    };
+                    const idx = selectedSlots.findIndex(s => s.slotId === item.slotId);
+                    if (idx !== -1) {
+                        if (idx === 0) selectedSlots.shift();
+                        else if (idx === selectedSlots.length - 1) selectedSlots.pop();
+                        else selectedSlots = [item];
+                        syncSlotSelectionUi();
+                        return;
+                    }
 
-                    const sid = btn.dataset.slotId || '';
-                    slotInput.value = sid;
-                    document.getElementById('bmTime').textContent = btn.dataset.time || '';
-                    document.getElementById('bmPriceText').textContent = fmt(currentPrice);
+                    if (selectedSlots.length === 0) {
+                        selectedSlots = [item];
+                        syncSlotSelectionUi();
+                        return;
+                    }
 
-                    const cocRadio = form.querySelector('input[name="bmScope"][value="COC"]');
-                    const fullRadio = form.querySelector('input[name="bmScope"][value="FULL"]');
-                    if (currentDeposit > 0 && currentDeposit < currentPrice && cocRadio) cocRadio.checked = true;
-                    else if (fullRadio) fullRadio.checked = true;
-
-                    const qrRadio = form.querySelector('input[name="bmMethod"][value="QR"]');
-                    if (qrRadio) qrRadio.checked = true;
-
-                    refreshState();
-                    modal.show();
-
-                    const courtIdVal = form.querySelector('input[name="CourtId"]')?.value || '';
-                    const dateVal = form.querySelector('input[name="Date"]')?.value || '';
-                    if (courtIdVal && dateVal && sid) {
-                        fetch(`/Courts/AvailableServices?courtId=${encodeURIComponent(courtIdVal)}&date=${encodeURIComponent(dateVal)}&slotId=${encodeURIComponent(sid)}`)
-                            .then(r => r.ok ? r.json() : [])
-                            .then(data => {
-                                availableServices = Array.isArray(data) ? data : [];
-                                renderServicesList();
-                                refreshState();
-                                loadAvailableVouchers();
-                            })
-                            .catch(() => { loadAvailableVouchers(); });
+                    const first = selectedSlots[0];
+                    const last = selectedSlots[selectedSlots.length - 1];
+                    if (item.endMin === first.startMin || item.startMin === last.endMin) {
+                        if (selectedSlots.length >= MAX_SLOTS) {
+                            syncSlotSelectionUi(`Mỗi đơn chỉ gộp tối đa ${MAX_SLOTS} khung giờ liền kề.`);
+                            return;
+                        }
+                        if (item.endMin === first.startMin) selectedSlots.unshift(item);
+                        else selectedSlots.push(item);
+                        syncSlotSelectionUi();
+                    } else {
+                        selectedSlots = [item];
+                        syncSlotSelectionUi('Đã chuyển sang khung mới — chỉ có thể gộp các khung giờ liền kề.');
                     }
                 });
             });
