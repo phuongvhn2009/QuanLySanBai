@@ -13,7 +13,15 @@ var localSecretsPath = Path.GetFullPath(Path.Combine(builder.Environment.Content
 builder.Configuration.AddJsonFile(localSecretsPath, optional: true, reloadOnChange: true);
 builder.Configuration.AddEnvironmentVariables();
 builder.Configuration.AddCommandLine(cleanArgs);
-builder.Services.AddSignalR();
+var signalR = builder.Services.AddSignalR();
+var redisConnection = builder.Configuration.GetConnectionString("Redis");
+if (!string.IsNullOrWhiteSpace(redisConnection))
+{
+    signalR.AddStackExchangeRedis(redisConnection, o =>
+    {
+        o.Configuration.ChannelPrefix = StackExchange.Redis.RedisChannel.Literal("QuanLySanBai");
+    });
+}
 builder.Services.AddScoped<RealtimeUpdates>();
 
 // Add services to the container.

@@ -1,8 +1,20 @@
 # Trạng thái bàn giao
 
-Cập nhật: 2026-12-14, Asia/Saigon.
+Cập nhật: 2026-12-20, Asia/Saigon.
 
-## Cập nhật mới nhất (2026-12-14)
+## Cập nhật mới nhất (2026-12-20)
+
+- **Hoàn tất kiểm thử, xử lý tồn đọng kỹ thuật & hợp nhất `fix/audit-p0-all-roles` vào `master`**:
+  - Chạy lại toàn bộ `tests/Cluster4Checks` trên database tạm SQL Server `DESKTOP-DRNQBST` sau 2 commit `b52c3c4` và `a8c4f14` (gồm sửa lỗi P0/UI đa vai trò + đặt nhiều khung giờ liên tiếp): build **0 Warning(s), 0 Error(s)**, đạt **398/398 assertions (100%)**, database tạm đã dọn sạch.
+  - Chuyển `ConnectionStrings:DefaultConnection` (`Server=DESKTOP-DRNQBST`) sang `.local/secrets.json` và khôi phục `QuanLySanBai/appsettings.json` về mặc định `(localdb)\MSSQLLocalDB`.
+  - Bổ sung cấu hình **Redis backplane tùy chọn cho SignalR** (`Microsoft.AspNetCore.SignalR.StackExchangeRedis` `10.0.16`, không còn cảnh báo bảo mật) trong [Program.cs](../QuanLySanBai/Program.cs): chỉ kích hoạt khi có `ConnectionStrings:Redis`, giữ nguyên chạy đơn instance mặc định khi không cấu hình.
+  - Bổ sung hướng dẫn mở HTTPS tunnel cho SePay webhook local tại [docs/sepay-tunnel.md](../docs/sepay-tunnel.md).
+  - Bổ sung và chạy [tools/load-test.ps1](../tools/load-test.ps1) trên bản `Release` (`200` request, `concurrency=20`, `/` và `/Courts`): **`0` lỗi**, `33.98 req/s`, latency `avg=124.3 ms`, `p50=138.59 ms`, `p95=427.3 ms`, `p99=560.44 ms`, `max=756.45 ms` (`HTTP 200: 100`, `HTTP 302: 100`).
+  - Giới hạn còn lại duy nhất: chưa tích hợp SMS/Email OTP gateway ngoài.
+
+---
+
+## Cập nhật trước đó (2026-12-14)
 
 - **Hoàn thiện xử lý quá giờ không check-in (`VANG_MAT`), cấu hình bí mật local & commit `71d5140`**:
   - `HoldExpiryWorker` (`BookingService.Expire` -> `ProcessOverdueNoShowsAsync`) tự chuyển slot `DA_XAC_NHAN` quá giờ kết thúc mà chưa check-in thành `VANG_MAT`, hủy phòng ghép đang tuyển (`DANG_TUYEN`/`DU_NGUOI`), bỏ dịch vụ/đồ thuê và cọc đồ chưa nhận (chỉ giữ nợ tiền sân còn thiếu), trừ `10` điểm uy tín và đặt `BiKhoaDatSan = true` khi còn nợ.
