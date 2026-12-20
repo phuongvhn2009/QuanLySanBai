@@ -4,6 +4,10 @@ Cập nhật: 2026-12-20, Asia/Saigon.
 
 ## Cập nhật mới nhất (2026-12-20)
 
+- **Bổ sung cơ chế phục hồi & điều chỉnh điểm uy tín (`DiemUyTin`)**:
+  - Tự động cộng **`+2` điểm uy tín** (tối đa `100`) khi khách hoàn tất đơn hợp lệ (đã check-in, trả đủ tiền, hết giờ) tại `OperationService.Complete`, kèm thông báo in-app và gợi ý trên `/Bookings`.
+  - Bổ sung chức năng **Admin điều chỉnh/khôi phục điểm uy tín** (`UpdateReputation`) tại `/Admin/Management/Users` (modal có nút khôi phục nhanh `100`, bắt buộc lý do, gửi thông báo cho khách, ghi `Nhat_Ky_Vi_Pham` loại `ADMIN_DIEU_CHINH` nếu trừ điểm).
+  - Kiểm thử hồi quy `tests/Cluster4Checks`: build **0 Warning(s), 0 Error(s)**, đạt **402/402 assertions (100%)**.
 - **Hoàn tất kiểm thử, xử lý tồn đọng kỹ thuật & hợp nhất `fix/audit-p0-all-roles` vào `master`**:
   - Chạy lại toàn bộ `tests/Cluster4Checks` trên database tạm SQL Server `DESKTOP-DRNQBST` sau 2 commit `b52c3c4` và `a8c4f14` (gồm sửa lỗi P0/UI đa vai trò + đặt nhiều khung giờ liên tiếp): build **0 Warning(s), 0 Error(s)**, đạt **398/398 assertions (100%)**, database tạm đã dọn sạch.
   - Chuyển `ConnectionStrings:DefaultConnection` (`Server=DESKTOP-DRNQBST`) sang `.local/secrets.json` và khôi phục `QuanLySanBai/appsettings.json` về mặc định `(localdb)\MSSQLLocalDB`.

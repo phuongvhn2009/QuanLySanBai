@@ -135,7 +135,17 @@
                                                 <span class="role-label ms-1">Bạn</span>
                                             }
                                         </div>
-                                        <div class="small text-muted">ID #@u.Id · Uy tín @u.DiemUyTin</div>
+                                        <div class="small text-muted d-flex align-items-center flex-wrap gap-1 mt-1">
+                                            <span>ID #@u.Id</span>
+                                            <span>·</span>
+                                            <span class="sb-pill @(u.DiemUyTin >= 80 ? "sb-pill-success" : u.DiemUyTin >= 50 ? "sb-pill-pending" : "sb-pill-danger")">
+                                                Uy tín @u.DiemUyTin/100
+                                            </span>
+                                            @if (u.BiKhoaDatSan)
+                                            {
+                                                <span class="sb-pill sb-pill-danger">Khóa đặt sân</span>
+                                            }
+                                        </div>
                                     </div>
                                 </div>
                             </td>
@@ -168,23 +178,34 @@
                                 </span>
                             </td>
                             <td data-label="Thao tác" class="text-end sb-mobile-action-cell">
-                                @if (u.Id != actor)
-                                {
-                                    <form asp-action="SetActive" method="post" class="m-0" data-confirm="@(u.TrangThai ? $"Khóa tài khoản {u.HoVaTen}? Người dùng sẽ bị đăng xuất và không thể đăng nhập." : $"Mở khóa để tài khoản {u.HoVaTen} đăng nhập lại?")">
-                                        <input name="id" value="@u.Id" type="hidden" />
-                                        <input name="active" value="@((!u.TrangThai).ToString().ToLowerInvariant())" type="hidden" />
-                                        <input name="search" value="@search" type="hidden" />
-                                        <input name="status" value="@statusFilter" type="hidden" />
-                                        <input name="role" value="@roleFilter" type="hidden" />
-                                        <button class="btn btn-sm @(u.TrangThai ? "btn-outline-danger" : "btn-outline-primary")">
-                                            @(u.TrangThai ? "Khóa tài khoản" : "Mở khóa")
-                                        </button>
-                                    </form>
-                                }
-                                else
-                                {
-                                    <span class="text-muted small">Đang đăng nhập</span>
-                                }
+                                <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#reputationModal"
+                                            data-user-id="@u.Id"
+                                            data-user-name="@u.HoVaTen"
+                                            data-user-score="@u.DiemUyTin">
+                                        Uy tín
+                                    </button>
+                                    @if (u.Id != actor)
+                                    {
+                                        <form asp-action="SetActive" method="post" class="m-0" data-confirm="@(u.TrangThai ? $"Khóa tài khoản {u.HoVaTen}? Người dùng sẽ bị đăng xuất và không thể đăng nhập." : $"Mở khóa để tài khoản {u.HoVaTen} đăng nhập lại?")">
+                                            <input name="id" value="@u.Id" type="hidden" />
+                                            <input name="active" value="@((!u.TrangThai).ToString().ToLowerInvariant())" type="hidden" />
+                                            <input name="search" value="@search" type="hidden" />
+                                            <input name="status" value="@statusFilter" type="hidden" />
+                                            <input name="role" value="@roleFilter" type="hidden" />
+                                            <button class="btn btn-sm @(u.TrangThai ? "btn-outline-danger" : "btn-outline-primary")">
+                                                @(u.TrangThai ? "Khóa tài khoản" : "Mở khóa")
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small align-self-center ms-1">Đang đăng nhập</span>
+                                    }
+                                </div>
                             </td>
                         </tr>
                     }
@@ -193,3 +214,74 @@
         </div>
     }
 </div>
+
+<div class="modal fade" id="reputationModal" tabindex="-1" aria-labelledby="reputationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form asp-action="UpdateReputation" method="post">
+                <div class="modal-header border-0 pb-1">
+                    <h2 class="modal-title h5 fw-bold m-0" id="reputationModalLabel">Điều chỉnh điểm uy tín</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body pt-2">
+                    <input type="hidden" name="id" id="repUserId" />
+                    <input type="hidden" name="search" value="@search" />
+                    <input type="hidden" name="status" value="@statusFilter" />
+                    <input type="hidden" name="role" value="@roleFilter" />
+                    <p class="small text-muted mb-3">
+                        Tài khoản: <strong id="repUserName"></strong> · Điểm hiện tại: <strong id="repCurrentScore"></strong>/100
+                    </p>
+                    <div class="mb-3">
+                        <label for="repScoreInput" class="form-label small fw-semibold">Điểm uy tín mới (0 – 100)</label>
+                        <div class="d-flex gap-2">
+                            <input type="number" id="repScoreInput" name="score" class="form-control" min="0" max="100" required />
+                            <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" id="repRestoreFullBtn">Khôi phục 100</button>
+                        </div>
+                    </div>
+                    <div class="mb-0">
+                        <label for="repReasonInput" class="form-label small fw-semibold">Lý do điều chỉnh</label>
+                        <textarea id="repReasonInput" name="reason" class="form-control" rows="2" maxlength="300" required placeholder="VD: Xác minh sự cố khách quan, hoàn điểm uy tín..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Lưu điểm uy tín</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (() => {
+        const modal = document.getElementById('reputationModal');
+        if (!modal) return;
+        const userIdInput = document.getElementById('repUserId');
+        const userNameEl = document.getElementById('repUserName');
+        const currentScoreEl = document.getElementById('repCurrentScore');
+        const scoreInput = document.getElementById('repScoreInput');
+        const reasonInput = document.getElementById('repReasonInput');
+        const restoreBtn = document.getElementById('repRestoreFullBtn');
+
+        modal.addEventListener('show.bs.modal', (event) => {
+            const btn = event.relatedTarget;
+            if (!btn) return;
+            userIdInput.value = btn.getAttribute('data-user-id') || '';
+            userNameEl.textContent = btn.getAttribute('data-user-name') || '';
+            const current = btn.getAttribute('data-user-score') || '100';
+            currentScoreEl.textContent = current;
+            scoreInput.value = current;
+            reasonInput.value = '';
+        });
+
+        restoreBtn?.addEventListener('click', () => {
+            scoreInput.value = '100';
+            if (!reasonInput.value.trim()) {
+                reasonInput.value = 'Khôi phục điểm uy tín sau khi xác minh';
+            }
+            reasonInput.focus();
+        });
+    })();
+</script>
+}

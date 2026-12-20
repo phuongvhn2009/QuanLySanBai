@@ -650,8 +650,50 @@ public static class ExtendedRegressionChecks
             var completed = await db.DonDatSans.Include(d => d.ChiTietDatSans).AsNoTracking().SingleAsync(d => d.Id == multiOrderId);
             Check(completed.TrangThai == "HOAN_THANH" && completed.ChiTietDatSans.Count(c => c.TrangThaiSlot == "HOAN_THANH") == 2,
                 "MultiSlot: Complete after last slot finishes transitions all slots to HOAN_THANH");
+
+            var recoveredCust = await db.NguoiDungs.AsNoTracking().SingleAsync(u => u.Id == customer);
+            Check(recoveredCust.DiemUyTin == 92,
+                "Reputation: Valid completed order automatically recovers +2 reputation (90 -> 92)");
+        }
+
+        // =========================================================================
+        // 8. Admin Reputation Adjustment & Validation
+        // =========================================================================
+        await using (var db = new QuanLySanBaiContext(options))
+        {
+            var notifSvc = new NotificationService(db, Microsoft.Extensions.Logging.Abstractions.NullLogger<NotificationService>.Instance);
+            var adminMgmt = new QuanLySanBai.Areas.Admin.Controllers.ManagementController(db, notifications: notifSvc)
+            {
+                TempData = new Microsoft.AspNetCore.Mvc.ViewFeatures.TempDataDictionary(
+                    new Microsoft.AspNetCore.Http.DefaultHttpContext(),
+                    new StubTempDataProvider())
+            };
+
+            await adminMgmt.UpdateReputation(customer, 120, "Vượt giới hạn");
+            await adminMgmt.UpdateReputation(customer, 100, "   ");
+            var unchanged = await db.NguoiDungs.AsNoTracking().SingleAsync(u => u.Id == customer);
+            Check(unchanged.DiemUyTin == 92,
+                "Reputation: Admin UpdateReputation rejects out-of-range score and empty reason");
+
+            await adminMgmt.UpdateReputation(customer, 100, "Xác minh sự cố khách quan, hoàn điểm");
+            var restored = await db.NguoiDungs.AsNoTracking().SingleAsync(u => u.Id == customer);
+            Check(restored.DiemUyTin == 100,
+                "Reputation: Admin restores customer reputation to 100/100");
+
+            await adminMgmt.UpdateReputation(customer, 85, "Vi phạm nội quy sân");
+            var deducted = await db.NguoiDungs.AsNoTracking().SingleAsync(u => u.Id == customer);
+            var adminViolation = await db.NhatKyViPhams.AsNoTracking()
+                .SingleOrDefaultAsync(v => v.NguoiDungId == customer && v.LoaiViPham == "ADMIN_DIEU_CHINH");
+            Check(deducted.DiemUyTin == 85 && adminViolation is not null && adminViolation.DiemUyTinBiTru == 15,
+                "Reputation: Admin deduction updates score to 85 and logs ADMIN_DIEU_CHINH (-15)");
         }
 
         return count;
+    }
+
+    private sealed class StubTempDataProvider : Microsoft.AspNetCore.Mvc.ViewFeatures.ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(Microsoft.AspNetCore.Http.HttpContext context) => new Dictionary<string, object>();
+        public void SaveTempData(Microsoft.AspNetCore.Http.HttpContext context, IDictionary<string, object> values) { }
     }
 }

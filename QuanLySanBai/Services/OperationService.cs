@@ -242,6 +242,8 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
         long? customerId = null;
         string orderCode = "";
         string slotSummary = "";
+        int reputationRecovered = 0;
+        int newReputation = 100;
         await Locked(async()=>
         {
             var d=await Load(f.Id);await Require(actor,d.CoSoId,"CHECK_IN");Version(d,f.Version);
@@ -252,6 +254,18 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             if(await Paid(d.Id)<OrderFinance.GrandTotalDue(d)) throw new BusinessException("Chưa thu đủ tiền (bao gồm dịch vụ và cọc đồ thuê nếu có).");
             if(rentals is not null) await rentals.CompleteRentalsAndDepositAsync(d, actor, confirmRentalsReturned, depositRefundMethod, now);
             Transition(d,"HOAN_THANH","HOAN_THANH",now);
+            if (d.NguoiDungId.HasValue)
+            {
+                var customer = await db.NguoiDungs.SingleOrDefaultAsync(u => u.Id == d.NguoiDungId.Value);
+                if (customer is not null && customer.DiemUyTin < 100)
+                {
+                    var before = customer.DiemUyTin;
+                    customer.DiemUyTin = Math.Min(100, before + 2);
+                    customer.NgayCapNhat = now;
+                    reputationRecovered = customer.DiemUyTin - before;
+                    newReputation = customer.DiemUyTin;
+                }
+            }
             orderId = d.Id;
             customerId = d.NguoiDungId;
             orderCode = d.MaDatSan;
@@ -263,10 +277,13 @@ public class OperationService(QuanLySanBaiContext db,AccessService access,TimePr
             await updates.PaymentChanged(orderId, customerId);
         if (notifications is not null && customerId.HasValue)
         {
+            var repNote = reputationRecovered > 0
+                ? $" Bạn được cộng +{reputationRecovered} điểm uy tín (hiện tại {newReputation}/100)."
+                : "";
             await notifications.TaoThongBaoAsync(
                 customerId.Value,
                 $"Hoàn tất buổi chơi #{orderCode}",
-                $"Đơn {orderCode} tại {slotSummary} đã kết thúc và hoàn tất. Cảm ơn bạn đã sử dụng dịch vụ!",
+                $"Đơn {orderCode} tại {slotSummary} đã kết thúc và hoàn tất.{repNote} Cảm ơn bạn đã sử dụng dịch vụ!",
                 NotificationTypes.HoanTat,
                 $"/Bookings/Details/{orderId}",
                 $"NOTIF:ORDER_COMPLETED:{orderId}",

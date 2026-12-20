@@ -2,10 +2,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QuanLySanBai.Data;
+using QuanLySanBai.Models.Entities;
 using QuanLySanBai.Services;
 namespace QuanLySanBai.Areas.Admin.Controllers;
 [Area("Admin"), Authorize(Roles = "ADMIN")]
-public class ManagementController(QuanLySanBaiContext db, RealtimeUpdates? updates = null) : Controller
+public class ManagementController(QuanLySanBaiContext db, RealtimeUpdates? updates = null, INotificationService? notifications = null) : Controller
 {
     public async Task<IActionResult> Users(string? search, string? status, string? role)
     {
@@ -51,6 +52,67 @@ public class ManagementController(QuanLySanBaiContext db, RealtimeUpdates? updat
         TempData["SuccessMessage"] = active
             ? $"Đã mở khóa tài khoản {user.HoVaTen} ({user.SoDienThoai})."
             : $"Đã khóa tài khoản {user.HoVaTen} ({user.SoDienThoai}).";
+        return RedirectToAction(nameof(Users), new { search, status, role });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> UpdateReputation(long id, int score, string? reason, string? search = null, string? status = null, string? role = null)
+    {
+        if (score is < 0 or > 100)
+        {
+            TempData["ErrorMessage"] = "Điểm uy tín phải nằm trong khoảng từ 0 đến 100.";
+            return RedirectToAction(nameof(Users), new { search, status, role });
+        }
+
+        var cleanReason = reason?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(cleanReason) || cleanReason.Length > 300)
+        {
+            TempData["ErrorMessage"] = "Vui lòng nhập lý do điều chỉnh uy tín (tối đa 300 ký tự).";
+            return RedirectToAction(nameof(Users), new { search, status, role });
+        }
+
+        var user = await db.NguoiDungs.FindAsync(id);
+        if (user is null) return NotFound();
+
+        if (user.DiemUyTin == score)
+        {
+            TempData["SuccessMessage"] = $"Điểm uy tín của {user.HoVaTen} hiện đã là {score}/100.";
+            return RedirectToAction(nameof(Users), new { search, status, role });
+        }
+
+        var now = VietnamTime.Now;
+        var oldScore = user.DiemUyTin;
+        user.DiemUyTin = score;
+        user.NgayCapNhat = now;
+
+        if (score < oldScore)
+        {
+            db.NhatKyViPhams.Add(new NhatKyViPham
+            {
+                NguoiDungId = user.Id,
+                LoaiViPham = "ADMIN_DIEU_CHINH",
+                DiemUyTinBiTru = oldScore - score,
+                NoiDungViPham = $"Quản trị viên điều chỉnh uy tín ({oldScore} → {score}): {cleanReason}",
+                NgayGhiNhan = now
+            });
+        }
+
+        await db.SaveChangesAsync();
+
+        if (notifications is not null)
+        {
+            await notifications.TaoThongBaoAsync(
+                user.Id,
+                "Điểm uy tín đã được cập nhật",
+                $"Quản trị viên đã điều chỉnh điểm uy tín của bạn từ {oldScore}/100 thành {score}/100. Lý do: {cleanReason}.",
+                NotificationTypes.HeThong,
+                "/Bookings",
+                $"NOTIF:ADMIN_REP:{user.Id}:{now:yyyyMMddHHmmssfff}",
+                user.Id,
+                "NGUOI_DUNG");
+        }
+
+        TempData["SuccessMessage"] = $"Đã cập nhật điểm uy tín của {user.HoVaTen} ({oldScore} → {score}/100).";
         return RedirectToAction(nameof(Users), new { search, status, role });
     }
 
