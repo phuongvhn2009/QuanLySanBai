@@ -158,8 +158,31 @@ public class ConfigurationController(QuanLySanBaiContext db, FacilityService ser
     [HttpPost] public async Task<IActionResult> Price(PriceForm model) { if(!ModelState.IsValid) return Invalid(); await service.AddPrice(Actor,model); TempData["SuccessMessage"] = "Đã lưu bảng giá thành công."; return RedirectToAction(nameof(Index), new { id = model.FacilityId }); }
     [HttpPost] public async Task<IActionResult> StopPrice(long facilityId,long id) { await service.StopPrice(Actor,facilityId,id); TempData["SuccessMessage"] = "Đã tạm tắt mức giá. Dòng giá cũ vẫn được giữ để đối soát đơn trước đó."; return RedirectToAction(nameof(Index), new { id = facilityId }); }
     [HttpPost] public async Task<IActionResult> ResumePrice(long facilityId,long id) { await service.ResumePrice(Actor,facilityId,id); TempData["SuccessMessage"] = "Đã bật áp dụng lại mức giá thành công."; return RedirectToAction(nameof(Index), new { id = facilityId }); }
-    [HttpGet] public async Task<IActionResult> Policy(long facilityId) { await service.Owned(Actor,facilityId); return View(new PolicyForm { FacilityId=facilityId }); }
-    [HttpPost] public async Task<IActionResult> Policy(PolicyForm model) { if(!ModelState.IsValid) return View(model); await service.AddPolicy(Actor,model); return Done(model.FacilityId); }
+    [HttpGet] public async Task<IActionResult> Policy(long facilityId)
+    {
+        await service.Owned(Actor, facilityId);
+        var today = VietnamTime.Today;
+        var latestFiniteEnd = await db.ChinhSachHuyDois.AsNoTracking()
+            .Where(p => p.CoSoId == facilityId && p.NgayHieuLucDen != null)
+            .MaxAsync(p => (DateOnly?)p.NgayHieuLucDen);
+        var suggestedFrom = latestFiniteEnd is DateOnly end && end >= today ? end.AddDays(1) : today;
+        return View(new PolicyForm { FacilityId = facilityId, From = suggestedFrom });
+    }
+    [HttpPost] public async Task<IActionResult> Policy(PolicyForm model)
+    {
+        if (!ModelState.IsValid) return View(model);
+        try
+        {
+            await service.AddPolicy(Actor, model);
+            TempData["SuccessMessage"] = "Đã lưu chính sách hủy/đổi mới.";
+            return RedirectToAction(nameof(Index), new { id = model.FacilityId, tab = "policies" });
+        }
+        catch (BusinessException ex)
+        {
+            ModelState.AddModelError("", ex.Message);
+            return View(model);
+        }
+    }
     [HttpPost] public async Task<IActionResult> ClosePolicy(long facilityId,long id,DateOnly until) { if(!ModelState.IsValid) return Invalid(); await service.ClosePolicy(Actor,facilityId,id,until); return Done(facilityId); }
     [HttpPost] public async Task<IActionResult> Lock(LockForm model) { if(!ModelState.IsValid) return Invalid(); await service.AddLock(Actor,model); return Done(model.FacilityId); }
     [HttpPost] public async Task<IActionResult> CancelLock(long facilityId,long id) { await service.CancelLock(Actor,facilityId,id); return Done(facilityId); }
