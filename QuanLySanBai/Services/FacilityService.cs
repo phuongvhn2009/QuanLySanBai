@@ -64,10 +64,13 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
     public async Task SaveCourt(long actor, CourtForm form)
     {
         await Owned(actor, form.FacilityId);
+        var trimmedName = form.Name.Trim();
+        if (await db.Sans.AnyAsync(s => s.CoSoId == form.FacilityId && s.Id != form.Id && s.TenSan == trimmedName))
+            throw new BusinessException("Tên sân này đã tồn tại trong cơ sở. Vui lòng chọn tên khác.");
         if (!await db.LoaiSans.AnyAsync(t => t.Id == form.TypeId && t.MonTheThao.TrangThai)) throw new BusinessException("Loại sân/môn thể thao không hoạt động.");
         var court = form.Id == 0 ? new San { CoSoId = form.FacilityId, NgayTao = VietnamTime.Now } : await db.Sans.SingleOrDefaultAsync(s => s.Id == form.Id && s.CoSoId == form.FacilityId) ?? throw new FacilityAccessException();
         if (form.Id == 0) db.Sans.Add(court);
-        court.TenSan = form.Name.Trim(); court.LoaiSanId = form.TypeId; court.DangHoatDong = form.Active; court.DangBaoTri = form.Maintenance; court.NgayCapNhat = VietnamTime.Now;
+        court.TenSan = trimmedName; court.LoaiSanId = form.TypeId; court.DangHoatDong = form.Active; court.DangBaoTri = form.Maintenance; court.NgayCapNhat = VietnamTime.Now;
         await db.SaveChangesAsync();
     }
     public async Task DeleteCourt(long actor, long facilityId, long id)
@@ -76,12 +79,12 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
         var court = await db.Sans.SingleOrDefaultAsync(s => s.Id == id && s.CoSoId == facilityId) ?? throw new FacilityAccessException();
         var inUse = await db.ChiTietDatSans.AnyAsync(c => c.SanId == id)
             || await db.LichDatCoDinhs.AnyAsync(r => r.SanId == id)
-            || await db.YeuCauDoiLiches.AnyAsync(y => y.SanMoiId == id)
-            || await db.BaoCaoHieuSuatSans.AnyAsync(b => b.SanId == id);
+            || await db.YeuCauDoiLiches.AnyAsync(y => y.SanMoiId == id);
         if (inUse)
             throw new BusinessException("Sân đã phát sinh đơn đặt hoặc dữ liệu lịch sử, không thể xóa. Hãy tắt 'Đang hoạt động' để ẩn sân.");
 
         await using var tx = await db.Database.BeginTransactionAsync();
+        await db.BaoCaoHieuSuatSans.Where(b => b.SanId == id).ExecuteDeleteAsync();
         await db.HinhAnhSans.Where(h => h.SanId == id).ExecuteDeleteAsync();
         await db.BangGia.Where(b => b.SanId == id).ExecuteDeleteAsync();
         await db.LichKhoaSans.Where(l => l.SanId == id).ExecuteDeleteAsync();

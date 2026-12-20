@@ -39,9 +39,8 @@ public class ConfigurationController(QuanLySanBaiContext db, FacilityService ser
         }
         return RedirectToAction("Index", "Home", new { area = "CoSo" });
     }
-    [HttpGet] public async Task<IActionResult> Court(long facilityId, long id=0)
+    private async Task<QuanLySanBai.Models.Entities.San?> PopulateCourtViewBag(long facilityId, long id)
     {
-        await service.Owned(Actor,facilityId);
         var types = await db.LoaiSans.Include(t=>t.MonTheThao).Where(t=>t.MonTheThao.TrangThai).ToListAsync();
         ViewBag.Types = types;
         ViewBag.MaxImages = courtImages.Options.MaxImagesPerCourt;
@@ -50,14 +49,40 @@ public class ConfigurationController(QuanLySanBaiContext db, FacilityService ser
         {
             ViewBag.CourtImages = new List<QuanLySanBai.Models.Entities.HinhAnhSan>();
             ViewBag.DefaultTypeImage = CourtImageResolver.ForCourtType(types.FirstOrDefault());
-            return View(new CourtForm { FacilityId=facilityId });
+            return null;
         }
         var s=await db.Sans.Include(x=>x.LoaiSan).ThenInclude(t=>t.MonTheThao).SingleOrDefaultAsync(s=>s.Id==id && s.CoSoId==facilityId) ?? throw new FacilityAccessException();
         ViewBag.CourtImages = await courtImages.ListForOwnerAsync(Actor, facilityId, id);
         ViewBag.DefaultTypeImage = CourtImageResolver.ForCourtType(s.LoaiSan, s.LoaiSan.MonTheThao);
+        return s;
+    }
+    [HttpGet] public async Task<IActionResult> Court(long facilityId, long id=0)
+    {
+        await service.Owned(Actor,facilityId);
+        var s = await PopulateCourtViewBag(facilityId, id);
+        if (s is null) return View(new CourtForm { FacilityId=facilityId });
         return View(new CourtForm { Id=id, FacilityId=facilityId, Name=s.TenSan, TypeId=s.LoaiSanId, Active=s.DangHoatDong, Maintenance=s.DangBaoTri });
     }
-    [HttpPost] public async Task<IActionResult> Court(CourtForm model) { if(!ModelState.IsValid) return Invalid(); await service.SaveCourt(Actor,model); return Done(model.FacilityId); }
+    [HttpPost] public async Task<IActionResult> Court(CourtForm model)
+    {
+        if (!ModelState.IsValid)
+        {
+            await service.Owned(Actor, model.FacilityId);
+            await PopulateCourtViewBag(model.FacilityId, model.Id);
+            return View(model);
+        }
+        try
+        {
+            await service.SaveCourt(Actor, model);
+            return Done(model.FacilityId);
+        }
+        catch (BusinessException ex)
+        {
+            ModelState.AddModelError("", ex.Message);
+            await PopulateCourtViewBag(model.FacilityId, model.Id);
+            return View(model);
+        }
+    }
     [HttpPost]
     public async Task<IActionResult> DeleteCourt(long facilityId, long id)
     {
