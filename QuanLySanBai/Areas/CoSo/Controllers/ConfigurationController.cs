@@ -25,6 +25,20 @@ public class ConfigurationController(QuanLySanBaiContext db, FacilityService ser
         return View(new FacilityForm { Id=c.Id, Name=c.TenCoSo, Address=c.DiaChi, Phone=c.SoDienThoaiHotline, Open=c.GioMoCua, Close=c.GioDongCua, Active=c.DangHoatDong });
     }
     [HttpPost] public async Task<IActionResult> Facility(FacilityForm model) { if(!ModelState.IsValid) return View(model); await service.SaveFacility(Actor,model); return RedirectToAction("Index","Home",new { area="CoSo" }); }
+    [HttpPost]
+    public async Task<IActionResult> DeleteFacility(long id)
+    {
+        try
+        {
+            await service.DeletePendingFacility(Actor, id);
+            TempData["SuccessMessage"] = "Đã hủy đơn đăng ký cơ sở.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction("Index", "Home", new { area = "CoSo" });
+    }
     [HttpGet] public async Task<IActionResult> Court(long facilityId, long id=0)
     {
         await service.Owned(Actor,facilityId);

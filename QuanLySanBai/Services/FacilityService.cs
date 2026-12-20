@@ -17,7 +17,9 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
         if (!VietnamTime.ValidHours(form.Open, form.Close)) throw new BusinessException("Khoảng giờ mở cửa không hợp lệ.");
         if (string.IsNullOrWhiteSpace(form.Name) || string.IsNullOrWhiteSpace(form.Address)) throw new BusinessException("Nhập tên và địa chỉ cơ sở.");
         var phone = string.IsNullOrWhiteSpace(form.Phone) ? null : form.Phone.Trim();
-        if (phone is not null && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^0[0-9]{8,10}$"))
+        if (phone is null)
+            throw new BusinessException("Vui lòng nhập số điện thoại hotline.");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"^0[0-9]{8,10}$"))
             throw new BusinessException("Hotline chỉ gồm 9-11 chữ số, bắt đầu bằng 0.");
         await using var tx = await db.Database.BeginTransactionAsync();
         var c = form.Id == 0 ? new CoSo { ChuSoHuuId = actor, TrangThaiDuyet = "CHO_DUYET", NgayTao = VietnamTime.Now } : await Owned(actor, form.Id, registrationOnly: true);
@@ -39,6 +41,25 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
             foreach(var userId in users.Append(actor).Distinct()) await updates.Permissions(userId);
         }
         return c.Id;
+    }
+    public async Task DeletePendingFacility(long actor, long id)
+    {
+        var c = await Owned(actor, id, registrationOnly: true);
+        if (c.TrangThaiDuyet == "DA_DUYET")
+            throw new BusinessException("Không thể xóa cơ sở đã được duyệt.");
+        var hasData = await db.Sans.AnyAsync(s => s.CoSoId == id)
+            || await db.DonDatSans.AnyAsync(d => d.CoSoId == id);
+        if (hasData)
+            throw new BusinessException("Cơ sở đã phát sinh dữ liệu sân hoặc đơn đặt, không thể hủy.");
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var memberIds = await db.ThanhVienCoSos.Where(m => m.CoSoId == id).Select(m => m.Id).ToListAsync();
+        if (memberIds.Count > 0)
+            await db.PhanQuyenThanhViens.Where(p => memberIds.Contains(p.ThanhVienCoSoId)).ExecuteDeleteAsync();
+        await db.ThanhVienCoSos.Where(m => m.CoSoId == id).ExecuteDeleteAsync();
+        db.CoSos.Remove(c);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
     public async Task SaveCourt(long actor, CourtForm form)
     {

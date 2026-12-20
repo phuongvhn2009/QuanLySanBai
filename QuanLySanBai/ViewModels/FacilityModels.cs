@@ -7,7 +7,7 @@ public class FacilityForm
     public long Id { get; set; }
     [Required(ErrorMessage = "Vui lòng nhập tên cơ sở."), StringLength(150, ErrorMessage = "Tên cơ sở tối đa 150 ký tự."), Display(Name="Tên cơ sở")] public string Name { get; set; } = "";
     [Required(ErrorMessage = "Vui lòng nhập địa chỉ cơ sở."), StringLength(255, ErrorMessage = "Địa chỉ tối đa 255 ký tự."), Display(Name="Địa chỉ")] public string Address { get; set; } = "";
-    [RegularExpression(@"^0[0-9]{8,10}$", ErrorMessage = "Hotline chỉ gồm 9-11 chữ số, bắt đầu bằng 0."), StringLength(20, ErrorMessage = "Hotline tối đa 20 ký tự."), Display(Name="Hotline")] public string? Phone { get; set; }
+    [Required(ErrorMessage = "Vui lòng nhập số điện thoại hotline."), RegularExpression(@"^0[0-9]{8,10}$", ErrorMessage = "Hotline chỉ gồm 9-11 chữ số, bắt đầu bằng 0."), StringLength(20, ErrorMessage = "Hotline tối đa 20 ký tự."), Display(Name="Hotline")] public string? Phone { get; set; }
     [Display(Name="Giờ mở cửa")] public TimeOnly Open { get; set; } = new(6,0);
     [Display(Name="Giờ đóng cửa (00:00 = 24:00)")] public TimeOnly Close { get; set; } = new(22,0);
     [Display(Name="Đang hoạt động")] public bool Active { get; set; } = true;

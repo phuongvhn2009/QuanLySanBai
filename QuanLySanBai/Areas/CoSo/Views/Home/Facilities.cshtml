@@ -143,7 +143,13 @@
                     {
                         <div class="p-3 rounded-3 bg-light border d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <p class="small text-muted mb-0">@(c.TrangThaiDuyet == "TU_CHOI" ? "Đơn đăng ký chưa được chấp thuận. Bạn có thể cập nhật hồ sơ và gửi duyệt lại." : "Đơn đăng ký đang chờ Admin xét duyệt.")</p>
-                            <a class="btn btn-outline-primary btn-sm" asp-controller="Configuration" asp-action="Facility" asp-route-id="@c.Id">Xem / cập nhật đơn đăng ký</a>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <a class="btn btn-outline-primary btn-sm" asp-controller="Configuration" asp-action="Facility" asp-route-id="@c.Id">Xem / cập nhật đơn đăng ký</a>
+                                @if (c.ChuSoHuuId == actor)
+                                {
+                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="openDeleteFacilityModal(@c.Id, '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(c.TenCoSo)')">Hủy đăng ký</button>
+                                }
+                            </div>
                         </div>
                     }
                     else
@@ -278,3 +284,40 @@
         </div>
     }
 </div>
+
+<div class="modal fade" id="deleteFacilityModal" tabindex="-1" aria-labelledby="deleteFacilityModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-danger" id="deleteFacilityModalLabel">Xác nhận hủy đơn đăng ký</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">Bạn có chắc chắn muốn hủy đơn đăng ký cơ sở <strong id="deleteFacilityName"></strong> không?</p>
+                <div class="alert alert-warning small mb-0">
+                    Đơn đăng ký sẽ bị xóa khỏi danh sách chờ duyệt và không thể hoàn tác.
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                <form asp-controller="Configuration" asp-action="DeleteFacility" method="post" class="m-0">
+                    <input type="hidden" name="id" id="deleteFacilityId" value="" />
+                    <button type="submit" class="btn btn-danger">Xác nhận hủy</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openDeleteFacilityModal(facilityId, facilityName) {
+            document.getElementById('deleteFacilityId').value = facilityId;
+            document.getElementById('deleteFacilityName').textContent = facilityName || '';
+            const el = document.getElementById('deleteFacilityModal');
+            if (window.bootstrap?.Modal && el) {
+                bootstrap.Modal.getOrCreateInstance(el).show();
+            }
+        }
+    </script>
+}

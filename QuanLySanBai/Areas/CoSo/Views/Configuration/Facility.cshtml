@@ -33,7 +33,7 @@
 
             <div class="mb-3">
                 <label asp-for="Phone" class="form-label small fw-semibold"></label>
-                <input asp-for="Phone" type="tel" inputmode="numeric" maxlength="11" pattern="0[0-9]{8,10}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="form-control" placeholder="VD: 0901234567" />
+                <input asp-for="Phone" type="tel" inputmode="numeric" maxlength="11" pattern="0[0-9]{8,10}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="form-control" placeholder="VD: 0901234567" required />
             </div>
 
             <div class="row g-3 mb-3">
