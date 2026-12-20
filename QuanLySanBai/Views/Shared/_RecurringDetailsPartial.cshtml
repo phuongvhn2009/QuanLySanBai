@@ -17,25 +17,34 @@
     var activePaidAmt = activeMoneySessions.Sum(x => x.DaThanhToan);
     var activeRemainAmt = Math.Max(0m, activeTotalAmt - activePaidAmt);
     var firstPendingOrder = pendingSessions.FirstOrDefault();
+    var today = VietnamTime.Today;
+    var isEffectiveActive = s.DangKichHoat && (s.SoDonHoatDong > 0 || (s.TongSoDon == 0 && s.NgayKetThuc >= today));
+    var badgeText = !s.DangKichHoat ? "Đã tắt / Hủy"
+        : isEffectiveActive ? "Đang hoạt động"
+        : s.NgayKetThuc < today ? "Đã kết thúc"
+        : "Đã hủy / Hết hạn";
+    var badgeClass = !s.DangKichHoat ? "sb-pill-danger"
+        : isEffectiveActive ? "sb-pill-success"
+        : "sb-pill-neutral";
 }
 
 <div class="page-heading mb-4">
     <div>
         <a href="@backUrl" class="small text-decoration-none">← Danh sách lịch cố định</a>
         <div class="d-flex align-items-center gap-2 flex-wrap mt-1">
-            <h1 class="m-0">Chuỗi lịch <span class="sb-voucher-code-badge ms-1">#@s.MaNhom</span></h1>
-            <span class="sb-pill @(s.DangKichHoat ? "sb-pill-success" : "sb-pill-neutral")">@(s.DangKichHoat ? "Đang kích hoạt" : "Đã tắt / Hủy")</span>
+            <h1 class="m-0">Gói lịch cố định <span class="sb-voucher-code-badge ms-1">#@s.MaNhom</span></h1>
+            <span class="sb-pill @badgeClass">@badgeText</span>
         </div>
         <p class="text-muted mb-0 mt-1">
             <strong>@s.TenCoSo · @s.TenSan</strong> · @daysText · @VietnamTime.FormatSlot(s.GioBatDau, s.GioKetThuc) · @s.NgayBatDau.ToString("dd/MM/yyyy") → @s.NgayKetThuc.ToString("dd/MM/yyyy")
         </p>
     </div>
-    @if (s.DangKichHoat && Model.CanGenerateMissing)
+    @if (s.DangKichHoat && s.NgayKetThuc >= today && Model.CanGenerateMissing)
     {
         <form action="@($"{basePath}/GenerateMissing")" method="post" class="m-0">
             @Html.AntiForgeryToken()
             <input type="hidden" name="maNhom" value="@s.MaNhom" />
-            <button type="submit" class="btn btn-outline-primary btn-sm">Kiểm tra &amp; sinh buổi thiếu</button>
+            <button type="submit" class="btn btn-outline-primary btn-sm">Cập nhật buổi còn thiếu</button>
         </form>
     }
 </div>
@@ -106,21 +115,29 @@
                 </div>
                 @if (!Model.IsStaffView && Model.WalletBalance < Model.PendingDepositTotal)
                 {
+                    var missingDeposit = decimal.Ceiling(Model.PendingDepositTotal - Model.WalletBalance);
                     <div class="small text-danger mt-1">
-                        Số dư ví hiện tại (@Model.WalletBalance.ToString("N0") đ) chưa đủ thanh toán cọc toàn chuỗi. <a href="/Wallet" class="fw-semibold">Nạp thêm vào Ví →</a>
+                        Ví hiện có <strong>@Model.WalletBalance.ToString("N0") đ</strong> (còn thiếu <strong>@missingDeposit.ToString("N0") đ</strong> để cọc cả gói). Bạn có thể nạp nhanh số tiền thiếu vào Ví hoặc bấm <strong>Thanh toán</strong> từng buổi bên dưới để quét VietQR ngay.
                     </div>
                 }
             </div>
             <div class="d-flex flex-wrap gap-2">
                 @if (!Model.IsStaffView && s.DangKichHoat)
                 {
+                    @if (Model.WalletBalance < Model.PendingDepositTotal)
+                    {
+                        var missingDeposit = decimal.Ceiling(Model.PendingDepositTotal - Model.WalletBalance);
+                        <a class="btn btn-primary btn-sm" href="/Wallet?amount=@missingDeposit.ToString("0", System.Globalization.CultureInfo.InvariantCulture)">
+                            Nạp nhanh @missingDeposit.ToString("N0") đ vào Ví →
+                        </a>
+                    }
                     <form action="/LichCoDinh/PayDepositSeries" method="post" class="m-0">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="maNhom" value="@s.MaNhom" />
-                        <button type="submit" class="btn btn-primary btn-sm"
+                        <button type="submit" class="btn @(Model.WalletBalance >= Model.PendingDepositTotal ? "btn-primary" : "btn-outline-secondary") btn-sm"
                                 disabled="@(Model.WalletBalance < Model.PendingDepositTotal)"
                                 data-confirm="Xác nhận trừ @Model.PendingDepositTotal.ToString("N0") đ từ Ví để thanh toán cọc và xác nhận đồng loạt @Model.PendingDepositOrderCount buổi?">
-                            Thanh toán cọc toàn chuỗi bằng Ví (@Model.PendingDepositTotal.ToString("N0") đ)
+                            Đóng cọc cả gói bằng Ví (@Model.PendingDepositTotal.ToString("N0") đ)
                         </button>
                     </form>
                 }
@@ -235,7 +252,7 @@
 {
     <details class="card p-3 p-md-4 border-danger-subtle">
         <summary class="fw-bold text-danger" style="cursor:pointer;">
-            Hủy toàn bộ chuỗi lịch (@Model.CancelPreview.CancellableCount buổi còn hiệu lực — chính sách hoàn/hủy F03)
+            Hủy toàn bộ gói lịch (@Model.CancelPreview.CancellableCount buổi còn hiệu lực — theo chính sách hoàn / hủy của cơ sở)
         </summary>
         <div class="mt-3 pt-3 border-top">
             <div class="row g-2 mb-3">
@@ -267,8 +284,8 @@
                     <input name="reason" class="form-control mt-1" required maxlength="1000" placeholder="Nhập lý do hủy toàn chuỗi..." />
                 </label>
                 <div>
-                    <button type="submit" class="btn btn-danger btn-sm" data-confirm="Xác nhận tắt chuỗi và hủy toàn bộ @Model.CancelPreview.CancellableCount buổi chưa diễn ra (hoàn @Model.CancelPreview.TotalRefund.ToString("N0") đ theo F03)?">
-                        Xác nhận hủy toàn chuỗi
+                    <button type="submit" class="btn btn-danger btn-sm" data-confirm="Xác nhận hủy toàn bộ @Model.CancelPreview.CancellableCount buổi chưa diễn ra (dự kiến hoàn @Model.CancelPreview.TotalRefund.ToString("N0") đ theo chính sách cơ sở)?">
+                        Xác nhận hủy toàn gói
                     </button>
                 </div>
             </form>

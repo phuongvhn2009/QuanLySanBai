@@ -165,6 +165,7 @@ public class RecurringController(
     {
         var courts = await db.Sans.AsNoTracking()
             .Include(s => s.CoSo)
+            .Include(s => s.LoaiSan).ThenInclude(l => l.MonTheThao)
             .Where(s => s.CoSoId == facilityId && s.DangHoatDong && !s.DangBaoTri)
             .OrderBy(s => s.TenSan)
             .ToListAsync();
@@ -172,6 +173,12 @@ public class RecurringController(
             .Where(k => k.CoSoId == facilityId)
             .OrderBy(k => k.GioBatDau)
             .ToListAsync();
+        var facInfo = await db.CoSos.AsNoTracking()
+            .Where(c => c.Id == facilityId)
+            .Select(c => new RecurringFacilityOptionVM(c.Id, c.TenCoSo, c.DiaChi, courts.Count))
+            .SingleOrDefaultAsync();
+        ViewBag.Facilities = facInfo is null ? new List<RecurringFacilityOptionVM>() : new List<RecurringFacilityOptionVM> { facInfo };
+        ViewBag.SelectedFacilityId = facilityId;
         ViewBag.Courts = courts;
         ViewBag.Slots = slots;
     }

@@ -1257,15 +1257,18 @@ public class RecurringBookingService(
         if (start < now.AddMinutes(MinLeadTimeMinutes))
             return new("KHONG_HOP_LE", $"Quá sát giờ bắt đầu, yêu cầu đặt trước tối thiểu {MinLeadTimeMinutes} phút.", null, null, null);
 
-        var dayHours = ctx.Hours.SingleOrDefault(h => h.ThuTrongTuan == thu);
+        var dayHours = ctx.Hours.FirstOrDefault(h => h.ThuTrongTuan == thu);
         var openTime = dayHours?.GioMoCua ?? ctx.CoSo.GioMoCua;
         var closeTime = dayHours?.GioDongCua ?? ctx.CoSo.GioDongCua;
         if (dayHours?.NghiCaNgay == true || slot.GioBatDau < openTime || end > VietnamTime.End(date, closeTime))
             return new("KHONG_HOP_LE", "Ngoài giờ mở cửa hoặc cơ sở nghỉ trong ngày này.", null, null, null);
 
-        var price = ctx.Prices.SingleOrDefault(p =>
-            p.SanId == court.Id && p.KhungGioId == slot.Id && p.ThuTrongTuan == thu &&
-            p.NgayHieuLucTu <= date && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date));
+        var price = ctx.Prices
+            .Where(p => p.SanId == court.Id && p.KhungGioId == slot.Id && p.ThuTrongTuan == thu &&
+                p.NgayHieuLucTu <= date && (p.NgayHieuLucDen == null || p.NgayHieuLucDen >= date))
+            .OrderByDescending(p => p.NgayHieuLucTu)
+            .ThenByDescending(p => p.Id)
+            .FirstOrDefault();
         if (price is null)
             return new("KHONG_HOP_LE", "Chưa cấu hình bảng giá áp dụng cho ngày/thứ này.", null, null, null);
 
@@ -1290,27 +1293,41 @@ public class RecurringBookingService(
 
     private static List<RecurringAlternateOption> FindAlternateOptions(ScheduleContext ctx, long origCourtId, int origSlotId, DateOnly date, DateTime now)
     {
+        const int maxAlternates = 15;
+        var origCourt = ctx.Courts.FirstOrDefault(c => c.Id == origCourtId);
+        var origSlot = ctx.Slots.FirstOrDefault(s => s.Id == origSlotId);
+        var origSportId = origCourt?.LoaiSan?.MonTheThaoId;
+        var origTypeId = origCourt?.LoaiSanId;
+        var origStartMins = origSlot is null ? 0 : origSlot.GioBatDau.Hour * 60 + origSlot.GioBatDau.Minute;
+
+        var candidates = ctx.Courts
+            .Where(c => !origSportId.HasValue || c.LoaiSan?.MonTheThaoId == origSportId.Value)
+            .SelectMany(c => ctx.Slots.Select(s => (Court: c, Slot: s)))
+            .Where(x => !(x.Court.Id == origCourtId && x.Slot.Id == origSlotId))
+            .OrderBy(x => x.Slot.Id == origSlotId ? 0 : (x.Court.Id == origCourtId ? 1 : 2))
+            .ThenBy(x => origTypeId.HasValue && x.Court.LoaiSanId == origTypeId.Value ? 0 : 1)
+            .ThenBy(x => Math.Abs((x.Slot.GioBatDau.Hour * 60 + x.Slot.GioBatDau.Minute) - origStartMins))
+            .ThenBy(x => x.Court.TenSan)
+            .ThenBy(x => x.Slot.GioBatDau);
+
         var result = new List<RecurringAlternateOption>();
-        foreach (var c in ctx.Courts)
+        foreach (var (c, s) in candidates)
         {
-            foreach (var s in ctx.Slots)
+            var eval = EvaluateSlot(ctx, c, s, date, now);
+            if (eval.Status == "HOP_LE" && eval.Price.HasValue && eval.Deposit.HasValue)
             {
-                if (c.Id == origCourtId && s.Id == origSlotId)
-                    continue;
-                var eval = EvaluateSlot(ctx, c, s, date, now);
-                if (eval.Status == "HOP_LE" && eval.Price.HasValue && eval.Deposit.HasValue)
+                result.Add(new RecurringAlternateOption
                 {
-                    result.Add(new RecurringAlternateOption
-                    {
-                        CourtId = c.Id,
-                        CourtName = c.TenSan,
-                        SlotId = s.Id,
-                        Start = s.GioBatDau,
-                        End = s.GioKetThuc,
-                        Price = eval.Price.Value,
-                        Deposit = eval.Deposit.Value
-                    });
-                }
+                    CourtId = c.Id,
+                    CourtName = c.TenSan,
+                    SlotId = s.Id,
+                    Start = s.GioBatDau,
+                    End = s.GioKetThuc,
+                    Price = eval.Price.Value,
+                    Deposit = eval.Deposit.Value
+                });
+                if (result.Count >= maxAlternates)
+                    break;
             }
         }
         return result;

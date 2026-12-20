@@ -45,14 +45,22 @@ public class LichCoDinhController(
             SkipConflicts = true
         };
         ViewBag.IsStaffView = false;
-        ViewBag.Preview = null;
+        if (input.CourtId > 0 && input.SlotId > 0)
+        {
+            try { ViewBag.Preview = await recurring.PreviewAsync(Actor, input, isStaffMode: false); }
+            catch { ViewBag.Preview = null; }
+        }
+        else
+        {
+            ViewBag.Preview = null;
+        }
         return View(input);
     }
 
     [HttpPost]
     public async Task<IActionResult> Preview(RecurringRuleInput input)
     {
-        await PopulateOptionsAsync(null, input.CourtId);
+        await PopulateOptionsAsync(input.FacilityId > 0 ? input.FacilityId : null, input.CourtId);
         ViewBag.IsStaffView = false;
         try
         {
@@ -79,7 +87,7 @@ public class LichCoDinhController(
         catch (BusinessException ex)
         {
             TempData["ErrorMessage"] = ex.Message;
-            await PopulateOptionsAsync(null, input.CourtId);
+            await PopulateOptionsAsync(input.FacilityId > 0 ? input.FacilityId : null, input.CourtId);
             ViewBag.IsStaffView = false;
             try { ViewBag.Preview = await recurring.PreviewAsync(Actor, input, isStaffMode: false); } catch { ViewBag.Preview = null; }
             return View(input);
@@ -142,19 +150,85 @@ public class LichCoDinhController(
         return RedirectToAction(nameof(Details), new { maNhom });
     }
 
-    private async Task PopulateOptionsAsync(long? facilityId, long? selectedCourtId)
+    [HttpGet]
+    public async Task<IActionResult> FacilityOptions(long facilityId)
     {
+        if (facilityId <= 0)
+            return Json(new { facilityId, courts = Array.Empty<object>(), slots = Array.Empty<object>() });
+
         var courts = await bookingService.PublicCourts
-            .Include(s => s.CoSo)
-            .Where(s => !s.DangBaoTri && (!facilityId.HasValue || s.CoSoId == facilityId.Value))
-            .OrderBy(s => s.CoSo.TenCoSo).ThenBy(s => s.TenSan)
-            .ToListAsync();
-        var coSoIds = courts.Select(c => c.CoSoId).Distinct().ToList();
-        var slots = await db.KhungGioMacDinhs.AsNoTracking()
-            .Where(k => coSoIds.Contains(k.CoSoId))
-            .OrderBy(k => k.CoSoId).ThenBy(k => k.GioBatDau)
+            .Where(s => s.CoSoId == facilityId && !s.DangBaoTri)
+            .OrderBy(s => s.TenSan)
+            .Select(s => new
+            {
+                id = s.Id,
+                name = s.TenSan,
+                sportId = s.LoaiSan.MonTheThaoId,
+                sportName = s.LoaiSan.MonTheThao.TenMon,
+                courtTypeName = s.LoaiSan.TenLoai,
+                capacity = s.LoaiSan.SucChuaNguoi
+            })
             .ToListAsync();
 
+        var slots = courts.Count == 0
+            ? []
+            : await db.KhungGioMacDinhs.AsNoTracking()
+                .Where(k => k.CoSoId == facilityId)
+                .OrderBy(k => k.GioBatDau)
+                .Select(k => new
+                {
+                    id = k.Id,
+                    label = VietnamTime.FormatSlot(k.GioBatDau, k.GioKetThuc)
+                })
+                .ToListAsync();
+
+        return Json(new { facilityId, courts, slots });
+    }
+
+    private async Task PopulateOptionsAsync(long? facilityId, long? selectedCourtId)
+    {
+        var facilities = await bookingService.PublicCourts
+            .Where(s => !s.DangBaoTri)
+            .GroupBy(s => new { s.CoSoId, s.CoSo.TenCoSo, s.CoSo.DiaChi })
+            .OrderBy(g => g.Key.TenCoSo)
+            .Select(g => new RecurringFacilityOptionVM(g.Key.CoSoId, g.Key.TenCoSo, g.Key.DiaChi, g.Count()))
+            .ToListAsync();
+
+        long targetFacilityId = 0;
+        if (selectedCourtId is > 0)
+        {
+            targetFacilityId = await bookingService.PublicCourts
+                .Where(s => s.Id == selectedCourtId.Value && !s.DangBaoTri)
+                .Select(s => s.CoSoId)
+                .SingleOrDefaultAsync();
+        }
+        if (targetFacilityId == 0 && facilityId is > 0 && facilities.Any(f => f.Id == facilityId.Value))
+        {
+            targetFacilityId = facilityId.Value;
+        }
+        if (targetFacilityId == 0)
+        {
+            targetFacilityId = facilities.FirstOrDefault()?.Id ?? 0;
+        }
+
+        var courts = targetFacilityId == 0
+            ? []
+            : await bookingService.PublicCourts
+                .Include(s => s.CoSo)
+                .Include(s => s.LoaiSan).ThenInclude(l => l.MonTheThao)
+                .Where(s => s.CoSoId == targetFacilityId && !s.DangBaoTri)
+                .OrderBy(s => s.TenSan)
+                .ToListAsync();
+
+        var slots = targetFacilityId == 0
+            ? []
+            : await db.KhungGioMacDinhs.AsNoTracking()
+                .Where(k => k.CoSoId == targetFacilityId)
+                .OrderBy(k => k.GioBatDau)
+                .ToListAsync();
+
+        ViewBag.Facilities = facilities;
+        ViewBag.SelectedFacilityId = targetFacilityId;
         ViewBag.Courts = courts;
         ViewBag.Slots = slots;
         ViewBag.SelectedCourtId = selectedCourtId;

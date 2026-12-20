@@ -163,3 +163,5 @@ public class RecurringSeriesDetailsVM
     public List<RecurringSeriesSessionVM> Sessions { get; set; } = [];
 }
 
+public record RecurringFacilityOptionVM(long Id, string TenCoSo, string DiaChi, int CourtCount);
+

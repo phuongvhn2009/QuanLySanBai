@@ -10,7 +10,10 @@
     var backLabel = isStaff ? "← Lịch và đơn đặt" : "← Lịch đặt của tôi";
     var dayNames = new Dictionary<int, string> { [1] = "T2", [2] = "T3", [3] = "T4", [4] = "T5", [5] = "T6", [6] = "T7", [7] = "CN" };
 
-    var activeSeriesCount = Model.Count(x => x.DangKichHoat);
+    var today = VietnamTime.Today;
+    bool IsEffectiveActive(QuanLySanBai.ViewModels.RecurringSeriesSummaryVM x) =>
+        x.DangKichHoat && (x.SoDonHoatDong > 0 || (x.TongSoDon == 0 && x.NgayKetThuc >= today));
+    var activeSeriesCount = Model.Count(IsEffectiveActive);
     var inactiveSeriesCount = Model.Count - activeSeriesCount;
     var activeSessionsTotal = Model.Sum(x => x.SoDonHoatDong);
 }
@@ -19,7 +22,7 @@
     <div>
         <a href="@backUrl" class="small text-decoration-none">@backLabel</a>
         <h1 class="mt-1 mb-1">Lịch đặt cố định</h1>
-        <p class="text-muted mb-0">Theo dõi các hợp đồng sân định kỳ theo tuần, xem buổi đã sinh, đóng cọc hoặc hủy theo chính sách.</p>
+        <p class="text-muted mb-0">Quản lý các gói đặt sân định kỳ hàng tuần: xem lịch từng buổi, đóng tiền cọc hoặc đổi/hủy linh hoạt.</p>
     </div>
     @if (canCreate)
     {
@@ -34,7 +37,7 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
             </div>
             <div>
-                <div class="sb-kpi-label">Tổng chuỗi lịch</div>
+                <div class="sb-kpi-label">Tổng gói lịch</div>
                 <div class="sb-kpi-value">@Model.Count</div>
             </div>
         </div>
@@ -45,7 +48,7 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
             </div>
             <div>
-                <div class="sb-kpi-label">Đang hoạt động</div>
+                <div class="sb-kpi-label">Gói đang chạy</div>
                 <div class="sb-kpi-value">@activeSeriesCount <span class="fs-6 fw-normal text-muted">/ @Model.Count</span></div>
             </div>
         </div>
@@ -56,7 +59,7 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
             </div>
             <div>
-                <div class="sb-kpi-label">Buổi còn hiệu lực</div>
+                <div class="sb-kpi-label">Số buổi đang giữ</div>
                 <div class="sb-kpi-value">@activeSessionsTotal buổi</div>
             </div>
         </div>
@@ -90,7 +93,15 @@ else
     <div class="row g-3" id="recSeriesGrid">
         @foreach (var s in Model)
         {
-            var statusKey = s.DangKichHoat ? "ACTIVE" : "INACTIVE";
+            var isEffectiveActive = IsEffectiveActive(s);
+            var statusKey = isEffectiveActive ? "ACTIVE" : "INACTIVE";
+            var badgeText = !s.DangKichHoat ? "Đã tắt / Hủy"
+                : isEffectiveActive ? "Đang hoạt động"
+                : s.NgayKetThuc < today ? "Đã kết thúc"
+                : "Đã hủy / Hết hạn";
+            var badgeClass = !s.DangKichHoat ? "sb-pill-danger"
+                : isEffectiveActive ? "sb-pill-success"
+                : "sb-pill-neutral";
             var pct = s.TongSoDon > 0 ? Math.Min(100, (int)Math.Round(s.SoDonHoatDong * 100.0 / s.TongSoDon)) : 0;
             var searchText = $"{s.MaNhom} {s.TenCoSo} {s.TenSan} {s.TenKhachHang} {s.SdtKhachHang}".ToLowerInvariant();
 
@@ -99,7 +110,7 @@ else
                     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                         <div class="d-flex align-items-center gap-2 flex-wrap">
                             <a href="@($"{detailsPrefix}{Uri.EscapeDataString(s.MaNhom)}")" class="sb-voucher-code-badge text-decoration-none">#@s.MaNhom</a>
-                            <span class="sb-pill @(s.DangKichHoat ? "sb-pill-success" : "sb-pill-neutral")">@(s.DangKichHoat ? "Đang hoạt động" : "Đã tắt / Hủy")</span>
+                            <span class="sb-pill @badgeClass">@badgeText</span>
                         </div>
                         <span class="small text-muted">Tạo @s.NgayTao.ToString("dd/MM/yyyy")</span>
                     </div>
@@ -132,7 +143,7 @@ else
                             <div class="progress-bar @(s.DangKichHoat ? "bg-success" : "bg-secondary")" style="width:@pct%"></div>
                         </div>
                         <div class="d-flex justify-content-end">
-                            <a class="btn btn-outline-primary btn-sm" href="@($"{detailsPrefix}{Uri.EscapeDataString(s.MaNhom)}")">Quản lý chuỗi →</a>
+                            <a class="btn btn-outline-primary btn-sm" href="@($"{detailsPrefix}{Uri.EscapeDataString(s.MaNhom)}")">Xem lịch &amp; Thanh toán →</a>
                         </div>
                     </div>
                 </article>

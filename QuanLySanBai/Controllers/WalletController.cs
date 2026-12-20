@@ -12,7 +12,12 @@ public class WalletController(WalletService walletService) : Controller
     private long Actor => AccessService.UserId(User);
 
     [HttpGet]
-    public async Task<IActionResult> Index() => View(await walletService.GetWalletIndex(Actor));
+    public async Task<IActionResult> Index(decimal? amount = null)
+    {
+        if (amount is >= 1000m and <= 100000000m)
+            ViewBag.SuggestedAmount = decimal.Round(amount.Value, 0);
+        return View(await walletService.GetWalletIndex(Actor));
+    }
 
     [HttpPost]
     public async Task<IActionResult> NapTien(DepositForm form)
