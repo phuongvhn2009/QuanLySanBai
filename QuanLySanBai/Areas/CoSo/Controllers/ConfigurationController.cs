@@ -21,6 +21,7 @@ public class ConfigurationController(QuanLySanBaiContext db, FacilityService ser
     {
         if (id==0) return View(new FacilityForm());
         var c=await service.Owned(Actor,id,registrationOnly: true);
+        ViewBag.CanOpenConfig = c.TrangThaiDuyet == "DA_DUYET";
         return View(new FacilityForm { Id=c.Id, Name=c.TenCoSo, Address=c.DiaChi, Phone=c.SoDienThoaiHotline, Open=c.GioMoCua, Close=c.GioDongCua, Active=c.DangHoatDong });
     }
     [HttpPost] public async Task<IActionResult> Facility(FacilityForm model) { if(!ModelState.IsValid) return View(model); await service.SaveFacility(Actor,model); return RedirectToAction("Index","Home",new { area="CoSo" }); }
@@ -43,6 +44,20 @@ public class ConfigurationController(QuanLySanBaiContext db, FacilityService ser
         return View(new CourtForm { Id=id, FacilityId=facilityId, Name=s.TenSan, TypeId=s.LoaiSanId, Active=s.DangHoatDong, Maintenance=s.DangBaoTri });
     }
     [HttpPost] public async Task<IActionResult> Court(CourtForm model) { if(!ModelState.IsValid) return Invalid(); await service.SaveCourt(Actor,model); return Done(model.FacilityId); }
+    [HttpPost]
+    public async Task<IActionResult> DeleteCourt(long facilityId, long id)
+    {
+        try
+        {
+            await service.DeleteCourt(Actor, facilityId, id);
+            TempData["SuccessMessage"] = "Đã xóa sân.";
+        }
+        catch (BusinessException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Index), new { id = facilityId, tab = "courts" });
+    }
     [HttpPost, RequestSizeLimit(55_000_000)]
     public async Task<IActionResult> UploadCourtImages(long facilityId, long courtId, List<IFormFile> files)
     {

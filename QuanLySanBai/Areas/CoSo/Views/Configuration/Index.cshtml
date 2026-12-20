@@ -226,7 +226,10 @@
                                             </div>
                                         </td>
                                         <td data-label="Thao tác" class="text-end sb-mobile-action-cell">
-                                            <a class="btn btn-sm btn-outline-primary" asp-action="Court" asp-route-facilityId="@c.Id" asp-route-id="@s.Id">Sửa sân &amp; Ảnh</a>
+                                            <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                                <a class="btn btn-sm btn-outline-primary" asp-action="Court" asp-route-facilityId="@c.Id" asp-route-id="@s.Id">Sửa sân &amp; Ảnh</a>
+                                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="openDeleteCourtModal(@c.Id, @s.Id, '@System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(s.TenSan)')">Xóa</button>
+                                            </div>
                                         </td>
                                     </tr>
                                 }
@@ -234,6 +237,31 @@
                         </table>
                     </div>
                 }
+            </div>
+        </div>
+
+        <div class="modal fade" id="deleteCourtModal" tabindex="-1" aria-labelledby="deleteCourtModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold text-danger" id="deleteCourtModalLabel">Xác nhận xóa sân</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2">Bạn có chắc chắn muốn xóa sân <strong id="deleteCourtName"></strong> không?</p>
+                        <div class="alert alert-warning small mb-0">
+                            Thao tác này sẽ xóa toàn bộ ảnh sân, bảng giá và lịch khóa liên quan và không thể hoàn tác (chỉ thực hiện được khi sân chưa phát sinh đơn đặt).
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                        <form asp-action="DeleteCourt" method="post" class="m-0">
+                            <input type="hidden" name="facilityId" id="deleteCourtFacilityId" value="" />
+                            <input type="hidden" name="id" id="deleteCourtId" value="" />
+                            <button type="submit" class="btn btn-danger">Xác nhận xóa</button>
+                        </form>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1664,5 +1692,15 @@
                 }
             });
         })();
+
+        function openDeleteCourtModal(facilityId, courtId, courtName) {
+            document.getElementById('deleteCourtFacilityId').value = facilityId;
+            document.getElementById('deleteCourtId').value = courtId;
+            document.getElementById('deleteCourtName').textContent = courtName || '';
+            const el = document.getElementById('deleteCourtModal');
+            if (window.bootstrap?.Modal && el) {
+                bootstrap.Modal.getOrCreateInstance(el).show();
+            }
+        }
     </script>
 }

@@ -1,6 +1,7 @@
 @model QuanLySanBai.ViewModels.FacilityForm
 @{
     ViewData["Title"] = Model.Id == 0 ? "Đăng ký cơ sở" : "Sửa thông tin cơ sở";
+    var backUrl = (Model.Id > 0 && ViewBag.CanOpenConfig == true) ? $"/CoSo/Configuration?id={Model.Id}" : "/CoSo";
 }
 
 <div class="page-heading mb-3">
@@ -10,7 +11,7 @@
         <p class="text-muted small mb-0">Cập nhật thông tin định danh, hotline và khung giờ hoạt động mặc định của cơ sở.</p>
     </div>
     <div class="action-row">
-        <a class="btn btn-outline-secondary" href="@(Model.Id > 0 ? $"/CoSo/Configuration?id={Model.Id}" : "/CoSo")">← Quay lại</a>
+        <a class="btn btn-outline-secondary" href="@backUrl">← Quay lại</a>
     </div>
 </div>
 
@@ -54,7 +55,7 @@
             </div>
 
             <div class="d-flex justify-content-end gap-2">
-                <a class="btn btn-outline-secondary" href="@(Model.Id > 0 ? $"/CoSo/Configuration?id={Model.Id}" : "/CoSo")">Hủy</a>
+                <a class="btn btn-outline-secondary" href="@backUrl">Hủy</a>
                 <button class="btn btn-primary px-4">Lưu cơ sở</button>
             </div>
         </form>
