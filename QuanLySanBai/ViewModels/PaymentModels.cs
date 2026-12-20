@@ -217,20 +217,20 @@ public class WalletIndexVM
 public class DepositForm
 {
     [ModelBinder(BinderType = typeof(InvariantDecimalModelBinder))]
-    [Range(1000, 100000000)]
+    [Range(1000, 100000000, ErrorMessage = "Số tiền nạp từ 1.000 đến 100.000.000 đ.")]
     public decimal Amount { get; set; }
 }
 
 public class WithdrawForm
 {
     [ModelBinder(BinderType = typeof(InvariantDecimalModelBinder))]
-    [Range(10000, 100000000)]
+    [Range(10000, 100000000, ErrorMessage = "Số tiền rút từ 10.000 đến 100.000.000 đ.")]
     public decimal Amount { get; set; }
-    [Required, StringLength(100)]
+    [Required(ErrorMessage = "Vui lòng nhập tên ngân hàng."), StringLength(100, ErrorMessage = "Tên ngân hàng tối đa 100 ký tự.")]
     public string BankName { get; set; } = "";
-    [Required, StringLength(50)]
+    [Required(ErrorMessage = "Vui lòng nhập số tài khoản."), RegularExpression(@"^[0-9]{6,20}$", ErrorMessage = "Số tài khoản chỉ gồm 6-20 chữ số."), StringLength(50, ErrorMessage = "Số tài khoản tối đa 50 ký tự.")]
     public string AccountNumber { get; set; } = "";
-    [Required, StringLength(100)]
+    [Required(ErrorMessage = "Vui lòng nhập tên chủ tài khoản."), StringLength(100, ErrorMessage = "Tên chủ tài khoản tối đa 100 ký tự.")]
     public string AccountHolder { get; set; } = "";
     [StringLength(100)]
     public string? Key { get; set; }

@@ -5,10 +5,10 @@ namespace QuanLySanBai.ViewModels;
 
 public class SkillProfileForm
 {
-    [Range(1, int.MaxValue)]
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn môn thể thao.")]
     public int SportId { get; set; }
 
-    [Required, StringLength(50)]
+    [Required(ErrorMessage = "Vui lòng chọn trình độ."), StringLength(50, ErrorMessage = "Trình độ tối đa 50 ký tự.")]
     public string SelfLevel { get; set; } = "Phong trào";
 }
 
@@ -69,31 +69,31 @@ public class EligibleBookingOption
 
 public class CreateRoomForm
 {
-    [Range(1, long.MaxValue)]
+    [Range(1, long.MaxValue, ErrorMessage = "Vui lòng chọn lịch đặt sân.")]
     public long ChiTietDatSanId { get; set; }
 
-    [Range(1, int.MaxValue)]
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn môn thể thao.")]
     public int MonTheThaoId { get; set; }
 
-    [Required, StringLength(150)]
+    [Required(ErrorMessage = "Vui lòng nhập tiêu đề phòng."), StringLength(150, ErrorMessage = "Tiêu đề tối đa 150 ký tự.")]
     public string TieuDe { get; set; } = "";
 
-    [Required, StringLength(30)]
+    [Required(ErrorMessage = "Vui lòng chọn thể loại."), StringLength(30, ErrorMessage = "Thể loại tối đa 30 ký tự.")]
     public string TheLoai { get; set; } = "GHEP_NGUOI";
 
-    [Range(0, 3000)]
+    [Range(0, 3000, ErrorMessage = "Điểm Elo tối thiểu từ 0 đến 3000.")]
     public int DiemEloToiThieu { get; set; } = 0;
 
-    [Range(0, 3000)]
+    [Range(0, 3000, ErrorMessage = "Điểm Elo tối đa từ 0 đến 3000.")]
     public int DiemEloToiDa { get; set; } = 3000;
 
-    [Range(2, 50)]
+    [Range(2, 50, ErrorMessage = "Số lượng tối đa từ 2 đến 50 người.")]
     public int SoLuongToiDa { get; set; } = 4;
 
-    [Range(0, 100000000)]
+    [Range(0, 100000000, ErrorMessage = "Số tiền chia mỗi người không hợp lệ.")]
     public decimal TienChiaMoiNguoi { get; set; } = 0m;
 
-    [StringLength(1000)]
+    [StringLength(1000, ErrorMessage = "Ghi chú tối đa 1000 ký tự.")]
     public string? GhiChu { get; set; }
 }
 
@@ -153,14 +153,14 @@ public class RoomDetailVM
 public class SubmitResultForm
 {
     [Range(1, long.MaxValue)] public long RoomId { get; set; }
-    [Required, StringLength(50)] public string Score { get; set; } = "";
-    [Range(0, 2)] public int WinningTeam { get; set; }
+    [Required(ErrorMessage = "Vui lòng nhập tỉ số trận đấu."), StringLength(50, ErrorMessage = "Tỉ số tối đa 50 ký tự.")] public string Score { get; set; } = "";
+    [Range(0, 2, ErrorMessage = "Đội thắng không hợp lệ.")] public int WinningTeam { get; set; }
 }
 
 public class DisputeResultForm
 {
     [Range(1, long.MaxValue)] public long RoomId { get; set; }
-    [Required, StringLength(1000)] public string Reason { get; set; } = "";
+    [Required(ErrorMessage = "Vui lòng nhập lý do khiếu nại."), StringLength(1000, ErrorMessage = "Lý do khiếu nại tối đa 1000 ký tự.")] public string Reason { get; set; } = "";
 }
 
 public class ResolveDisputeForm
@@ -230,5 +230,5 @@ public class RemoveMemberForm
 public class CancelRoomForm
 {
     [Range(1, long.MaxValue)] public long RoomId { get; set; }
-    [Required, StringLength(500)] public string Reason { get; set; } = "";
+    [Required(ErrorMessage = "Vui lòng nhập lý do hủy phòng."), StringLength(500, ErrorMessage = "Lý do hủy phòng tối đa 500 ký tự.")] public string Reason { get; set; } = "";
 }

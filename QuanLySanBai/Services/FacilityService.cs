@@ -16,11 +16,14 @@ public class FacilityService(QuanLySanBaiContext db, RealtimeUpdates? updates = 
     {
         if (!VietnamTime.ValidHours(form.Open, form.Close)) throw new BusinessException("Khoảng giờ mở cửa không hợp lệ.");
         if (string.IsNullOrWhiteSpace(form.Name) || string.IsNullOrWhiteSpace(form.Address)) throw new BusinessException("Nhập tên và địa chỉ cơ sở.");
+        var phone = string.IsNullOrWhiteSpace(form.Phone) ? null : form.Phone.Trim();
+        if (phone is not null && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^0[0-9]{8,10}$"))
+            throw new BusinessException("Hotline chỉ gồm 9-11 chữ số, bắt đầu bằng 0.");
         await using var tx = await db.Database.BeginTransactionAsync();
         var c = form.Id == 0 ? new CoSo { ChuSoHuuId = actor, TrangThaiDuyet = "CHO_DUYET", NgayTao = VietnamTime.Now } : await Owned(actor, form.Id, registrationOnly: true);
         if (form.Id == 0) db.CoSos.Add(c);
         else if (c.TrangThaiDuyet=="TU_CHOI" || c.TenCoSo != form.Name.Trim() || c.DiaChi != form.Address.Trim()) c.TrangThaiDuyet = "CHO_DUYET";
-        c.TenCoSo = form.Name.Trim(); c.DiaChi = form.Address.Trim(); c.SoDienThoaiHotline = form.Phone;
+        c.TenCoSo = form.Name.Trim(); c.DiaChi = form.Address.Trim(); c.SoDienThoaiHotline = phone;
         c.GioMoCua = form.Open; c.GioDongCua = form.Close; c.DangHoatDong = form.Active; c.NgayCapNhat = VietnamTime.Now;
         await db.SaveChangesAsync();
         if (form.Id == 0)

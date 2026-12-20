@@ -219,7 +219,7 @@
                             <div class="row g-2 mb-2">
                                 <div class="col-12 col-sm-6">
                                     <label class="form-label small fw-semibold mb-1" for="wdAccNum">Số tài khoản (6–20 số)</label>
-                                    <input id="wdAccNum" type="text" name="AccountNumber" minlength="6" maxlength="20" pattern="[0-9]{6,20}" inputmode="numeric" placeholder="VD: 0123456789" class="form-control form-control-sm" required />
+                                    <input id="wdAccNum" type="text" name="AccountNumber" minlength="6" maxlength="20" pattern="[0-9]{6,20}" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="VD: 0123456789" class="form-control form-control-sm" required />
                                 </div>
                                 <div class="col-12 col-sm-6">
                                     <label class="form-label small fw-semibold mb-1" for="wdAccHolder">Tên chủ tài khoản (khớp ngân hàng)</label>

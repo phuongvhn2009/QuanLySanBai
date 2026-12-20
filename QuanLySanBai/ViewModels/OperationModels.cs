@@ -70,8 +70,8 @@ public class CounterForm
     public long CourtId { get; set; }
     public int SlotId { get; set; }
     public DateOnly Date { get; set; }=Services.VietnamTime.Today;
-    [Required,StringLength(100)] public string Name { get; set; }="";
-    [Required,RegularExpression(@"^0[0-9]{9}$")] public string Phone { get; set; }="";
+    [Required(ErrorMessage = "Vui lòng nhập tên khách hàng."), StringLength(100, ErrorMessage = "Tên khách hàng tối đa 100 ký tự.")] public string Name { get; set; }="";
+    [Required(ErrorMessage = "Vui lòng nhập số điện thoại."), RegularExpression(@"^0[0-9]{9}$", ErrorMessage = "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.")] public string Phone { get; set; }="";
 }
 public class OperationDetails
 {

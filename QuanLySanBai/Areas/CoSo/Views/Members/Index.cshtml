@@ -36,7 +36,7 @@
         <input name="coSoId" value="@facilityId" type="hidden" />
         <div class="col-12 col-sm-7 col-md-5">
             <label class="form-label small fw-semibold mb-1" for="phone">Số điện thoại tài khoản đã đăng ký</label>
-            <input id="phone" name="phone" class="form-control" required autocomplete="tel" placeholder="VD: 0912345678" />
+            <input id="phone" name="phone" type="tel" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="form-control" required autocomplete="tel" placeholder="VD: 0912345678" />
         </div>
         <div class="col-12 col-sm-auto">
             <button class="btn btn-primary w-100">Thêm vào cơ sở</button>

@@ -71,7 +71,7 @@ else
                         {
                             <div class="col-12">
                                 <label class="form-label small fw-semibold mb-1" for="recPhone">SĐT khách hàng (tài khoản đã đăng ký)</label>
-                                <input id="recPhone" name="CustomerPhone" value="@Model.CustomerPhone" class="form-control" type="tel" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" placeholder="VD: 0912345678" required />
+                                <input id="recPhone" name="CustomerPhone" value="@Model.CustomerPhone" class="form-control" type="tel" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="VD: 0912345678" required />
                                 <div id="recCustomerLookupStatus" class="form-text small"></div>
                             </div>
                         }

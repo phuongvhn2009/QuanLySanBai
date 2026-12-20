@@ -5,9 +5,9 @@ namespace QuanLySanBai.ViewModels;
 public class FacilityForm
 {
     public long Id { get; set; }
-    [Required, StringLength(150), Display(Name="Tên cơ sở")] public string Name { get; set; } = "";
-    [Required, StringLength(255), Display(Name="Địa chỉ")] public string Address { get; set; } = "";
-    [StringLength(20), Display(Name="Hotline")] public string? Phone { get; set; }
+    [Required(ErrorMessage = "Vui lòng nhập tên cơ sở."), StringLength(150, ErrorMessage = "Tên cơ sở tối đa 150 ký tự."), Display(Name="Tên cơ sở")] public string Name { get; set; } = "";
+    [Required(ErrorMessage = "Vui lòng nhập địa chỉ cơ sở."), StringLength(255, ErrorMessage = "Địa chỉ tối đa 255 ký tự."), Display(Name="Địa chỉ")] public string Address { get; set; } = "";
+    [RegularExpression(@"^0[0-9]{8,10}$", ErrorMessage = "Hotline chỉ gồm 9-11 chữ số, bắt đầu bằng 0."), StringLength(20, ErrorMessage = "Hotline tối đa 20 ký tự."), Display(Name="Hotline")] public string? Phone { get; set; }
     [Display(Name="Giờ mở cửa")] public TimeOnly Open { get; set; } = new(6,0);
     [Display(Name="Giờ đóng cửa (00:00 = 24:00)")] public TimeOnly Close { get; set; } = new(22,0);
     [Display(Name="Đang hoạt động")] public bool Active { get; set; } = true;
@@ -16,15 +16,15 @@ public class CourtForm
 {
     public long Id { get; set; }
     public long FacilityId { get; set; }
-    [Required, StringLength(100), Display(Name="Tên sân")] public string Name { get; set; } = "";
-    [Range(1,int.MaxValue), Display(Name="Loại sân")] public int TypeId { get; set; }
+    [Required(ErrorMessage = "Vui lòng nhập tên sân."), StringLength(100, ErrorMessage = "Tên sân tối đa 100 ký tự."), Display(Name="Tên sân")] public string Name { get; set; } = "";
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn loại sân."), Display(Name="Loại sân")] public int TypeId { get; set; }
     [Display(Name="Đang hoạt động")] public bool Active { get; set; } = true;
     [Display(Name="Đang bảo trì")] public bool Maintenance { get; set; }
 }
 public class HoursForm
 {
     public long FacilityId { get; set; }
-    [Range(1,7), Display(Name="Thứ (Hai = 1, Chủ nhật = 7)")] public int Weekday { get; set; } = 1;
+    [Range(1, 7, ErrorMessage = "Thứ không hợp lệ."), Display(Name="Thứ (Hai = 1, Chủ nhật = 7)")] public int Weekday { get; set; } = 1;
     public TimeOnly Open { get; set; } = new(6,0);
     public TimeOnly Close { get; set; } = new(22,0);
     [Display(Name="Nghỉ cả ngày")] public bool Closed { get; set; }
@@ -59,7 +59,7 @@ public class FeeForm
 public class PolicyForm
 {
     public long FacilityId { get; set; }
-    [Required, StringLength(150)] public string Name { get; set; } = "";
+    [Required(ErrorMessage = "Vui lòng nhập tên chính sách."), StringLength(150, ErrorMessage = "Tên chính sách tối đa 150 ký tự.")] public string Name { get; set; } = "";
     public DateOnly From { get; set; } = Services.VietnamTime.Today;
     public DateOnly? Until { get; set; }
     public bool AllowChange { get; set; }
@@ -71,7 +71,7 @@ public class LockForm
     public long CourtId { get; set; }
     public DateTime Start { get; set; } = Services.VietnamTime.Now;
     public DateTime End { get; set; } = Services.VietnamTime.Now.AddHours(1);
-    [Required, StringLength(500)] public string Reason { get; set; } = "";
+    [Required(ErrorMessage = "Vui lòng nhập lý do khóa sân."), StringLength(500, ErrorMessage = "Lý do khóa sân tối đa 500 ký tự.")] public string Reason { get; set; } = "";
 }
 public class FacilityDashboard
 {

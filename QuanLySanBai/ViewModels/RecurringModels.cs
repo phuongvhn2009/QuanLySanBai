@@ -15,9 +15,9 @@ public class RecurringRuleInput
     [Required(ErrorMessage = "Vui lòng chọn ngày kết thúc.")]
     public DateOnly EndDate { get; set; }
     public List<int> DaysOfWeek { get; set; } = [];
-    [StringLength(20)]
+    [RegularExpression(@"^0[0-9]{9}$", ErrorMessage = "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0."), StringLength(20, ErrorMessage = "Số điện thoại tối đa 20 ký tự.")]
     public string? CustomerPhone { get; set; }
-    [StringLength(500)]
+    [StringLength(500, ErrorMessage = "Ghi chú tối đa 500 ký tự.")]
     public string? Note { get; set; }
     public bool SkipConflicts { get; set; } = true;
     public bool PayByWallet { get; set; }
