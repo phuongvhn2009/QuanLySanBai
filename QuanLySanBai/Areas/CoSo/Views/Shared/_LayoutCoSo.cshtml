@@ -1,3 +1,152 @@
-@{ Layout = "~/Views/Shared/_Layout.cshtml"; }
-@RenderBody()
+@using Microsoft.EntityFrameworkCore
+@using QuanLySanBai.Services
+@inject QuanLySanBai.Data.QuanLySanBaiContext Db
+@inject AccessService Access
+@{
+    ViewData["UiTheme"] = "notion";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var actorId = AccessService.UserId(User);
+    var path = Context.Request.Path.Value ?? "";
+    var approvedFacilities = actorId > 0
+        ? await Db.CoSos.AsNoTracking()
+            .Where(c => c.TrangThaiDuyet == "DA_DUYET" && (c.ChuSoHuuId == actorId || c.ThanhVienCoSos.Any(m => m.NguoiDungId == actorId && m.TrangThaiHoatDong && m.PhanQuyenThanhViens.Any())))
+            .OrderBy(c => c.TenCoSo)
+            .ToListAsync()
+        : new List<QuanLySanBai.Models.Entities.CoSo>();
+
+    long? queryFacId = null;
+    var qVal = Context.Request.Query["facilityId"].FirstOrDefault()
+        ?? Context.Request.Query["coSoId"].FirstOrDefault()
+        ?? Context.Request.Query["id"].FirstOrDefault();
+    if (long.TryParse(qVal, out var parsedFacId)) queryFacId = parsedFacId;
+
+    var activeFac = (queryFacId.HasValue ? approvedFacilities.FirstOrDefault(f => f.Id == queryFacId.Value) : null)
+        ?? approvedFacilities.FirstOrDefault();
+
+    var isAnyOwner = approvedFacilities.Any(f => f.ChuSoHuuId == actorId);
+    var isFacOwner = activeFac is not null && activeFac.ChuSoHuuId == actorId;
+    var canOrder = activeFac is not null && await Access.HasPermission(actorId, activeFac.Id, "XEM_LICH");
+    var canCreate = activeFac is not null && await Access.HasPermission(actorId, activeFac.Id, "TAO_DON");
+    var canReport = activeFac is not null && await Access.HasPermission(actorId, activeFac.Id, "XEM_DOI_SOAT");
+    var canPrice = activeFac is not null && await Access.HasPermission(actorId, activeFac.Id, "QUAN_LY_GIA");
+    var canMembers = activeFac is not null && await Access.CanManage(actorId, activeFac.Id);
+
+    var isOrdersList = path.StartsWith("/CoSo/Orders", StringComparison.OrdinalIgnoreCase) && !path.StartsWith("/CoSo/Orders/Counter", StringComparison.OrdinalIgnoreCase);
+    var isCounter = path.StartsWith("/CoSo/Orders/Counter", StringComparison.OrdinalIgnoreCase);
+    var isRecurring = path.StartsWith("/CoSo/Recurring", StringComparison.OrdinalIgnoreCase);
+    var isReviews = path.StartsWith("/CoSo/Reviews", StringComparison.OrdinalIgnoreCase);
+    var isHome = path.Equals("/CoSo", StringComparison.OrdinalIgnoreCase) || path.Equals("/CoSo/", StringComparison.OrdinalIgnoreCase) || path.Equals("/CoSo/Home", StringComparison.OrdinalIgnoreCase);
+    var isConfig = path.StartsWith("/CoSo/Configuration", StringComparison.OrdinalIgnoreCase);
+    var isServices = path.StartsWith("/CoSo/Services", StringComparison.OrdinalIgnoreCase);
+    var isVouchers = path.StartsWith("/CoSo/Vouchers", StringComparison.OrdinalIgnoreCase);
+    var isMembers = path.StartsWith("/CoSo/Members", StringComparison.OrdinalIgnoreCase);
+    var isReports = path.StartsWith("/CoSo/Reports", StringComparison.OrdinalIgnoreCase);
+}
+
+<div class="sb-notion-shell">
+    <aside class="sb-notion-sidebar" aria-label="Điều hướng cơ sở">
+        <div class="sb-notion-ws-head">
+            <div class="sb-notion-ws-title">@(isAnyOwner ? "Chủ cơ sở" : "Nhân viên vận hành")</div>
+            <div class="sb-notion-ws-sub text-truncate">@(activeFac?.TenCoSo ?? "Đăng ký & Hồ sơ cơ sở")</div>
+        </div>
+
+        @if (approvedFacilities.Count > 1)
+        {
+            <div class="sb-notion-fac-switcher">
+                <div class="sb-notion-nav-label">Cơ sở đang chọn</div>
+                @foreach (var f in approvedFacilities)
+                {
+                    <a class="sb-notion-fac-link @(activeFac?.Id == f.Id ? "is-active" : "")"
+                       href="/CoSo/Orders?facilityId=@f.Id"
+                       title="@f.TenCoSo">@f.TenCoSo</a>
+                }
+            </div>
+        }
+
+        <div class="sb-notion-nav-group">
+            <div class="sb-notion-nav-label">Không gian làm việc</div>
+            <a class="sb-notion-nav-link @(isHome ? "is-active" : "")" href="/CoSo">
+                <span>Tổng quan cơ sở</span>
+            </a>
+        </div>
+
+        @if (activeFac is not null && (canOrder || canCreate || isFacOwner))
+        {
+            <div class="sb-notion-nav-group">
+                <div class="sb-notion-nav-label">Vận hành</div>
+                @if (canOrder)
+                {
+                    <a class="sb-notion-nav-link @(isOrdersList ? "is-active" : "")" href="/CoSo/Orders?facilityId=@activeFac.Id">
+                        <span>Lịch &amp; Đơn đặt</span>
+                    </a>
+                }
+                @if (canCreate)
+                {
+                    <a class="sb-notion-nav-link @(isCounter ? "is-active" : "")" href="/CoSo/Orders/Counter?facilityId=@activeFac.Id">
+                        <span>Đặt tại quầy</span>
+                    </a>
+                }
+                @if (canOrder)
+                {
+                    <a class="sb-notion-nav-link @(isRecurring ? "is-active" : "")" href="/CoSo/Recurring?facilityId=@activeFac.Id">
+                        <span>Lịch đặt cố định</span>
+                    </a>
+                }
+                @if (canOrder || isFacOwner)
+                {
+                    <a class="sb-notion-nav-link @(isReviews ? "is-active" : "")" href="/CoSo/Reviews?facilityId=@activeFac.Id">
+                        <span>Đánh giá khách hàng</span>
+                    </a>
+                }
+            </div>
+        }
+
+        @if (activeFac is not null && (isFacOwner || canPrice || canMembers || canReport))
+        {
+            <div class="sb-notion-nav-group">
+                <div class="sb-notion-nav-label">Quản trị &amp; Cấu hình</div>
+                @if (isFacOwner)
+                {
+                    <a class="sb-notion-nav-link @(isConfig ? "is-active" : "")" href="/CoSo/Configuration?id=@activeFac.Id">
+                        <span>Sân &amp; Cấu hình</span>
+                    </a>
+                }
+                else if (canPrice)
+                {
+                    <a class="sb-notion-nav-link @(isConfig ? "is-active" : "")" href="/CoSo/Configuration?id=@activeFac.Id">
+                        <span>Quản lý bảng giá</span>
+                    </a>
+                }
+                @if (isFacOwner || canPrice)
+                {
+                    <a class="sb-notion-nav-link @(isServices ? "is-active" : "")" href="/CoSo/Services?facilityId=@activeFac.Id">
+                        <span>Dịch vụ &amp; Đồ thuê</span>
+                    </a>
+                    <a class="sb-notion-nav-link @(isVouchers ? "is-active" : "")" href="/CoSo/Vouchers?facilityId=@activeFac.Id">
+                        <span>Voucher khuyến mãi</span>
+                    </a>
+                }
+                @if (canMembers)
+                {
+                    <a class="sb-notion-nav-link @(isMembers ? "is-active" : "")" href="/CoSo/Members?coSoId=@activeFac.Id">
+                        <span>Nhân viên</span>
+                    </a>
+                }
+                @if (canReport)
+                {
+                    <a class="sb-notion-nav-link @(isReports ? "is-active" : "")" href="/CoSo/Reports?facilityId=@activeFac.Id">
+                        <span>Báo cáo &amp; Đối soát</span>
+                    </a>
+                }
+            </div>
+        }
+    </aside>
+
+    <div class="sb-notion-main">
+        <partial name="~/Views/Shared/_Notifications.cshtml" />
+        @RenderBody()
+    </div>
+</div>
+
 @section Scripts { @await RenderSectionAsync("Scripts", required: false) }

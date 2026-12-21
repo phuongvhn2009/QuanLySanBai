@@ -19,7 +19,7 @@
 
 <div class="page-heading mb-4">
     <div>
-        <p class="eyebrow mb-1">TÀI CHÍNH CÁ NHÂN</p>
+        <p class="eyebrow mb-1">Tài chính cá nhân</p>
         <h1 class="mt-0 mb-1">Ví điện tử của tôi</h1>
         <p class="text-muted mb-0">Quản lý số dư đặt sân, nạp nhanh qua VietQR, theo dõi biến động và nhận hoàn tiền tức thì.</p>
     </div>
@@ -39,16 +39,16 @@
         <section class="sb-wallet-hero h-100">
             <div>
                 <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-                    <span class="small fw-bold text-uppercase" style="letter-spacing:.08em;color:#93C5FD">VÍ ĐIỆN TỬ SÂN BÃI</span>
+                    <span class="sb-launch-label">Ví điện tử Sân Bãi</span>
                     <div class="d-flex align-items-center gap-2">
-                        <button type="button" id="sbBalancePrivacyBtn" class="btn btn-sm btn-outline-light py-1 px-2" style="min-height:30px;font-size:.76rem" title="Ẩn / hiện số dư">
+                        <button type="button" id="sbBalancePrivacyBtn" class="btn btn-sm btn-outline-secondary" title="Ẩn / hiện số dư">
                             <span id="sbPrivacyLabel">Ẩn số dư</span>
                         </button>
                         <span class="sb-pill @(walletActive ? "sb-pill-success" : "sb-pill-danger")">@OrderLabels.WalletStatus(Model.Wallet.TrangThai)</span>
                     </div>
                 </div>
 
-                <div class="small" style="color:rgba(255,255,255,.78)">Số dư khả dụng</div>
+                <div class="small text-muted">Số dư khả dụng</div>
                 <div class="sb-wallet-balance-val mt-1 mb-3 sb-sensitive-money" data-raw="@Model.Wallet.SoDuKhaDung.ToString("N0") đ">
                     @Model.Wallet.SoDuKhaDung.ToString("N0") đ
                 </div>
@@ -58,8 +58,8 @@
                     {
                         <div class="col-6">
                             <div class="sb-wallet-subbox">
-                                <div class="small" style="color:rgba(255,255,255,.72);font-size:.74rem">Tạm giữ chờ duyệt</div>
-                                <div class="fw-bold sb-sensitive-money" data-raw="@Model.Wallet.SoDuDongBang.ToString("N0") đ">
+                                <div class="small text-muted" style="font-size:12px">Tạm giữ chờ duyệt</div>
+                                <div class="fw-semibold sb-sensitive-money" data-raw="@Model.Wallet.SoDuDongBang.ToString("N0") đ">
                                     @Model.Wallet.SoDuDongBang.ToString("N0") đ
                                 </div>
                             </div>
@@ -67,8 +67,8 @@
                     }
                     <div class="@(Model.CanWithdraw || Model.Wallet.SoDuDongBang > 0 ? "col-6" : "col-12")">
                         <div class="sb-wallet-subbox">
-                            <div class="small" style="color:rgba(255,255,255,.72);font-size:.74rem">Tổng tài sản ví</div>
-                            <div class="fw-bold sb-sensitive-money" data-raw="@totalAsset.ToString("N0") đ">
+                            <div class="small text-muted" style="font-size:12px">Tổng tài sản ví</div>
+                            <div class="fw-semibold sb-sensitive-money" data-raw="@totalAsset.ToString("N0") đ">
                                 @totalAsset.ToString("N0") đ
                             </div>
                         </div>
@@ -76,12 +76,12 @@
                 </div>
             </div>
 
-            <div class="d-flex flex-wrap gap-2 pt-2 border-top" style="border-color:rgba(255,255,255,.14) !important">
-                <a href="/Courts" class="btn btn-light btn-sm fw-semibold">Đặt sân bằng ví</a>
-                <a href="/Bookings" class="btn btn-outline-light btn-sm">Lịch đặt của tôi</a>
+            <div class="d-flex flex-wrap gap-2 pt-3 border-top">
+                <a href="/Courts" class="btn btn-primary btn-sm">Đặt sân bằng ví</a>
+                <a href="/Bookings" class="btn btn-outline-secondary btn-sm">Lịch đặt của tôi</a>
                 @if (Model.CanWithdraw)
                 {
-                    <a href="/CoSo" class="btn btn-outline-light btn-sm ms-auto">Quản lý cơ sở</a>
+                    <a href="/CoSo" class="btn btn-outline-secondary btn-sm ms-auto">Quản lý cơ sở</a>
                 }
             </div>
         </section>

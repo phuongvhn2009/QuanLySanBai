@@ -4,10 +4,18 @@
 <div class="row g-4 align-items-stretch my-2">
     <div class="col-lg-6">
         <div class="sb-auth-hero">
-            <h1 class="display-6 fw-bold mb-3">Cuộc hẹn tiếp theo<br />bắt đầu từ đây.</h1>
-            <p class="text-muted mb-0">Tìm sân phù hợp. Chọn giờ bạn muốn.<br />Sẵn sàng cho buổi chơi tiếp theo.</p>
-            <div class="sb-auth-accent-line"></div>
-            <div class="small fw-semibold text-muted">Bóng đá &bull; Cầu lông &bull; Tennis &bull; Bóng rổ &bull; Pickleball</div>
+            <div>
+                <div class="sb-launch-label mb-2">Sân Bãi</div>
+                <h1 class="mb-3">Cuộc hẹn tiếp theo<br />bắt đầu từ đây.</h1>
+                <p class="text-muted mb-0">Tìm sân phù hợp. Chọn giờ bạn muốn.<br />Sẵn sàng cho buổi chơi tiếp theo.</p>
+            </div>
+            <div class="sb-auth-media-frame">
+                <img src="/assets/images/court-types/football-7.webp" alt="Không gian sân bóng đá hiện đại" />
+            </div>
+            <div>
+                <div class="sb-auth-accent-line mb-3"></div>
+                <div class="small text-muted">Bóng đá &bull; Cầu lông &bull; Tennis &bull; Bóng rổ &bull; Pickleball</div>
+            </div>
         </div>
     </div>
     <div class="col-lg-6">
@@ -23,16 +31,38 @@
                 </div>
                 <div class="mb-3">
                     <label asp-for="Password" class="form-label fw-semibold small">Mật khẩu</label>
-                    <input asp-for="Password" class="form-control" autocomplete="current-password" placeholder="Nhập mật khẩu" />
+                    <div class="sb-pw-wrap">
+                        <input asp-for="Password" class="form-control" autocomplete="current-password" placeholder="Nhập mật khẩu" />
+                        <button type="button" class="sb-pw-toggle" data-pw-toggle="Password" aria-label="Hiện mật khẩu" aria-pressed="false">
+                            <svg data-eye-open width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+                            <svg data-eye-closed class="d-none" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.58 10.58a2 2 0 0 0 2.83 2.83" /><path d="M16.68 16.67A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94" /><path d="M9.9 5.24A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19" /><line x1="2" y1="2" x2="22" y2="22" /></svg>
+                        </button>
+                    </div>
                 </div>
-                <div class="form-check mb-4">
-                    <input asp-for="RememberMe" class="form-check-input" />
-                    <label asp-for="RememberMe" class="form-check-label small">Ghi nhớ đăng nhập</label>
+                <div class="d-flex justify-content-between align-items-center mb-4 gap-2 flex-wrap">
+                    <div class="form-check m-0">
+                        <input asp-for="RememberMe" class="form-check-input" />
+                        <label asp-for="RememberMe" class="form-check-label small">Ghi nhớ đăng nhập</label>
+                    </div>
+                    <a asp-action="ForgotPassword" class="small fw-medium text-decoration-none">Quên mật khẩu?</a>
                 </div>
                 <div class="d-grid gap-2">
                     <button type="submit" class="btn btn-primary w-100">Đăng nhập</button>
                     <a asp-action="Register" class="btn btn-outline-secondary w-100">Tạo tài khoản</a>
                 </div>
+                <div class="sb-auth-divider"><span>hoặc</span></div>
+                <a asp-action="GoogleLogin" asp-route-returnUrl="@Model.ReturnUrl" class="btn sb-google-btn w-100">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1Z" />
+                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23Z" />
+                        <path fill="#FBBC05" d="M5.84 14.09a6.97 6.97 0 0 1 0-4.18V7.07H2.18a11 11 0 0 0 0 9.86l3.66-2.84Z" />
+                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53Z" />
+                    </svg>
+                    <span>Tiếp tục với Google</span>
+                </a>
+                <p class="small text-muted text-center mt-3 mb-0">
+                    Bằng việc tiếp tục, bạn đồng ý với <a href="/Home/Rules#noi-quy" class="text-decoration-none">Nội quy &amp; Điều khoản</a> và <a href="/Home/Privacy" class="text-decoration-none">Chính sách bảo mật</a>.
+                </p>
             </form>
         </div>
     </div>

@@ -130,7 +130,7 @@
                         <label class="small fw-semibold text-muted d-block mb-1" for="detailDateBtn">Ngày khác</label>
                         <div class="sb-dp-wrap">
                             <input id="datePicker" name="date" type="hidden" value="@Model.Date.ToString("yyyy-MM-dd")" />
-                            <button type="button" id="detailDateBtn" class="sb-dp-trigger" style="min-height:38px;padding:.35rem .7rem;font-size:.88rem;border-radius:8px;min-width:145px;" aria-expanded="false">
+                            <button type="button" id="detailDateBtn" class="sb-dp-trigger" style="min-height:40px;padding:.35rem .9rem;font-size:13px;border-radius:9999px;min-width:148px;" aria-expanded="false">
                                 <span>@Model.Date.ToString("dd/MM/yyyy")</span>
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
                             </button>
@@ -264,14 +264,14 @@
         <div class="container d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div class="min-w-0">
                 <div class="d-flex align-items-center flex-wrap gap-2">
-                    <strong id="sbMultiSlotRange" class="text-white"></strong>
-                    <span id="sbMultiSlotPrice" class="badge text-bg-light text-dark fw-bold"></span>
+                    <strong id="sbMultiSlotRange" class="text-dark"></strong>
+                    <span id="sbMultiSlotPrice" class="sb-price small"></span>
                 </div>
-                <div id="sbMultiSlotHint" class="small" style="color:rgba(255,255,255,.78)">Bấm thêm khung liền kề để gộp (tối đa 4 khung)</div>
+                <div id="sbMultiSlotHint" class="small text-muted">Bấm thêm khung liền kề để gộp (tối đa 4 khung)</div>
             </div>
             <div class="d-flex gap-2 align-items-center ms-auto">
-                <button type="button" id="sbMultiSlotClearBtn" class="btn btn-outline-light btn-sm">Bỏ chọn</button>
-                <button type="button" id="sbMultiSlotContinueBtn" class="btn btn-primary btn-sm fw-semibold">Tiếp tục đặt sân →</button>
+                <button type="button" id="sbMultiSlotClearBtn" class="btn btn-outline-secondary btn-sm">Bỏ chọn</button>
+                <button type="button" id="sbMultiSlotContinueBtn" class="btn btn-primary btn-sm">Tiếp tục đặt sân →</button>
             </div>
         </div>
     </div>
@@ -430,19 +430,19 @@
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content sb-lightbox-content">
             <div class="modal-header border-0 pb-2">
-                <div class="small" id="courtLightboxCaption">@Model.Court.TenSan</div>
+                <div class="small fw-semibold" id="courtLightboxCaption">@Model.Court.TenSan</div>
                 <div class="d-flex align-items-center gap-2 ms-auto">
-                    <span class="small opacity-75" id="courtLightboxCounter"></span>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    <span class="small text-muted" id="courtLightboxCounter"></span>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
             </div>
             <div class="modal-body pt-0 text-center position-relative">
-                <img id="courtLightboxImg" src="@gallery[0].Url" alt="@Model.Court.TenSan" class="img-fluid rounded" style="max-height:72vh;object-fit:contain;" />
+                <img id="courtLightboxImg" src="@gallery[0].Url" alt="@Model.Court.TenSan" class="img-fluid" style="max-height:72vh;object-fit:contain;border-radius:20px;" />
                 @if (gallery.Count > 1)
                 {
                     <div class="d-flex justify-content-between mt-3">
-                        <button type="button" class="btn btn-sm btn-outline-light" id="courtLightboxPrev">‹ Trước</button>
-                        <button type="button" class="btn btn-sm btn-outline-light" id="courtLightboxNext">Sau ›</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="courtLightboxPrev">‹ Trước</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="courtLightboxNext">Sau ›</button>
                     </div>
                 }
             </div>

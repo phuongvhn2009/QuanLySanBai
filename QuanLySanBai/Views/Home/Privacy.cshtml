@@ -1,6 +1,40 @@
 ﻿@{
-    ViewData["Title"] = "Privacy Policy";
+    ViewData["Title"] = "Chính sách bảo mật";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<div class="mx-auto" style="max-width:860px;">
+    <p class="eyebrow mb-1">Pháp lý &amp; An toàn dữ liệu</p>
+    <h1 class="mt-0 mb-2">Chính sách bảo mật</h1>
+    <p class="text-muted mb-4">Sân Bãi cam kết bảo vệ thông tin cá nhân và chỉ sử dụng dữ liệu cần thiết để phục vụ việc đặt sân, thanh toán và ghép trận.</p>
+
+    <div class="card p-4 p-md-5 d-grid gap-4 small">
+        <section>
+            <h2 class="h5 mb-2">1. Dữ liệu chúng tôi thu thập</h2>
+            <ul class="text-muted mb-0 ps-3 d-grid gap-1">
+                <li><strong>Thông tin tài khoản:</strong> Họ và tên, số điện thoại, địa chỉ Gmail (bao gồm ảnh đại diện nếu đăng nhập qua Google).</li>
+                <li><strong>Lịch sử sử dụng:</strong> Đơn đặt sân, lịch đặt cố định, đánh giá cơ sở, phòng ghép trận, điểm uy tín và lịch sử Elo.</li>
+                <li><strong>Thông tin giao dịch:</strong> Lịch sử nạp ví, thanh toán VietQR/Ví điện tử, hoàn tiền và đối soát hoa hồng (không lưu thông tin thẻ ngân hàng).</li>
+            </ul>
+        </section>
+        <section>
+            <h2 class="h5 mb-2">2. Mục đích sử dụng</h2>
+            <ul class="text-muted mb-0 ps-3 d-grid gap-1">
+                <li>Xác thực danh tính, giữ chỗ sân và cấp mã QR Check-in an toàn.</li>
+                <li>Gửi thông báo đơn hàng, đối soát tài chính, mã OTP khôi phục mật khẩu và phản hồi hỗ trợ.</li>
+                <li>Phòng chống gian lận lịch đặt, trùng giao dịch và bảo đảm công bằng trên bảng xếp hạng Elo.</li>
+            </ul>
+        </section>
+        <section>
+            <h2 class="h5 mb-2">3. Bảo vệ mật khẩu &amp; phiên đăng nhập</h2>
+            <p class="text-muted mb-0">
+                Mật khẩu được mã hóa một chiều an toàn (ASP.NET Identity PasswordHasher), phiên đăng nhập sử dụng cookie <code>HttpOnly</code> và mọi thao tác thay đổi dữ liệu đều có bảo vệ chống giả mạo CSRF. Khi dùng <em>Đăng nhập bằng Google</em>, hệ thống chỉ yêu cầu quyền cơ bản (<code>openid</code>, <code>profile</code>, <code>email</code>).
+            </p>
+        </section>
+        <section>
+            <h2 class="h5 mb-2">4. Liên hệ về quyền riêng tư</h2>
+            <p class="text-muted mb-0">
+                Nếu cần cập nhật thông tin, khóa tài khoản hoặc báo cáo sự cố dữ liệu, vui lòng gửi yêu cầu tại mục <a href="/Home/Rules#lien-he" class="text-decoration-none fw-medium">Liên hệ &amp; Báo lỗi</a>.
+            </p>
+        </section>
+    </div>
+</div>

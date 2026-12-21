@@ -20,18 +20,19 @@ public class ReportsController(
         var uid = Actor;
         if (facilityId.HasValue)
         {
-            if (!await access.HasPermission(uid, facilityId.Value, "XEM_DOI_SOAT"))
+            if (!await access.HasReportPermission(uid, facilityId.Value))
                 throw new FacilityAccessException();
             return facilityId.Value;
         }
 
         var firstAllowed = await db.CoSos.AsNoTracking()
-            .Where(c => c.TrangThaiDuyet == "DA_DUYET"
+            .Where(c => (c.TrangThaiDuyet == "DA_DUYET" || c.KyDoiSoats.Any() || c.DonDatSans.Any())
                 && (c.ChuSoHuuId == uid
                     || c.ThanhVienCoSos.Any(m => m.NguoiDungId == uid
                         && m.TrangThaiHoatDong
                         && m.PhanQuyenThanhViens.Any(p => p.QuyenHan.MaQuyen == "XEM_DOI_SOAT"))))
-            .OrderBy(c => c.Id)
+            .OrderByDescending(c => c.TrangThaiDuyet == "DA_DUYET")
+            .ThenBy(c => c.Id)
             .Select(c => (long?)c.Id)
             .FirstOrDefaultAsync();
 
@@ -61,6 +62,10 @@ public class ReportsController(
         ViewBag.Reconciliation = recon;
         return View(dashboard);
     }
+
+    [HttpGet]
+    public IActionResult Reconciliation(long? facilityId = null, DateOnly? from = null, DateOnly? to = null) =>
+        RedirectToAction(nameof(Index), new { facilityId, from, to, tab = "reconciliation" });
 
     [HttpGet]
     public async Task<IActionResult> ExportDashboard(long facilityId, DateOnly? from = null, DateOnly? to = null)

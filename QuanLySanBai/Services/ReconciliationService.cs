@@ -42,12 +42,13 @@ public class ReconciliationService(
         }
 
         return await db.CoSos.AsNoTracking()
-            .Where(c => c.TrangThaiDuyet == "DA_DUYET"
+            .Where(c => (c.TrangThaiDuyet == "DA_DUYET" || c.KyDoiSoats.Any() || c.DonDatSans.Any())
                 && (c.ChuSoHuuId == actorUserId
                     || c.ThanhVienCoSos.Any(m => m.NguoiDungId == actorUserId
                         && m.TrangThaiHoatDong
                         && m.PhanQuyenThanhViens.Any(p => p.QuyenHan.MaQuyen == "XEM_DOI_SOAT"))))
-            .OrderBy(c => c.TenCoSo)
+            .OrderByDescending(c => c.TrangThaiDuyet == "DA_DUYET")
+            .ThenBy(c => c.TenCoSo)
             .Select(c => new FacilityOptionVM { Id = c.Id, TenCoSo = c.TenCoSo })
             .ToListAsync();
     }
@@ -57,7 +58,7 @@ public class ReconciliationService(
         var isAdmin = await IsAdminAsync(actorUserId);
         if (isAdmin) return true;
 
-        if (!facilityId.HasValue || !await access.HasPermission(actorUserId, facilityId.Value, "XEM_DOI_SOAT"))
+        if (!facilityId.HasValue || !await access.HasReportPermission(actorUserId, facilityId.Value))
             throw new FacilityAccessException();
 
         return false;

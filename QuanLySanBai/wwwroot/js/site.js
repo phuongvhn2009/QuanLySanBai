@@ -326,4 +326,106 @@
     };
     window.sbInitTimePickers = initTimePickers;
     initTimePickers();
+
+    // Global slim top progress bar for AJAX & same-page filter switches
+    const sbTopProgress = (() => {
+        let el = null;
+        let hideTimer = null;
+        const ensureEl = () => {
+            if (!el) {
+                el = document.getElementById('sbTopProgress');
+                if (!el) {
+                    el = document.createElement('div');
+                    el.id = 'sbTopProgress';
+                    el.className = 'sb-top-progress';
+                    el.setAttribute('aria-hidden', 'true');
+                    document.body.appendChild(el);
+                }
+            }
+            return el;
+        };
+        return {
+            start() {
+                if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+                const bar = ensureEl();
+                bar.style.transition = 'none';
+                bar.style.width = '0%';
+                bar.classList.add('is-active');
+                void bar.offsetWidth;
+                bar.style.transition = '';
+                bar.style.width = '72%';
+            },
+            done() {
+                const bar = ensureEl();
+                bar.style.width = '100%';
+                if (hideTimer) clearTimeout(hideTimer);
+                hideTimer = setTimeout(() => {
+                    bar.classList.remove('is-active');
+                    setTimeout(() => {
+                        if (!bar.classList.contains('is-active')) bar.style.width = '0%';
+                    }, 220);
+                }, 140);
+            }
+        };
+    })();
+    window.sbTopProgress = sbTopProgress;
+
+    // Global scroll-position retention for same-page filter tabs/chips/pagination
+    const KEEP_SCROLL_KEY = 'sb:keepScroll';
+    const filterLinkSelector = '.sb-status-chip[href], .sb-wallet-tab[href], .sb-slot-dur-chip[href], .nav-pills .nav-link[href], .pagination a.page-link[href], .sb-pagination a.sb-page-btn[href]';
+    document.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest(filterLinkSelector);
+        if (!link || link.closest('#courtsDynamicArea') || link.classList.contains('is-disabled')) return;
+        const href = link.getAttribute('href');
+        if (!href || href.startsWith('#')) return;
+        try {
+            const url = new URL(href, location.href);
+            if (url.origin === location.origin && url.pathname === location.pathname) {
+                sessionStorage.setItem(KEEP_SCROLL_KEY, JSON.stringify({
+                    path: location.pathname,
+                    y: window.scrollY,
+                    ts: Date.now()
+                }));
+                sbTopProgress.start();
+            }
+        } catch { }
+    });
+
+    try {
+        const raw = sessionStorage.getItem(KEEP_SCROLL_KEY);
+        if (raw) {
+            sessionStorage.removeItem(KEEP_SCROLL_KEY);
+            const saved = JSON.parse(raw);
+            if (saved && saved.path === location.pathname && typeof saved.y === 'number' && Date.now() - Number(saved.ts || 0) < 6000) {
+                requestAnimationFrame(() => {
+                    const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                    window.scrollTo(0, Math.min(saved.y, maxY));
+                    const mainEl = document.getElementById('main-content');
+                    if (mainEl) {
+                        mainEl.classList.remove('sb-just-loaded');
+                        void mainEl.offsetWidth;
+                        mainEl.classList.add('sb-just-loaded');
+                    }
+                    sbTopProgress.start();
+                    setTimeout(() => sbTopProgress.done(), 120);
+                });
+            }
+        }
+    } catch { }
+
+    // Password visibility eye toggle
+    document.addEventListener('click', event => {
+        const btn = event.target.closest('[data-pw-toggle]');
+        if (!btn) return;
+        const targetId = btn.dataset.pwToggle;
+        const input = targetId ? document.getElementById(targetId) : btn.closest('.sb-pw-wrap')?.querySelector('input');
+        if (!input) return;
+        const reveal = input.type === 'password';
+        input.type = reveal ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+        btn.setAttribute('aria-label', reveal ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+        btn.querySelector('[data-eye-open]')?.classList.toggle('d-none', reveal);
+        btn.querySelector('[data-eye-closed]')?.classList.toggle('d-none', !reveal);
+    });
 })();

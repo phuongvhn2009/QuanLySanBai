@@ -1,0 +1,65 @@
+@model QuanLySanBai.ViewModels.CompleteGoogleRegistrationModel
+@{ ViewData["Title"] = "Hoàn tất đăng ký Google"; }
+
+<div class="row g-4 align-items-stretch my-2">
+    <div class="col-lg-5">
+        <div class="sb-auth-hero">
+            <div>
+                <div class="sb-launch-label mb-2">Bước cuối cùng</div>
+                <h1 class="mb-3">Thêm số điện thoại<br />để bắt đầu.</h1>
+                <p class="text-muted mb-0">Email Google của bạn đã được xác minh. Vui lòng bổ sung số điện thoại để cơ sở liên hệ khi đặt sân và nhận mã check-in.</p>
+            </div>
+            <div class="sb-auth-media-frame">
+                <img src="/assets/images/court-types/badminton.webp" alt="Sân cầu lông sẵn sàng đặt lịch" />
+            </div>
+            <div>
+                <div class="sb-auth-accent-line mb-3"></div>
+                <div class="small text-muted">Bóng đá &bull; Cầu lông &bull; Tennis &bull; Bóng rổ &bull; Pickleball</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card p-4 p-md-5 h-100">
+            <h2 class="h3 mt-0 mb-1">Hoàn tất thông tin tài khoản</h2>
+            <p class="text-muted small mb-4">Tài khoản được xác minh an toàn qua Google OAuth.</p>
+
+            <div class="d-flex align-items-center gap-3 p-3 rounded-4 border mb-4" style="background: var(--sb-surface-soft);">
+                @if (!string.IsNullOrWhiteSpace(Model.PictureUrl))
+                {
+                    <img src="@Model.PictureUrl" alt="Ảnh đại diện Google" class="rounded-circle flex-shrink-0" width="44" height="44" referrerpolicy="no-referrer" />
+                }
+                else
+                {
+                    <span class="sb-avatar-circle flex-shrink-0" style="width:44px;height:44px;">G</span>
+                }
+                <div class="min-w-0">
+                    <div class="small fw-semibold text-truncate">@Model.Email</div>
+                    <span class="sb-pill sb-pill-success mt-1">✓ Đã xác minh qua Google</span>
+                </div>
+            </div>
+
+            <form method="post" asp-action="CompleteGoogleRegistration">
+                <div asp-validation-summary="All" class="text-danger small mb-3" role="alert"></div>
+                <input asp-for="ReturnUrl" type="hidden" />
+                <div class="mb-3">
+                    <label asp-for="HoVaTen" class="form-label fw-semibold small"></label>
+                    <input asp-for="HoVaTen" class="form-control" autocomplete="name" placeholder="Nhập họ và tên của bạn" />
+                    <span asp-validation-for="HoVaTen" class="text-danger small"></span>
+                </div>
+                <div class="mb-4">
+                    <label asp-for="SoDienThoai" class="form-label fw-semibold small"></label>
+                    <input asp-for="SoDienThoai" class="form-control" inputmode="numeric" autocomplete="tel" placeholder="VD: 0912345678" />
+                    <div class="form-text small">Gồm 10 chữ số, bắt đầu bằng 0. Dùng để liên hệ đặt sân và nhận hỗ trợ.</div>
+                    <span asp-validation-for="SoDienThoai" class="text-danger small"></span>
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-primary w-100">Hoàn tất đăng ký</button>
+                    <a asp-action="Login" class="btn btn-outline-secondary w-100">Dùng tài khoản khác</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

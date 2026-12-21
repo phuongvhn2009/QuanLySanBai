@@ -68,30 +68,46 @@
     }) ?? "/Courts";
 }
 
+@{
+    var hasPromo = hasGlobalVoucher || voucherFacilityIds.Count > 0;
+}
+
+<div class="theme-customer sb-courts-page">
 <section class="sb-search-hero" aria-labelledby="searchTitle">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-        <div>
-            <h1 id="searchTitle" class="mb-1">Chọn sân. Hẹn giờ ra sân.</h1>
+    <div class="sb-hero-banner">
+        <img src="~/images/hero-courts.jpg" asp-append-version="true" alt="" aria-hidden="true" class="sb-hero-bg-img" fetchpriority="high" />
+        <div class="sb-hero-overlay" aria-hidden="true"></div>
+        <div class="sb-hero-content">
+            <div class="sb-hero-badge">
+                @if (hasPromo)
+                {
+                    <span class="sb-hero-badge-dot" aria-hidden="true"></span>
+                    <span>Đang có mã giảm giá khi đặt sân</span>
+                }
+                else
+                {
+                    <span>Đặt sân thể thao trực tuyến</span>
+                }
+            </div>
+            <h1 id="searchTitle">Chọn sân. Hẹn giờ ra sân.</h1>
             <p class="mb-0">Tìm nhanh sân trống theo môn thể thao, cơ sở, khu vực và ngày muốn chơi.</p>
         </div>
-        @if (hasGlobalVoucher || voucherFacilityIds.Count > 0)
-        {
-            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-semibold">Đang có mã giảm giá khi đặt sân</span>
-        }
     </div>
 
-    <form method="get" id="courtSearchForm" class="mt-3">
+    <form method="get" id="courtSearchForm" class="sb-search-dock">
         <input type="hidden" name="sort" id="searchSortHidden" value="@sort" />
         <input type="hidden" name="onlyAvailable" id="searchAvailHidden" value="@(onlyAvailable ? "true" : "false")" />
         <input type="hidden" name="view" id="searchViewHidden" value="@viewMode" />
-        <div class="row g-2 g-md-3 align-items-end">
-            <div class="col-12 col-lg-3">
-                <label class="form-label small fw-semibold mb-1" for="filterArea">Tên sân, cơ sở hoặc khu vực</label>
-                <input id="filterArea" name="area" value="@areaVal" class="form-control" placeholder="VD: FPT, Quận 7, Cầu lông..." />
+
+        <div class="sb-unified-bar">
+            <div class="sb-search-seg sb-seg-keyword">
+                <label class="form-label sb-seg-label" for="filterArea">Từ khóa</label>
+                <input id="filterArea" name="area" value="@areaVal" class="form-control sb-seg-control" placeholder="VD: FPT, Quận 7, Cầu lông..." />
             </div>
-            <div class="col-6 col-md-4 col-lg-2">
-                <label class="form-label small fw-semibold mb-1" for="filterSport">Môn thể thao</label>
-                <select id="filterSport" name="sportId" class="form-select">
+
+            <div class="sb-search-seg">
+                <label class="form-label sb-seg-label" for="filterSport">Môn thể thao</label>
+                <select id="filterSport" name="sportId" class="form-select sb-seg-control">
                     <option value="">Tất cả môn</option>
                     @foreach (var m in sports)
                     {
@@ -99,9 +115,10 @@
                     }
                 </select>
             </div>
-            <div class="col-6 col-md-4 col-lg-2">
-                <label class="form-label small fw-semibold mb-1" for="filterCourtType">Loại sân</label>
-                <select id="filterCourtType" name="courtTypeId" class="form-select">
+
+            <div class="sb-search-seg">
+                <label class="form-label sb-seg-label" for="filterCourtType">Loại sân</label>
+                <select id="filterCourtType" name="courtTypeId" class="form-select sb-seg-control">
                     <option value="">Tất cả loại sân</option>
                     @foreach (var t in courtTypes)
                     {
@@ -111,9 +128,10 @@
                     }
                 </select>
             </div>
-            <div class="col-6 col-md-4 col-lg-2">
-                <label class="form-label small fw-semibold mb-1" for="filterFacility">Cơ sở</label>
-                <select id="filterFacility" name="facilityId" class="form-select">
+
+            <div class="sb-search-seg">
+                <label class="form-label sb-seg-label" for="filterFacility">Cơ sở</label>
+                <select id="filterFacility" name="facilityId" class="form-select sb-seg-control">
                     <option value="">Tất cả (@facilities.Count)</option>
                     @foreach (var f in facilities)
                     {
@@ -121,35 +139,40 @@
                     }
                 </select>
             </div>
-            <div class="col-6 col-md-6 col-lg-2">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <label class="form-label small fw-semibold m-0" for="filterDateBtn">Ngày chơi</label>
-                    <button type="button" id="filterDateClearBtn" class="btn btn-link btn-sm p-0 text-white-50 text-decoration-none small @(selectedDate.HasValue ? "" : "d-none")" style="min-height:auto;font-size:.76rem;">Tất cả</button>
+
+            <div class="sb-search-seg sb-seg-date">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <label class="form-label sb-seg-label m-0" for="filterDateBtn">Ngày chơi</label>
+                    <button type="button" id="filterDateClearBtn" class="sb-date-clear-btn @(selectedDate.HasValue ? "" : "d-none")">Xóa</button>
                 </div>
                 <div class="sb-dp-wrap">
                     <input id="filterDate" name="date" type="hidden" value="@(selectedDate?.ToString("yyyy-MM-dd"))" />
-                    <button type="button" id="filterDateBtn" class="sb-dp-trigger" aria-expanded="false">
+                    <button type="button" id="filterDateBtn" class="sb-dp-trigger sb-seg-control" aria-expanded="false">
                         <span id="filterDateDisplay" class="@(selectedDate.HasValue ? "" : "text-muted fw-normal")">@(selectedDate.HasValue ? selectedDate.Value.ToString("dd/MM/yyyy") : "Tất cả ngày")</span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
                     </button>
                     <div id="filterDatePop" class="sb-dp-popover sb-dp-popover-end d-none" role="dialog" aria-label="Chọn ngày chơi"></div>
                 </div>
             </div>
-            <div class="col-12 col-md-6 col-lg-1">
-                <button type="submit" class="btn btn-primary w-100">Tìm</button>
+
+            <div class="sb-search-submit-cell">
+                <button type="submit" class="btn btn-primary sb-unified-submit">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                    <span>Tìm</span>
+                </button>
             </div>
         </div>
 
-        <div class="d-flex align-items-center flex-wrap gap-2 mt-3 pt-2 border-top border-white border-opacity-10">
-            <span class="small text-white-50 me-1">Ngày nhanh:</span>
+        <div class="sb-quick-dates">
+            <span class="sb-quick-dates-label">Ngày nhanh:</span>
             <a asp-action="Index" asp-route-sportId="@sportId" asp-route-courtTypeId="@courtTypeId" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
-               class="btn btn-sm @(selectedDate is null ? "btn-light text-dark fw-semibold" : "btn-outline-light") py-1 px-2" style="min-height:30px;font-size:.78rem;">Tất cả</a>
+               class="sb-quick-date-pill @(selectedDate is null ? "is-active" : "")">Tất cả</a>
             <a asp-action="Index" asp-route-sportId="@sportId" asp-route-courtTypeId="@courtTypeId" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-date="@today.ToString("yyyy-MM-dd")" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
-               class="btn btn-sm @(selectedDate == today ? "btn-light text-dark fw-semibold" : "btn-outline-light") py-1 px-2" style="min-height:30px;font-size:.78rem;">Hôm nay (@today.ToString("dd/MM"))</a>
+               class="sb-quick-date-pill @(selectedDate == today ? "is-active" : "")">Hôm nay (@today.ToString("dd/MM"))</a>
             <a asp-action="Index" asp-route-sportId="@sportId" asp-route-courtTypeId="@courtTypeId" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-date="@today.AddDays(1).ToString("yyyy-MM-dd")" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
-               class="btn btn-sm @(selectedDate == today.AddDays(1) ? "btn-light text-dark fw-semibold" : "btn-outline-light") py-1 px-2" style="min-height:30px;font-size:.78rem;">Ngày mai (@today.AddDays(1).ToString("dd/MM"))</a>
+               class="sb-quick-date-pill @(selectedDate == today.AddDays(1) ? "is-active" : "")">Ngày mai (@today.AddDays(1).ToString("dd/MM"))</a>
             <a asp-action="Index" asp-route-sportId="@sportId" asp-route-courtTypeId="@courtTypeId" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-date="@weekendDate.ToString("yyyy-MM-dd")" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
-               class="btn btn-sm @(selectedDate == weekendDate ? "btn-light text-dark fw-semibold" : "btn-outline-light") py-1 px-2" style="min-height:30px;font-size:.78rem;">Cuối tuần (@weekendDate.ToString("dd/MM"))</a>
+               class="sb-quick-date-pill @(selectedDate == weekendDate ? "is-active" : "")">Cuối tuần (@weekendDate.ToString("dd/MM"))</a>
         </div>
     </form>
 </section>
@@ -171,8 +194,9 @@
     </div>
 }
 
-<!-- Lọc nhanh theo môn + Chế độ xem + Sắp xếp -->
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+<div id="courtsDynamicArea">
+<!-- Hàng 1: Lọc nhanh theo môn thể thao (duy nhất 1 hàng) -->
+<div class="sb-sport-tabs-row">
     <div class="sb-sport-chips" aria-label="Lọc nhanh theo môn thể thao">
         <a asp-action="Index" asp-route-facilityId="@facilityId" asp-route-area="@areaVal" asp-route-date="@(selectedDate?.ToString("yyyy-MM-dd"))" asp-route-sort="@sort" asp-route-view="@viewMode" asp-route-onlyAvailable="@onlyAvailable"
            class="sb-sport-chip @(sportId is null ? "is-active" : "")">Tất cả môn</a>
@@ -182,8 +206,24 @@
                class="sb-sport-chip @(sportId == m.Id ? "is-active" : "")">@m.TenMon</a>
         }
     </div>
+</div>
 
-    <div class="d-flex align-items-center gap-2 flex-wrap">
+<!-- Hàng 2: Thanh công cụ gom chung dòng đếm + chế độ xem + còn chỗ + sắp xếp -->
+<div class="sb-courts-toolbar">
+    <div class="sb-toolbar-summary">
+        @if (viewMode == "facilities")
+        {
+            <h2 class="sb-toolbar-count m-0">@totalFacilities cơ sở &bull; @totalMatches sân</h2>
+        }
+        else
+        {
+            <h2 class="sb-toolbar-count m-0">Tìm thấy @totalMatches sân</h2>
+        }
+        <span class="sb-toolbar-meta">Lịch trống <strong>@refDate.ToString("dd/MM/yyyy")</strong>@(totalPages > 1 ? $" · Trang {currentPage}/{totalPages}" : "")</span>
+        <span id="courtsLoadingTag" class="sb-pill sb-pill-info d-none sb-results-status-bar" role="status" aria-live="polite">Đang cập nhật...</span>
+    </div>
+
+    <div class="sb-toolbar-controls">
         <div class="sb-view-toggle" role="group" aria-label="Chế độ hiển thị">
             <a href="@PageUrl(1, "facilities")"
                class="sb-view-toggle-btn @(viewMode == "facilities" ? "is-active" : "")">
@@ -204,12 +244,12 @@
            asp-route-sort="@sort"
            asp-route-view="@viewMode"
            asp-route-onlyAvailable="@(!onlyAvailable)"
-           class="sb-sport-chip @(onlyAvailable || selectedDate.HasValue ? "is-active" : "")">
+           class="sb-sport-chip sb-avail-chip @(onlyAvailable || selectedDate.HasValue ? "is-active" : "")">
             <span class="sb-live-dot me-1" aria-hidden="true"></span>
             Còn chỗ @(selectedDate.HasValue ? $"({selectedDate.Value:dd/MM})" : "hôm nay")
         </a>
 
-        <select id="courtSortSelect" class="form-select form-select-sm" style="width:auto;min-height:36px;" aria-label="Sắp xếp sân">
+        <select id="courtSortSelect" class="form-select form-select-sm sb-toolbar-sort" aria-label="Sắp xếp sân">
             <option value="" selected="@(string.IsNullOrEmpty(sort))">Gợi ý tốt nhất</option>
             <option value="rating_desc" selected="@(sort == "rating_desc")">Đánh giá cao nhất</option>
             <option value="price_asc" selected="@(sort == "price_asc")">Giá thấp → cao</option>
@@ -218,11 +258,12 @@
 
         @if (hasAnyFilter)
         {
-            <a asp-action="Index" asp-route-view="@viewMode" class="btn btn-outline-secondary btn-sm" style="min-height:36px;">Xóa lọc</a>
+            <a asp-action="Index" asp-route-view="@viewMode" class="btn btn-outline-secondary btn-sm sb-toolbar-reset">Xóa lọc</a>
         }
     </div>
 </div>
 
+<div id="courtsResultsRegion">
 @if (Model.Count == 0)
 {
     <div class="empty-state py-5">
@@ -251,17 +292,6 @@ else
     <div class="row g-4 align-items-start">
         <!-- Left: Danh sách cơ sở / sân -->
         <div class="col-lg-7">
-            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                @if (viewMode == "facilities")
-                {
-                    <h2 class="h5 m-0">@totalFacilities cơ sở &bull; @totalMatches sân</h2>
-                }
-                else
-                {
-                    <h2 class="h5 m-0">Tìm thấy @totalMatches sân</h2>
-                }
-                <span class="small text-muted">Lịch trống ngày <strong>@refDate.ToString("dd/MM/yyyy")</strong> · Trang @currentPage/@totalPages</span>
-            </div>
 
             @if (viewMode == "facilities")
             {
@@ -296,8 +326,8 @@ else
                                     </span>
                                 </div>
                                 <div class="min-w-0">
-                                    <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
-                                        <h3 class="h6 fw-bold mb-1">@fac.TenCoSo</h3>
+                                    <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap flex-sm-nowrap">
+                                        <h3 class="h6 fw-semibold mb-1 min-w-0">@fac.TenCoSo</h3>
                                         @if (facMinPrice.HasValue)
                                         {
                                             <span class="sb-price fs-5 text-nowrap">Từ @facMinPrice.Value.ToString("N0") đ/giờ</span>
@@ -324,7 +354,7 @@ else
                                         }
                                         @if (facHasVoucher)
                                         {
-                                            <span class="sb-pill sb-pill-info" style="font-size:.7rem;">Có ưu đãi</span>
+                                            <span class="sb-launch-label">Có ưu đãi</span>
                                         }
                                         <span class="small text-muted">&bull; @facSports</span>
                                     </div>
@@ -487,7 +517,7 @@ else
                                             }
                                             @if (hasVoucher)
                                             {
-                                                <span class="sb-pill sb-pill-info" style="font-size:.7rem;">Có ưu đãi</span>
+                                                <span class="sb-launch-label">Có ưu đãi</span>
                                             }
                                         </div>
 
@@ -641,13 +671,13 @@ else
                                          data-time="@timeStr"
                                          data-price="@((k.Price ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))"
                                          data-deposit="@((k.Deposit ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))">
-                                        <div>
-                                            <span class="fw-bold">@timeStr</span>
-                                            <span class="small text-muted ms-1">(@mins p)</span>
+                                        <div class="d-flex align-items-baseline gap-1 flex-wrap">
+                                            <span class="fw-semibold text-nowrap">@timeStr</span>
+                                            <span class="small text-muted text-nowrap">(@mins p)</span>
                                         </div>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <strong class="small text-dark">@((k.Price ?? 0m).ToString("N0")) đ</strong>
-                                            <span class="sb-pill @(isInitSelected ? "sb-pill-info" : "sb-pill-success")" data-slot-badge>
+                                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                            <strong class="small text-dark text-nowrap">@((k.Price ?? 0m).ToString("N0")) đ</strong>
+                                            <span class="sb-pill text-nowrap @(isInitSelected ? "sb-pill-info" : "sb-pill-success")" data-slot-badge>
                                                 @if (!isInitSelected) { <span class="sb-live-dot" aria-hidden="true"></span> }
                                                 @(isInitSelected ? "Đang chọn" : "Trống")
                                             </span>
@@ -783,6 +813,9 @@ else
         </div>
     </div>
 }
+</div>
+</div>
+</div>
 
 @section Scripts {
     <script>
@@ -794,14 +827,13 @@ else
             const fDateDisp = document.getElementById('filterDateDisplay');
             const fDatePop = document.getElementById('filterDatePop');
             const fDateClr = document.getElementById('filterDateClearBtn');
-            const sortSel = document.getElementById('courtSortSelect');
-            const sortHidden = document.getElementById('searchSortHidden');
             const searchForm = document.getElementById('courtSearchForm');
 
             const sportSel = document.getElementById('filterSport');
             const typeSel = document.getElementById('filterCourtType');
+            let syncCourtTypes = () => { };
             if (sportSel && typeSel) {
-                const syncCourtTypes = () => {
+                syncCourtTypes = () => {
                     const sid = sportSel.value;
                     let selectedVisible = false;
                     Array.from(typeSel.options).forEach(opt => {
@@ -894,10 +926,106 @@ else
                     fDateBtn.setAttribute('aria-expanded', 'true');
                 }
             });
+            let activeFilterCtrl = null;
+            function buildSearchFormUrl() {
+                if (!searchForm) return window.location.pathname;
+                const fd = new FormData(searchForm);
+                const params = new URLSearchParams();
+                for (const [k, v] of fd.entries()) {
+                    const s = String(v ?? '').trim();
+                    if (s !== '') params.set(k, s);
+                }
+                const qs = params.toString();
+                return qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+            }
+
+            function syncSearchTrayFromDoc(doc) {
+                const fields = ['filterArea', 'filterSport', 'filterCourtType', 'filterFacility', 'filterDate', 'searchSortHidden', 'searchAvailHidden', 'searchViewHidden'];
+                fields.forEach(fid => {
+                    const cur = document.getElementById(fid);
+                    const nxt = doc.getElementById(fid);
+                    if (cur && nxt) cur.value = nxt.value;
+                });
+                syncCourtTypes();
+                const curType = document.getElementById('filterCourtType');
+                const nxtType = doc.getElementById('filterCourtType');
+                if (curType && nxtType) curType.value = nxtType.value;
+                syncDateDisp();
+
+                const curQuickDates = document.querySelector('.sb-quick-dates');
+                const nxtQuickDates = doc.querySelector('.sb-quick-dates');
+                if (curQuickDates && nxtQuickDates) {
+                    curQuickDates.innerHTML = nxtQuickDates.innerHTML;
+                }
+            }
+
+            async function loadCourtsFilter(url, { push = true, scrollToBar = false } = {}) {
+                const area = document.getElementById('courtsDynamicArea');
+                if (!area || !url) return;
+
+                if (activeFilterCtrl) activeFilterCtrl.abort();
+                activeFilterCtrl = new AbortController();
+                const signal = activeFilterCtrl.signal;
+
+                const region = document.getElementById('courtsResultsRegion');
+                const loadingTag = document.getElementById('courtsLoadingTag');
+                region?.classList.add('sb-results-loading');
+                loadingTag?.classList.remove('d-none');
+                window.sbTopProgress?.start();
+
+                const prevScrollY = window.scrollY;
+                try {
+                    const res = await fetch(url, {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin',
+                        signal
+                    });
+                    if (!res.ok) { window.location.href = url; return; }
+                    const html = await res.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nextArea = doc.getElementById('courtsDynamicArea');
+                    if (!nextArea) { window.location.href = url; return; }
+
+                    area.innerHTML = nextArea.innerHTML;
+                    syncSearchTrayFromDoc(doc);
+
+                    const nextRegion = document.getElementById('courtsResultsRegion');
+                    if (nextRegion) {
+                        nextRegion.classList.remove('sb-just-loaded');
+                        void nextRegion.offsetWidth;
+                        nextRegion.classList.add('sb-just-loaded');
+                    }
+
+                    if (push) {
+                        try { history.pushState({ courtsAjax: true, url }, '', url); } catch { }
+                    }
+                    bindQuickPanel();
+
+                    if (scrollToBar) {
+                        const rect = area.getBoundingClientRect();
+                        if (rect.top < 0) {
+                            const targetY = Math.max(0, window.scrollY + rect.top - 72);
+                            window.scrollTo({ top: targetY, behavior: 'smooth' });
+                        }
+                    } else {
+                        const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                        window.scrollTo(0, Math.min(prevScrollY, maxY));
+                    }
+                    window.sbTopProgress?.done();
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                    window.location.href = url;
+                } finally {
+                    if (activeFilterCtrl && activeFilterCtrl.signal === signal) {
+                        activeFilterCtrl = null;
+                    }
+                }
+            }
+
             fDateClr?.addEventListener('click', () => {
                 if (fDateInp) fDateInp.value = '';
                 syncDateDisp();
-                searchForm?.submit();
+                loadCourtsFilter(buildSearchFormUrl());
             });
             document.addEventListener('click', e => {
                 if (!e.target.closest('.sb-dp-wrap')) {
@@ -905,12 +1033,21 @@ else
                     fDateBtn?.setAttribute('aria-expanded', 'false');
                 }
             });
-            sortSel?.addEventListener('change', () => {
-                if (sortHidden) sortHidden.value = sortSel.value;
-                searchForm?.submit();
+            searchForm?.addEventListener('submit', e => {
+                e.preventDefault();
+                loadCourtsFilter(buildSearchFormUrl());
+            });
+            searchForm?.addEventListener('click', e => {
+                const qPill = e.target.closest('.sb-quick-date-pill[href]');
+                if (!qPill || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                loadCourtsFilter(qPill.getAttribute('href'));
             });
             document.getElementById('filterFacility')?.addEventListener('change', () => {
-                searchForm?.submit();
+                loadCourtsFilter(buildSearchFormUrl());
+            });
+            window.addEventListener('popstate', () => {
+                loadCourtsFilter(window.location.href, { push: false });
             });
             syncDateDisp();
 
@@ -1008,33 +1145,59 @@ else
                 }
             }
 
-            document.querySelectorAll('#courtListHost .sb-court-list-card[data-court-select-url]').forEach(card => {
-                card.addEventListener('click', e => {
-                    if (e.target.closest('a, button, input, select, textarea, label')) return;
-                    loadPreviewPanel(card.dataset.courtSelectUrl, card.dataset.courtId, null);
+            const dynamicArea = document.getElementById('courtsDynamicArea');
+            if (dynamicArea) {
+                dynamicArea.addEventListener('change', e => {
+                    const sortEl = e.target.closest('#courtSortSelect');
+                    if (sortEl) {
+                        const sortHidden = document.getElementById('searchSortHidden');
+                        if (sortHidden) sortHidden.value = sortEl.value;
+                        loadCourtsFilter(buildSearchFormUrl());
+                    }
                 });
-            });
-            document.querySelectorAll('.sb-court-quick-btn').forEach(btn => {
-                btn.addEventListener('click', e => {
-                    e.preventDefault();
-                    loadPreviewPanel(btn.dataset.courtAjaxUrl, btn.dataset.courtId, null);
+                dynamicArea.addEventListener('click', e => {
+                    const quickBtn = e.target.closest('.sb-court-quick-btn');
+                    if (quickBtn) {
+                        e.preventDefault();
+                        loadPreviewPanel(quickBtn.dataset.courtAjaxUrl, quickBtn.dataset.courtId, null);
+                        return;
+                    }
+                    const pill = e.target.closest('.sb-fac-court-pill');
+                    if (pill) {
+                        loadPreviewPanel(pill.dataset.courtAjaxUrl, pill.dataset.courtId, pill);
+                        return;
+                    }
+                    const expBtn = e.target.closest('[data-fac-expand]');
+                    if (expBtn) {
+                        const box = document.getElementById('facBox-' + expBtn.dataset.facId);
+                        if (!box) return;
+                        const expanded = box.classList.toggle('is-expanded');
+                        expBtn.textContent = expanded
+                            ? 'Thu gọn bớt sân'
+                            : `+ Xem thêm ${expBtn.dataset.extraCount || ''} sân khác`;
+                        return;
+                    }
+                    const ajaxLink = e.target.closest('.sb-sport-chip[href], .sb-view-toggle-btn[href], .sb-pagination a.sb-page-btn[href], a[href*="view=courts"], a.btn-outline-secondary[href^="/Courts"], #courtsResultsRegion .empty-state a[href]');
+                    if (ajaxLink && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                        if (ajaxLink.classList.contains('is-disabled')) { e.preventDefault(); return; }
+                        const href = ajaxLink.getAttribute('href');
+                        if (href && !href.startsWith('#')) {
+                            try {
+                                const targetUrl = new URL(href, window.location.href);
+                                if (targetUrl.origin !== window.location.origin || targetUrl.pathname !== window.location.pathname) return;
+                            } catch { return; }
+                            e.preventDefault();
+                            const isPage = ajaxLink.classList.contains('sb-page-btn');
+                            loadCourtsFilter(href, { push: true, scrollToBar: isPage });
+                            return;
+                        }
+                    }
+                    const card = e.target.closest('.sb-court-list-card[data-court-select-url]');
+                    if (card && !e.target.closest('a, button, input, select, textarea, label')) {
+                        loadPreviewPanel(card.dataset.courtSelectUrl, card.dataset.courtId, null);
+                    }
                 });
-            });
-            document.querySelectorAll('#courtListHost .sb-fac-court-pill').forEach(pill => {
-                pill.addEventListener('click', () => {
-                    loadPreviewPanel(pill.dataset.courtAjaxUrl, pill.dataset.courtId, pill);
-                });
-            });
-            document.querySelectorAll('[data-fac-expand]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const box = document.getElementById('facBox-' + btn.dataset.facId);
-                    if (!box) return;
-                    const expanded = box.classList.toggle('is-expanded');
-                    btn.textContent = expanded
-                        ? 'Thu gọn bớt sân'
-                        : `+ Xem thêm ${btn.dataset.extraCount || ''} sân khác`;
-                });
-            });
+            }
 
             bindQuickPanel();
         })();

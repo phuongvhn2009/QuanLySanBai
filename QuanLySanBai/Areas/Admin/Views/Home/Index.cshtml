@@ -7,20 +7,20 @@
 <section class="sb-owner-hero mb-4">
     <div class="d-flex justify-content-between align-items-end flex-wrap gap-3">
         <div>
-            <p class="eyebrow mb-1">TRUNG TÂM QUẢN TRỊ SÂN BÃI</p>
+            <p class="eyebrow mb-1">Trung tâm quản trị Sân Bãi</p>
             <h1 class="h2 mb-2">Điều hành hệ thống &amp; Kiểm duyệt</h1>
             <p class="sb-hero-sub small mb-0">
                 Theo dõi hồ sơ cơ sở chờ duyệt, yêu cầu rút tiền ví, đối soát Webhook SePay và chính sách toàn sàn từ một bảng điều khiển thống nhất.
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn @(Model.PendingFacilities > 0 ? "btn-warning text-dark fw-semibold" : "btn-light fw-semibold")" href="/Admin/Management/Facilities?status=CHO_DUYET">
+            <a class="btn @(Model.PendingFacilities > 0 ? "btn-primary" : "btn-outline-primary")" href="/Admin/Management/Facilities?status=CHO_DUYET">
                 Duyệt cơ sở @(Model.PendingFacilities > 0 ? $"({Model.PendingFacilities})" : "")
             </a>
-            <a class="btn @(Model.PendingWithdrawals + Model.WebhookIssueCount > 0 ? "btn-danger fw-semibold" : "btn-outline-light")" href="/Admin/Payouts">
+            <a class="btn @(Model.PendingWithdrawals + Model.WebhookIssueCount > 0 ? "btn-danger" : "btn-outline-primary")" href="/Admin/Payouts">
                 Đối soát rút tiền &amp; Webhook @((Model.PendingWithdrawals + Model.WebhookIssueCount) > 0 ? $"({Model.PendingWithdrawals + Model.WebhookIssueCount})" : "")
             </a>
-            <a class="btn btn-outline-light" href="/Admin/Reports">Báo cáo &amp; Đối soát</a>
+            <a class="btn btn-outline-secondary" href="/Admin/Reports">Báo cáo &amp; Đối soát</a>
         </div>
     </div>
 </section>

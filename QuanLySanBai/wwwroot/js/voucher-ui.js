@@ -347,7 +347,7 @@
                 } else {
                     const active = activeCb?.checked ?? true;
                     prevBadge.textContent = active ? 'Đang kích hoạt' : 'Đang tạm khóa';
-                    prevBadge.className = `badge ${active ? 'bg-success text-white' : 'bg-secondary text-white'}`;
+                    prevBadge.className = `sb-pill ${active ? 'sb-pill-success' : 'sb-pill-neutral'}`;
                 }
             }
             if (prevSummary) {

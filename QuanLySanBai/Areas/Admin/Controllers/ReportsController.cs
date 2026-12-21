@@ -57,6 +57,10 @@ public class ReportsController(ReconciliationService reconciliation) : Controlle
     }
 
     [HttpGet]
+    public IActionResult Reconciliation(long? facilityId = null, DateOnly? from = null, DateOnly? to = null) =>
+        RedirectToAction(nameof(Index), new { facilityId, from, to, tab = "reconciliation" });
+
+    [HttpGet]
     public async Task<IActionResult> ExportDashboard(long? facilityId = null, DateOnly? from = null, DateOnly? to = null)
     {
         var (bytes, fileName) = await reconciliation.ExportDashboardCsvAsync(Actor, facilityId, from, to);

@@ -45,6 +45,43 @@ public class NotificationService(
     private Task<DateTime> ServerNowAsync() =>
         db.Database.SqlQueryRaw<DateTime>("SELECT CONVERT(datetime2(0),DATEADD(HOUR,7,SYSUTCDATETIME())) AS Value").SingleAsync();
 
+    public static string? NormalizeUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var trimmed = url.Trim();
+        var qIdx = trimmed.IndexOf('?');
+        var pathPart = qIdx >= 0 ? trimmed[..qIdx] : trimmed;
+        var queryPart = qIdx >= 0 ? trimmed[(qIdx + 1)..] : "";
+
+        string? targetBase = pathPart.TrimEnd('/') switch
+        {
+            var p when string.Equals(p, "/CoSo/Reports/Reconciliation", StringComparison.OrdinalIgnoreCase) => "/CoSo/Reports",
+            var p when string.Equals(p, "/Admin/Reports/Reconciliation", StringComparison.OrdinalIgnoreCase) => "/Admin/Reports",
+            _ => null
+        };
+        if (targetBase is null) return trimmed;
+
+        var qs = new List<string>();
+        var hasTab = false;
+        if (!string.IsNullOrEmpty(queryPart))
+        {
+            foreach (var part in queryPart.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part.StartsWith("tab=", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasTab = true;
+                    qs.Add("tab=reconciliation");
+                }
+                else
+                {
+                    qs.Add(part);
+                }
+            }
+        }
+        if (!hasTab) qs.Add("tab=reconciliation");
+        return $"{targetBase}?{string.Join("&", qs)}";
+    }
+
     public async Task TaoThongBaoAsync(
         long nguoiDungId,
         string tieuDe,
@@ -65,7 +102,7 @@ public class NotificationService(
 
             var safeTitle = Truncate(tieuDe.Trim(), 150);
             var safeType = Truncate(string.IsNullOrWhiteSpace(loai) ? NotificationTypes.HeThong : loai.Trim(), 50);
-            var safeUrl = string.IsNullOrWhiteSpace(url) ? null : Truncate(url.Trim(), 500);
+            var safeUrl = NormalizeUrl(url) is { } nu ? Truncate(nu, 500) : null;
             var safeKey = string.IsNullOrWhiteSpace(khoaChongLap) ? null : Truncate(khoaChongLap.Trim(), 150);
             var safeRefType = string.IsNullOrWhiteSpace(loaiThamChieu) ? null : Truncate(loaiThamChieu.Trim(), 50);
 
@@ -135,7 +172,7 @@ public class NotificationService(
             return [];
 
         var limit = Math.Clamp(take, 1, 20);
-        return await db.ThongBaos.AsNoTracking()
+        var list = await db.ThongBaos.AsNoTracking()
             .Where(t => t.NguoiDungId == nguoiDungId)
             .OrderByDescending(t => t.NgayTao)
             .ThenByDescending(t => t.Id)
@@ -152,6 +189,8 @@ public class NotificationService(
                 NgayTao = t.NgayTao
             })
             .ToListAsync();
+        foreach (var item in list) item.DuongDanDieuHuong = NormalizeUrl(item.DuongDanDieuHuong);
+        return list;
     }
 
     public async Task<DanhSachThongBaoVM> LayDanhSachAsync(long nguoiDungId, int page = 1, int pageSize = 15, string? filter = null, string? loai = null)
@@ -192,6 +231,7 @@ public class NotificationService(
                 NgayTao = t.NgayTao
             })
             .ToListAsync();
+        foreach (var item in items) item.DuongDanDieuHuong = NormalizeUrl(item.DuongDanDieuHuong);
 
         var unreadCount = await DemChuaDocAsync(nguoiDungId);
         return new DanhSachThongBaoVM

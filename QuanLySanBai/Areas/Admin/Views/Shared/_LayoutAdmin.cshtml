@@ -1,3 +1,88 @@
-@{ Layout="~/Views/Shared/_Layout.cshtml"; }
-@RenderBody()
-@section Scripts { @await RenderSectionAsync("Scripts",required:false) }
+@using Microsoft.EntityFrameworkCore
+@inject QuanLySanBai.Data.QuanLySanBaiContext Db
+@{
+    ViewData["UiTheme"] = "notion";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var path = Context.Request.Path.Value ?? "";
+    var pendingFacilities = await Db.CoSos.AsNoTracking().CountAsync(c => c.TrangThaiDuyet == "CHO_DUYET");
+    var pendingPayouts = await Db.YeuCauRutTiens.AsNoTracking().CountAsync(w => w.TrangThai == "CHO_DUYET");
+    var pendingDisputes = await Db.KetQuaTranDaus.AsNoTracking().CountAsync(k => k.TrangThaiXacNhan == "TRANH_CHAP" && k.NguoiXuLyTranhChapId == null);
+
+    var isHome = path.Equals("/Admin", StringComparison.OrdinalIgnoreCase) || path.Equals("/Admin/", StringComparison.OrdinalIgnoreCase) || path.Equals("/Admin/Home", StringComparison.OrdinalIgnoreCase);
+    var isFacilities = path.StartsWith("/Admin/Management/Facilities", StringComparison.OrdinalIgnoreCase);
+    var isUsers = path.StartsWith("/Admin/Management/Users", StringComparison.OrdinalIgnoreCase);
+    var isCatalog = path.StartsWith("/Admin/Catalog", StringComparison.OrdinalIgnoreCase);
+    var isPayouts = path.StartsWith("/Admin/Payouts", StringComparison.OrdinalIgnoreCase);
+    var isReports = path.StartsWith("/Admin/Reports", StringComparison.OrdinalIgnoreCase);
+    var isReviews = path.StartsWith("/Admin/Reviews", StringComparison.OrdinalIgnoreCase);
+    var isVouchers = path.StartsWith("/Admin/Vouchers", StringComparison.OrdinalIgnoreCase);
+    var isDisputes = path.StartsWith("/Admin/Disputes", StringComparison.OrdinalIgnoreCase);
+}
+
+<div class="sb-notion-shell">
+    <aside class="sb-notion-sidebar" aria-label="Điều hướng quản trị">
+        <div class="sb-notion-ws-head">
+            <div class="sb-notion-ws-title">Quản trị nền tảng</div>
+            <div class="sb-notion-ws-sub">Hệ thống Sân Bãi</div>
+        </div>
+
+        <div class="sb-notion-nav-group">
+            <div class="sb-notion-nav-label">Tổng quan</div>
+            <a class="sb-notion-nav-link @(isHome ? "is-active" : "")" href="/Admin">
+                <span>Bảng điều khiển</span>
+            </a>
+        </div>
+
+        <div class="sb-notion-nav-group">
+            <div class="sb-notion-nav-label">Hệ thống &amp; Cơ sở</div>
+            <a class="sb-notion-nav-link @(isFacilities ? "is-active" : "")" href="/Admin/Management/Facilities">
+                <span>Duyệt cơ sở</span>
+                @if (pendingFacilities > 0)
+                {
+                    <span class="sb-notion-nav-badge">@pendingFacilities</span>
+                }
+            </a>
+            <a class="sb-notion-nav-link @(isUsers ? "is-active" : "")" href="/Admin/Management/Users">
+                <span>Người dùng &amp; Uy tín</span>
+            </a>
+            <a class="sb-notion-nav-link @(isCatalog ? "is-active" : "")" href="/Admin/Catalog">
+                <span>Danh mục thể thao</span>
+            </a>
+        </div>
+
+        <div class="sb-notion-nav-group">
+            <div class="sb-notion-nav-label">Tài chính &amp; Vận hành</div>
+            <a class="sb-notion-nav-link @(isPayouts ? "is-active" : "")" href="/Admin/Payouts">
+                <span>Rút tiền &amp; Webhook</span>
+                @if (pendingPayouts > 0)
+                {
+                    <span class="sb-notion-nav-badge is-danger">@pendingPayouts</span>
+                }
+            </a>
+            <a class="sb-notion-nav-link @(isReports ? "is-active" : "")" href="/Admin/Reports">
+                <span>Báo cáo &amp; Đối soát</span>
+            </a>
+            <a class="sb-notion-nav-link @(isReviews ? "is-active" : "")" href="/Admin/Reviews">
+                <span>Kiểm duyệt đánh giá</span>
+            </a>
+            <a class="sb-notion-nav-link @(isVouchers ? "is-active" : "")" href="/Admin/Vouchers">
+                <span>Voucher &amp; Hạn mức</span>
+            </a>
+            <a class="sb-notion-nav-link @(isDisputes ? "is-active" : "")" href="/Admin/Disputes">
+                <span>Tranh chấp ghép trận</span>
+                @if (pendingDisputes > 0)
+                {
+                    <span class="sb-notion-nav-badge is-danger">@pendingDisputes</span>
+                }
+            </a>
+        </div>
+    </aside>
+
+    <div class="sb-notion-main">
+        <partial name="~/Views/Shared/_Notifications.cshtml" />
+        @RenderBody()
+    </div>
+</div>
+
+@section Scripts { @await RenderSectionAsync("Scripts", required: false) }

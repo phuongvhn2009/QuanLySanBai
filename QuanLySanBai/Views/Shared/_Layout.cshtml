@@ -1,10 +1,13 @@
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@{
+    var isNotion = string.Equals(ViewData["UiTheme"] as string, "notion", StringComparison.OrdinalIgnoreCase);
+}
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#161617" />
+    <meta name="theme-color" content="@(isNotion ? "#f6f5f4" : "#ffffff")" />
     @if (User.Identity?.IsAuthenticated == true)
     {
         <meta name="request-verification-token" content="@Antiforgery.GetAndStoreTokens(Context).RequestToken" />
@@ -16,17 +19,32 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
-<body data-signed-in="@((User.Identity?.IsAuthenticated == true).ToString().ToLowerInvariant())">
+<body class="@(isNotion ? "sb-theme-notion" : "sb-theme-apple")" data-signed-in="@((User.Identity?.IsAuthenticated == true).ToString().ToLowerInvariant())">
     <a class="visually-hidden-focusable" href="#main-content">Đến nội dung chính</a>
     <header><partial name="~/Views/Shared/_AccountNav.cshtml" /></header>
-    <main id="main-content" class="container py-4">
-        <partial name="~/Views/Shared/_Notifications.cshtml" />
-        @RenderBody()
-    </main>
+    @if (isNotion)
+    {
+        <main id="main-content" class="sb-notion-root">
+            @RenderBody()
+        </main>
+    }
+    else
+    {
+        <main id="main-content" class="container py-4">
+            <partial name="~/Views/Shared/_Notifications.cshtml" />
+            @RenderBody()
+        </main>
+    }
     <footer class="sb-footer">
-        <div class="container py-4 d-flex flex-wrap justify-content-between gap-2 small">
+        <div class="container py-4 d-flex flex-wrap justify-content-between align-items-center gap-3 small">
             <span><strong class="sb-footer-brand">Sân Bãi</strong> — Đặt sân thể thao nhanh, rõ giờ, rõ giá.</span>
-            <span>Giờ Việt Nam (UTC+7)</span>
+            <nav class="d-flex flex-wrap align-items-center gap-3 sb-footer-links" aria-label="Liên kết hỗ trợ">
+                <a href="/Home/Rules#noi-quy">Điều khoản &amp; Nội quy</a>
+                <a href="/Home/Rules#uy-tin">Uy tín &amp; Elo</a>
+                <a href="/Home/Rules#lien-he">Liên hệ &amp; Báo lỗi</a>
+                <a href="/Home/Privacy">Bảo mật</a>
+                <span class="text-muted">Giờ Việt Nam (UTC+7)</span>
+            </nav>
         </div>
     </footer>
     <div class="modal fade" id="sbConfirmModal" tabindex="-1" aria-labelledby="sbConfirmTitle" aria-hidden="true">

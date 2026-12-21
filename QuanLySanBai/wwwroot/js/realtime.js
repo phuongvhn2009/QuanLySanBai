@@ -85,10 +85,25 @@
         if (notifMarkAllBtn) notifMarkAllBtn.classList.toggle('d-none', safeCount === 0);
     }
 
+    function normalizeNotifUrl(url) {
+        if (!url) return null;
+        const trimmed = String(url).trim();
+        const qIdx = trimmed.indexOf('?');
+        const path = (qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed).replace(/\/+$/, '');
+        const lower = path.toLowerCase();
+        const target = lower === '/coso/reports/reconciliation' ? '/CoSo/Reports'
+            : lower === '/admin/reports/reconciliation' ? '/Admin/Reports'
+            : null;
+        if (!target) return trimmed;
+        const params = new URLSearchParams(qIdx >= 0 ? trimmed.slice(qIdx + 1) : '');
+        params.set('tab', 'reconciliation');
+        return `${target}?${params.toString()}`;
+    }
+
     function buildDropdownItem(item) {
         const tone = notifTone(item.loaiThongBao);
         const a = document.createElement('a');
-        a.href = item.duongDanDieuHuong || '/ThongBao';
+        a.href = normalizeNotifUrl(item.duongDanDieuHuong) || '/ThongBao';
         a.className = 'sb-notif-dropdown-item' + (item.daDoc ? '' : ' is-unread');
         a.dataset.notifId = String(item.id);
         a.dataset.notifRead = item.daDoc ? 'true' : 'false';
@@ -203,7 +218,7 @@
         body.append(head, titleEl, textEl);
         if (item.duongDanDieuHuong) {
             const linkEl = document.createElement('a');
-            linkEl.href = item.duongDanDieuHuong;
+            linkEl.href = normalizeNotifUrl(item.duongDanDieuHuong);
             linkEl.className = 'd-inline-block mt-2 small fw-semibold text-decoration-none';
             linkEl.textContent = 'Xem chi tiết →';
             linkEl.addEventListener('click', () => markNotifRead(item.id, true));

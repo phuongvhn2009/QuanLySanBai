@@ -49,14 +49,14 @@
         _ => "<path d=\"M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9\"/><path d=\"M13.73 21a2 2 0 0 1-3.46 0\"/>"
     };
 }
-<nav class="navbar navbar-expand-lg app-nav" data-bs-theme="dark" aria-label="Điều hướng chính">
+<nav class="navbar navbar-expand-lg app-nav" data-bs-theme="light" aria-label="Điều hướng chính">
     <div class="container">
         <a class="navbar-brand sb-brand" href="/">
             <span class="sb-brand-mark" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                    <rect x="3" y="4" width="18" height="16" rx="2" stroke="white" stroke-width="2" />
-                    <line x1="12" y1="4" x2="12" y2="20" stroke="white" stroke-width="1.8" />
-                    <circle cx="12" cy="12" r="3.2" stroke="white" stroke-width="1.8" />
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="2" />
+                    <line x1="12" y1="4" x2="12" y2="20" stroke="currentColor" stroke-width="1.8" />
+                    <circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.8" />
                 </svg>
             </span>
             <span>Sân Bãi</span>
@@ -69,8 +69,8 @@
         {
             var badgeText = unreadNotifCount > 99 ? "99+" : unreadNotifCount.ToString();
             <div class="dropdown ms-auto me-2 ms-lg-2 me-lg-0 order-lg-2" id="sbNotifBellWrapper">
-                <button class="btn btn-outline-light sb-notif-bell-btn position-relative" type="button" id="sbNotifBellBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Thông báo">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <button class="sb-notif-bell-btn position-relative" type="button" id="sbNotifBellBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Thông báo">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                         <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </svg>
@@ -411,7 +411,7 @@
             @if (signedIn)
             {
                 <div class="dropdown">
-                    <button class="btn btn-outline-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">@User.Identity!.Name</button>
+                    <button class="btn sb-nav-pill-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">@User.Identity!.Name</button>
                     <ul class="dropdown-menu dropdown-menu-end" data-bs-theme="light">
                         <li class="dropdown-header d-sm-none">@role</li>
                         <li><a class="dropdown-item" href="/Account/Profile">Hồ sơ cá nhân</a></li>
@@ -436,9 +436,9 @@
             }
             else
             {
-                <div class="d-flex gap-2">
-                    <a class="btn btn-outline-light" href="/Account/Login">Đăng nhập</a>
-                    <a class="btn btn-primary" href="/Account/Register">Tạo tài khoản</a>
+                <div class="d-flex gap-2 align-items-center">
+                    <a class="btn sb-nav-pill-btn" href="/Account/Login">Đăng nhập</a>
+                    <a class="btn sb-nav-cta-btn" href="/Account/Register">Tạo tài khoản</a>
                 </div>
             }
         </div>

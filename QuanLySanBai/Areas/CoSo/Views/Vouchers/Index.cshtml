@@ -77,12 +77,12 @@
     <div class="col-12 col-lg-5">
         <div class="sb-voucher-preview-ticket mb-3" id="cvPreviewBox">
             <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                <span class="badge bg-light text-dark fw-bold font-monospace" id="cvPrevCode">@(string.IsNullOrWhiteSpace(form.MaVoucher) ? "MÃ_VOUCHER" : form.MaVoucher.ToUpperInvariant())</span>
-                <span class="badge @(form.TrangThai ? "bg-success text-white" : "bg-secondary text-white")" id="cvPrevStatus">@(form.TrangThai ? "Đang kích hoạt" : "Đang tạm khóa")</span>
+                <span class="sb-voucher-code-badge" id="cvPrevCode">@(string.IsNullOrWhiteSpace(form.MaVoucher) ? "MÃ_VOUCHER" : form.MaVoucher.ToUpperInvariant())</span>
+                <span class="sb-pill @(form.TrangThai ? "sb-pill-success" : "sb-pill-neutral")" id="cvPrevStatus">@(form.TrangThai ? "Đang kích hoạt" : "Đang tạm khóa")</span>
             </div>
-            <div class="fw-bold fs-6 mb-1 text-break" id="cvPrevTitle">@(string.IsNullOrWhiteSpace(form.TieuDe) ? "Tiêu đề ưu đãi sẽ hiển thị tại đây" : form.TieuDe)</div>
-            <div class="small" style="color:rgba(255,255,255,.9)" id="cvPrevSummary"></div>
-            <div class="small mt-1" style="color:rgba(255,255,255,.7);font-size:.76rem" id="cvPrevMeta"></div>
+            <div class="fw-semibold fs-6 mb-1 text-break" id="cvPrevTitle">@(string.IsNullOrWhiteSpace(form.TieuDe) ? "Tiêu đề ưu đãi sẽ hiển thị tại đây" : form.TieuDe)</div>
+            <div class="small text-dark" id="cvPrevSummary"></div>
+            <div class="small mt-1 text-muted" style="font-size:12px" id="cvPrevMeta"></div>
         </div>
 
         <form asp-action="Save" method="post" id="voucherConfigForm" class="card p-3 p-sm-4">

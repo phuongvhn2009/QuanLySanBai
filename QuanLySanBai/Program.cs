@@ -54,16 +54,73 @@ builder.Services.AddOptions<CourtImageOptions>().BindConfiguration("CourtImages"
 builder.Services.AddOptions<QuanLySanBai.ViewModels.OperationOptions>().BindConfiguration("Operations").Validate(o=>o.CheckInEarlyMinutes is >=0 and <=120).ValidateOnStart();
 builder.Services.AddOptions<QuanLySanBai.ViewModels.BookingOptions>().BindConfiguration("Booking").Validate(o=>o.HoldMinutes is >=1 and <=60 && o.ExpiryIntervalSeconds is >=5 and <=300,"Invalid booking options").ValidateOnStart();
 builder.Services.AddHostedService<HoldExpiryWorker>();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<EmailSenderService>();
 builder.Services.AddScoped<LiveCookieEvents>();
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o => {
-    o.LoginPath = "/Account/Login";
-    o.AccessDeniedPath = "/Account/Denied";
-    o.Cookie.HttpOnly = true;
-    o.Cookie.SameSite = SameSiteMode.Lax;
-    o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-    o.ExpireTimeSpan = TimeSpan.FromHours(8);
-    o.EventsType = typeof(LiveCookieEvents);
-});
+var authBuilder = builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o => {
+        o.LoginPath = "/Account/Login";
+        o.AccessDeniedPath = "/Account/Denied";
+        o.Cookie.HttpOnly = true;
+        o.Cookie.SameSite = SameSiteMode.Lax;
+        o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        o.ExpireTimeSpan = TimeSpan.FromHours(8);
+        o.EventsType = typeof(LiveCookieEvents);
+    })
+    .AddCookie("External", o => {
+        o.ExpireTimeSpan = TimeSpan.FromMinutes(15);
+        o.Cookie.HttpOnly = true;
+        o.Cookie.SameSite = SameSiteMode.Lax;
+        o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    });
+
+var googleClientId = builder.Configuration["Google:ClientId"];
+var googleClientSecret = builder.Configuration["Google:ClientSecret"];
+if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(googleClientSecret))
+{
+    authBuilder.AddOAuth("Google", o => {
+        o.SignInScheme = "External";
+        o.ClientId = googleClientId.Trim();
+        o.ClientSecret = googleClientSecret.Trim();
+        o.CallbackPath = "/signin-google";
+        o.AuthorizationEndpoint = "https://accounts.google.com/o/oauth2/v2/auth";
+        o.TokenEndpoint = "https://oauth2.googleapis.com/token";
+        o.UserInformationEndpoint = "https://www.googleapis.com/oauth2/v3/userinfo";
+        o.Scope.Add("openid");
+        o.Scope.Add("profile");
+        o.Scope.Add("email");
+        o.SaveTokens = false;
+        o.Events.OnCreatingTicket = async ctx =>
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, ctx.Options.UserInformationEndpoint);
+            req.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ctx.AccessToken);
+            using var resp = await ctx.Backchannel.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctx.HttpContext.RequestAborted);
+            resp.EnsureSuccessStatusCode();
+            using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ctx.HttpContext.RequestAborted));
+            var root = doc.RootElement;
+            if (ctx.Identity is not null)
+            {
+                if (root.TryGetProperty("sub", out var sub) && sub.GetString() is { } subVal)
+                    ctx.Identity.AddClaim(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, subVal));
+                if (root.TryGetProperty("name", out var name) && name.GetString() is { } nameVal)
+                    ctx.Identity.AddClaim(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Name, nameVal));
+                if (root.TryGetProperty("email", out var email) && email.GetString() is { } emailVal)
+                    ctx.Identity.AddClaim(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Email, emailVal));
+                if (root.TryGetProperty("picture", out var pic) && pic.GetString() is { } picVal)
+                    ctx.Identity.AddClaim(new System.Security.Claims.Claim("picture", picVal));
+                if (root.TryGetProperty("email_verified", out var ev))
+                    ctx.Identity.AddClaim(new System.Security.Claims.Claim("email_verified", ev.ValueKind == System.Text.Json.JsonValueKind.True ? "true" : ev.ValueKind == System.Text.Json.JsonValueKind.False ? "false" : (ev.GetString() ?? "")));
+            }
+        };
+        o.Events.OnRemoteFailure = ctx =>
+        {
+            ctx.Response.Redirect("/Account/Login?googleError=1");
+            ctx.HandleResponse();
+            return Task.CompletedTask;
+        };
+    });
+}
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
@@ -110,7 +167,11 @@ app.Use(async (context, next) =>
     }
     var reqPath = context.Request.Path;
     int limit = HttpMethods.IsPost(context.Request.Method) && context.Connection.RemoteIpAddress is not null
-        ? (reqPath.Equals("/Account/Login", StringComparison.OrdinalIgnoreCase) || reqPath.Equals("/Account/Register", StringComparison.OrdinalIgnoreCase) ? 30
+        ? (reqPath.Equals("/Account/Login", StringComparison.OrdinalIgnoreCase)
+            || reqPath.Equals("/Account/Register", StringComparison.OrdinalIgnoreCase)
+            || reqPath.Equals("/Account/ForgotPassword", StringComparison.OrdinalIgnoreCase)
+            || reqPath.Equals("/Account/ResetPassword", StringComparison.OrdinalIgnoreCase)
+            || reqPath.Equals("/Home/ReportIssue", StringComparison.OrdinalIgnoreCase) ? 30
         : reqPath.Equals("/api/webhook/sepay", StringComparison.OrdinalIgnoreCase) ? 120 : 0) : 0;
     if (limit > 0)
     {
@@ -121,6 +182,7 @@ app.Use(async (context, next) =>
     }
     await next();
 });
+app.UseStatusCodePagesWithReExecute("/Home/StatusCode", "?code={0}");
 app.UseRouting();
 
 app.UseAuthentication();
